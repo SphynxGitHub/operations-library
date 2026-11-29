@@ -2751,7 +2751,7 @@ export function _fvRenderSteps(resources) {
       wfRes0.forEach(r => {
         const parts = _secOf(r);
         if (!parts.length) { wfRes.push(r); return; }
-        parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, wf.id); if (hs.includes(String(wf.id))) wfRes.push(fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : '')); });
+        parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, _homeOf(r) || wf.id); if (hs.includes(String(wf.id))) wfRes.push(fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : '')); });
       });
       resources.forEach(r => {
         const parts = _secOf(r); if (!parts.length) return;
