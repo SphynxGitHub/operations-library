@@ -3718,7 +3718,20 @@ export function _fvRenderSteps(resources) {
         if (!PRINTING && OL._fv.timeRows !== false && OL._fv.treeLayout !== false) {
           try {
             const _tb = fvTreeLayoutWf(canvas, (resMeta || []).map((rm) => rm.res), actualColY, PAD_X, CARD_W, SIDE_W, SIDE_GAP, hOf);
-            if (_tb !== null && Number.isFinite(_tb)) wfBottom = _tb;
+            if (_tb !== null && Number.isFinite(_tb)) {
+              wfBottom = _tb;
+              // The steps are one flow now, not one column per process: each process name sits just above its own first step
+              if (OL.fvShowResNames()) (resMeta || []).forEach((rm) => {
+                const k = fvDomKey(rm.res);
+                const head = canvas.querySelector('#fv-reshead-' + CSS.escape(k)); if (!head) return;
+                let first = null;
+                canvas.querySelectorAll('[id^="fv-step-' + k + '-"]').forEach((c) => { if (c._consolEl) return; if (!first || parseFloat(c.style.top) < parseFloat(first.style.top)) first = c; });
+                if (!first || !Number.isFinite(parseFloat(first.style.top))) return;
+                const h = head.offsetHeight || 20;
+                head.style.left = first.style.left; head.style.width = CARD_W + 'px';
+                head.style.top = (parseFloat(first.style.top) - h - 4) + 'px';
+              });
+            }
           } catch (e) { console.warn('Tree layout skipped:', e); }
         }
         const actualWfH = wfBottom - wfTop + WF_PAD * 2;
