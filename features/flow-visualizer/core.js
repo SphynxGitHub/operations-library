@@ -2762,6 +2762,7 @@ export function _fvRenderSteps(resources) {
           wfRes.push(inst);
         } });
       });
+      if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.
       if (wfRes.length > 0 || !(OL._fv && OL._fv._printing)) { const ordered = wf.lockColumnOrder ? wfRes : fvOrderColumns(wfRes); (OL._fv._shown = OL._fv._shown || {})[wf.id] = ordered.map(r => String(r.id)); wfGroups.push({ workflow: wf, resources: ordered, shared }); }
@@ -4764,6 +4765,33 @@ export function _fvHighlightGlobalConnections(resId, on) {
 };
 
 // WORKBENCH PANEL
+
+// Put the resources of a workflow in the order the flow runs: whatever hands off to another resource comes before it. Stable (the saved order breaks ties) and
+// never saved. A workflow that shows the same resource twice keeps its saved order.
+function fvFlowOrder(list) {
+  if (!Array.isArray(list) || list.length < 2) return list;
+  const ids = list.map(r => String(r.id));
+  if (new Set(ids).size !== ids.length) return list;
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  const outTo = ids.map(() => new Set());
+  const indeg = ids.map(() => 0);
+  list.forEach((r, i) => (r.steps || []).forEach(st => ((st.logic && st.logic.out) || []).forEach(l => {
+    if (!l || !l.targetId) return;
+    const k = OL._refSplitIdx(String(l.targetId)); if (k === -1) return;
+    const t = pos.get(String(l.targetId).substring(0, k));
+    if (t === undefined || t === i || outTo[i].has(t)) return;
+    outTo[i].add(t); indeg[t]++;
+  })));
+  const done = new Set(), res = [];
+  while (res.length < list.length) {
+    let pick = -1;
+    for (let i = 0; i < list.length; i++) if (!done.has(i) && indeg[i] === 0) { pick = i; break; }
+    if (pick === -1) { for (let i = 0; i < list.length; i++) if (!done.has(i)) { pick = i; break; } }   // a loop between resources: saved order
+    done.add(pick); res.push(list[pick]);
+    outTo[pick].forEach(t => { indeg[t]--; });
+  }
+  return res;
+}
 
 export function _fvToggleWb(tab) {
   OL._fv._wbTab = OL._fv._wbTab === tab ? null : tab;
