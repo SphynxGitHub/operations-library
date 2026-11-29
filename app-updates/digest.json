@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-28T10:26:31Z",
+  "updatedAt": "2026-11-29T10:25:44Z",
   "items": [
     {
       "app": "Google Workspace",
@@ -312,6 +312,14 @@
       "summary": "Income Lab can now build and refresh plans from real account data, including holdings from Schwab and Redtail. Custodian and CRM integrations are in Core and Pro; client account linking, the AI-assisted Plan Builder and the Penny digital paraplanner are in Pro. No prices were given.",
       "sourceUrl": "https://www.globenewswire.com/news-release/2026/11/19/3406781/0/en/income-lab-connects-client-holdings-from-custodians-and-crm-to-one-financial-plan.html",
       "checkedAt": "2026-11-26"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-24",
+      "summary": "Claude can now send files to connected apps and save files from them, rolling out gradually on Pro and Max, and on Team and Enterprise when an owner turns it on. Firm admins should decide whether to enable it.",
+      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
+      "checkedAt": "2026-11-29"
     }
   ]
 }
