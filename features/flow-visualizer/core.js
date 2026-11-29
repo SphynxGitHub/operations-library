@@ -2739,7 +2739,7 @@ export function _fvRenderSteps(resources) {
       const shared = [];
       const _secOf = (r) => (r && r.type === 'Zap' && !r._inst) ? mapSectionParts(r) : [];
       const _homeOf = (r) => { const w = wfAll.find(x => (x.resourceIds || []).map(String).includes(String(r.id))); return w ? String(w.id) : ''; };
-      const wfRes0 = (wf.resourceIds || [])
+      const wfRes0 = [...new Set((wf.resourceIds || []).map(String))]   // a Zap listed twice would draw twice under one id
         .map(id => resources.find(r => String(r.id) === String(id)))
         // A resource placed in several workflows is drawn in each of them (see fvInstanceOf).
         .filter(r => r && (r.steps || []).length > 0)
