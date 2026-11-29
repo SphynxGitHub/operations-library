@@ -2759,6 +2759,7 @@ export function _fvRenderSteps(resources) {
         parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, home); if (hs.includes(String(wf.id)) && (r.sectionWf || {})[String(pt.startId)]) {
           const inst = fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : ''); const hw = wfAll.find(x => String(x.id) === home);
           if (hw) inst.name = `${inst.name} (from ${hw.name || 'another workflow'})`;     // so a section moved here says where it came from
+          if (wfRes.some(x => fvDomKey(x) === fvDomKey(inst))) return;   // this workflow already holds that section: drawing it again gave two cards under one id
           wfRes.push(inst);
         } });
       });
