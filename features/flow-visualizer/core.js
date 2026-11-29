@@ -3975,6 +3975,7 @@ export function _fvSetStepGroup(resId, stepId, groupName) {
 
 // Draw connections between step cards
 export function _fvDrawStepConnections(resources) {
+  OL._fv._pairsDrawn = new Set();
   const svg    = document.getElementById('fv-svg-layer');
   const canvas = document.getElementById('fv-content');
   if (!svg || !canvas) return;
@@ -4162,6 +4163,14 @@ export function _fvDrawStepConnections(resources) {
         const toEl   = elById.get(`fv-step-${_toKey}-${tStepId}`);
 
         if (!fromEl || !toEl) return;
+
+        // the several versions behind a grouped card (one per advisor) all lead to the same next card: one line, not one per version
+        if (String(fromEl.id).startsWith('fv-consol-') || String(toEl.id).startsWith('fv-consol-')) {
+          const _pk = fromEl.id + '>' + toEl.id;
+          if (!OL._fv._pairsDrawn) OL._fv._pairsDrawn = new Set();
+          if (OL._fv._pairsDrawn.has(_pk)) return;
+          OL._fv._pairsDrawn.add(_pk);
+        }
 
         // a path that goes to another section of the same Zap: a short stub and a "continues in" tag instead of a line across the map
         if ((String(tResId) === String(sourceRes.id) && _toKey !== _myKey) || (String(tResId) !== String(sourceRes.id) && (rectOf(toEl).top - rectOf(fromEl).bottom > 450 || rectOf(fromEl).top - rectOf(toEl).bottom > 200))) {
@@ -4526,7 +4535,7 @@ export function _fvDrawStepConnections(resources) {
               if (!hitsCard(x, py - labelH / 2, labelW, labelH)) { bx = x; by = py - labelH / 2; break search; }
             }
           }
-          let rot = null;
+          let rot = null; let _iconOnly = false;
           if (vertLeft) {
             const cx = rp[1][0], cy = (rp[1][1] + rp[2][1]) / 2;
             bx = cx - labelW / 2; by = cy - labelH / 2;
@@ -4534,8 +4543,12 @@ export function _fvDrawStepConnections(resources) {
             rot.setAttribute('transform', `rotate(-90 ${cx} ${cy})`);
             labelBoxes.push({ left: cx - labelH / 2, top: cy - labelW / 2, right: cx + labelH / 2, bottom: cy + labelW / 2 });
           } else {
-            if (bx === null) { const [px, py] = pointAt(0.5); bx = px - labelW / 2; by = py - labelH / 2; }
-            labelBoxes.push({ left: bx, top: by, right: bx + labelW, bottom: by + labelH });
+            if (bx === null) {
+              const [px, py] = pointAt(0.5);
+              if (ruleShown) { _iconOnly = true; bx = px - w / 2; by = py - 10; }   // no room beside the line for the words: just the icon (the words are in its tooltip)
+              else { bx = px - labelW / 2; by = py - labelH / 2; }
+            }
+            labelBoxes.push({ left: bx, top: by, right: bx + (_iconOnly ? w : labelW), bottom: by + (_iconOnly ? 20 : labelH) });
           }
           const mx = bx + w / 2;          // centre of the icon pill
           const my = by + labelH / 2;
@@ -4565,7 +4578,7 @@ export function _fvDrawStepConnections(resources) {
 
           // The condition itself, in words beside the icon (like Yes / No on a decision), cut short on the map;
           // hovering the pill or the icon shows all of it.
-          if (ruleShown) {
+          if (ruleShown && !_iconOnly) {
             const full = ruleOrig, shown = ruleShown;
             const lw = ruleW, lx = bx + w + 4, ly = my;
             const cg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
