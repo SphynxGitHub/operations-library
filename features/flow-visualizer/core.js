@@ -8737,13 +8737,6 @@ export function _buildInspectorContent(resId, stepTarget, mode, panel, content, 
 
                 <div class="inspector-section">
                     <label class="section-label">
-                        <i data-lucide="calendar-clock" style="width:11px;height:11px;"></i> DYNAMIC SCHEDULING
-                    </label>
-                    ${typeof OL.fvSchedEditor === 'function' ? OL.fvSchedEditor(resId, step) : ''}
-                </div>
-
-                <div class="inspector-section">
-                    <label class="section-label">
                         <i data-lucide="notebook-pen" style="width:11px;height:11px;"></i> INTERNAL NOTES
                     </label>
                     <textarea class="modal-textarea" style="min-height:60px;"
