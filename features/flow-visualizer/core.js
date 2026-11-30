@@ -5266,29 +5266,26 @@ export function _fvBuildListShell(stages, resources) {
             // the same groups as the Steps map: the steps of one group in this workflow are listed once, however many versions there are
             const _lgOpen = OL._fv.expandedGroups || new Set(); const _lgFirst = new Map(), _lgCount = new Map();
             wfResources.forEach(res => (res.steps || []).forEach(st => { const g = st && st.stepGroup; if (!g || _lgOpen.has(g) || (!OL._fv.showArchived && st.isArchived)) return; if (!_lgFirst.has(g)) _lgFirst.set(g, st.id); _lgCount.set(g, (_lgCount.get(g) || 0) + 1); }));
-            const wfStepsContentHtml = wfResources.map(res => {
-                const steps = (res.steps || []).filter(s => (OL._fv.showArchived || !s.isArchived) && !(s.stepGroup && !_lgOpen.has(s.stepGroup) && _lgCount.get(s.stepGroup) > 1 && String(_lgFirst.get(s.stepGroup)) !== String(s.id)));
-                totalStageStepsCount += steps.length;
-                
-                return (steps.length ? _fvListResHead(res) : '') + steps.map((step, idx) => {
-                    // 🎯 PASS WORKFLOW CONTEXT IF IT'S A GLOBAL CLONE INSTANCE
-                    // This tells the step renderer to append a unique suffix to the HTML IDs 
-                    // (e.g., id="step-${step.id}-${wf.id}") so different copies stay isolated.
-                    const contextWfId = res.isGlobalInstanceCopy ? wf.id : null;
-                    
-                    const _gN = step.stepGroup && !_lgOpen.has(step.stepGroup) ? _lgCount.get(step.stepGroup) : 0;
-                    return (_gN > 1 ? `<div class="tiny muted" style="margin:6px 0 0 24px;">${esc(step.stepGroup)}: ${_gN} versions in one</div>` : '') + OL._fvRenderListStep(
-                        step, 
-                        res, 
-                        idx, 
-                        globalIds, 
-                        resources, 
-                        0, 
-                        new Set(), 
-                        contextWfId // Added parameter passing
-                    );
-                }).join('') + (res.isDraft && typeof OL.foInlineAddRow === 'function' ? OL.foInlineAddRow(res.id) : '');
-            }).join('');
+            // steps in the order the flow runs, mixing the resources, with a resource heading wherever it changes
+            const _ord = typeof OL.fvStepOrder === 'function' ? OL.fvStepOrder(wf) : new Map();
+            const _lrows = []; let _pos = 0;
+            wfResources.forEach(res => (res.steps || []).forEach((st, idx) => {
+                if (!(OL._fv.showArchived || !st.isArchived)) return;
+                if (st.stepGroup && !_lgOpen.has(st.stepGroup) && _lgCount.get(st.stepGroup) > 1 && String(_lgFirst.get(st.stepGroup)) !== String(st.id)) return;
+                const q = _ord.get(`${res.id}-${st.id}`);
+                _lrows.push({ res, step: st, idx, q: q == null ? 1e6 + _pos : q, pos: _pos++ });
+            }));
+            _lrows.sort((x, y) => x.q - y.q || x.pos - y.pos);
+            totalStageStepsCount += _lrows.length;
+            let _lastRes = null;
+            const wfStepsContentHtml = _lrows.map(row => {
+                const { res, step, idx } = row;
+                const head = !_lastRes || String(_lastRes.id) !== String(res.id) ? _fvListResHead(res) : '';
+                _lastRes = res;
+                const contextWfId = res.isGlobalInstanceCopy ? wf.id : null;
+                const _gN = step.stepGroup && !_lgOpen.has(step.stepGroup) ? _lgCount.get(step.stepGroup) : 0;
+                return head + (_gN > 1 ? `<div class="tiny muted" style="margin:6px 0 0 24px;">${esc(step.stepGroup)}: ${_gN} versions in one</div>` : '') + OL._fvRenderListStep(step, res, idx, globalIds, resources, 0, new Set(), contextWfId);
+            }).join('') + wfResources.map(res => (res.isDraft && typeof OL.foInlineAddRow === 'function' ? OL.foInlineAddRow(res.id) : '')).join('');
 
             stageWorkflowsHtml += `
                 <div class="fv-list-workflow-group" 

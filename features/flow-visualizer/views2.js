@@ -89,7 +89,7 @@ function graphOf(data, scope) {
         nodes.filter((n) => !placed.has(n)).sort((a, b) => a.layer - b.layer || a.order - b.order).forEach((n) => { n.seq = i++; });   // steps inside a loop
     }
     const looped = nodes.length - done.size;   // steps inside a loop keep day 0 / their best layer so far
-    return { nodes, edges, byKey, looped };
+    return { nodes, edges, byKey, looped, all: allNodes };
 }
 
 // ---------- lanes ----------
@@ -339,10 +339,22 @@ export function fvRenderSwimlanes(resources) {
 }
 
 // open one workflow on the Steps map
+// Where each step of one workflow falls in the flow: 'resId-stepId' to its number (0, 1, 2...), the same order the Swimlanes numbers use.
+export function fvStepOrder(wf) {
+    const out = new Map();
+    try {
+        const data = OL.getCurrentProjectData();
+        const g = graphOf(data, { label: wf.name, workflows: [wf] });
+        g.nodes.forEach((n) => { out.set(n.key, n.seq); });
+        // steps folded into a group take their group's place
+        (g.all || []).forEach((n) => { if (n.into) out.set(n.key, n.into.seq); });
+    } catch (e) { console.warn('step order unavailable', e); }
+    return out;
+}
 export function fvOpenInSteps(wfId) {
     OL._fv.layout = 'steps'; try { sessionStorage.setItem('fv_layout', 'steps'); } catch (e) { /* not remembered */ }
     OL._fv.stageFilter = String(wfId);
     OL.renderVisualizer();
 }
 
-Object.assign(OL, { fvRenderTimeline, fvRenderSwimlanes, fvOpenInSteps });
+Object.assign(OL, { fvRenderTimeline, fvRenderSwimlanes, fvOpenInSteps, fvStepOrder });
