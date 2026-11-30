@@ -6349,7 +6349,10 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         // a path into another section of the same Zap is a jump to that section, not nested here: each section lists its own steps
         const _inThisSection = String(tRes.id) !== String(res.id) || (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps));   // a section keeps the other sections' steps, flagged hidden
         // 🔀 PATH A: Structural Conditional Cascading
-        if (isCond && _inThisSection) {
+        // a condition whose branch is the next section of this same Zap (listed right below) nests that whole section under the branch point
+        const _nextSection = isCond && !_inThisSection && isSubsequentLocalStep && tRes.type === 'Zap' && !tRes._inst
+            ? mapSectionParts(tRes).find(pt => pt.ids.has(String(tStep.id))) : null;
+        if (isCond && (_inThisSection || _nextSection)) {
             hasNesting = true;
             const ruleText = rule.rule && rule.rule.trim() ? rule.rule.trim() : 'Conditional';
 
@@ -6364,7 +6367,12 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
                         <i data-lucide="git-commit" style="width:12px; height:12px; color:#10b981;"></i> 
                         <span>IF: ${esc(ruleText.toUpperCase())}</span>
                     </div>
-                    ${OL._fvRenderListStep(tStep, tRes, tRes.steps.indexOf(tStep), globalIds, allResources, depth + 1, visited, contextWfId)}
+                    ${_nextSection
+                        ? tRes.steps.filter(x => _nextSection.ids.has(String(x.id)) && !x.hideOnMap).map(x => {
+                            window._fvRenderedStepRegistry.add(contextWfId ? `${tRes.id}-${x.id}-${contextWfId}` : `${tRes.id}-${x.id}`);
+                            return OL._fvRenderListStep(x, tRes, tRes.steps.indexOf(x), globalIds, allResources, depth + 1, new Set(visited), contextWfId);
+                        }).join('')
+                        : OL._fvRenderListStep(tStep, tRes, tRes.steps.indexOf(tStep), globalIds, allResources, depth + 1, visited, contextWfId)}
                 </div>`;
         } 
         // 🔀 PATH B: Flat Inline Badge Indicators (Loops, Delays, Jumps)
