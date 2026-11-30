@@ -5317,12 +5317,12 @@ export function _fvBuildListShell(stages, resources) {
                 return head + (_gN > 1 ? `<div class="tiny muted" style="margin:6px 0 0 24px;">${esc(step.stepGroup)}: ${_gN} versions in one</div>` : '') + OL._fvRenderListStep(step, res, idx, globalIds, resources, 0, new Set(), contextWfId);
             }).join('') + wfResources.map(res => (res.isDraft && typeof OL.foInlineAddRow === 'function' ? OL.foInlineAddRow(res.id) : '')).join('');
 
-            stageWorkflowsHtml += `
+            stageWorkflowsHtml += `${stageWorkflowsHtml ? '<div style="height:1px;background:var(--line, rgba(127,127,127,0.3));margin:40px 0 0;"></div>' : ''}
                 <div class="fv-list-workflow-group" 
                      id="fv-workflow-group-${wf.id}" 
                      ondragover="event.preventDefault();"
                      ondrop="OL.handleCanvasDrop(event);"
-                     style="margin-top: 44px; margin-bottom: 15px; padding-left: 10px; border-left: 2px solid var(--accent);">
+                     style="margin-top: 24px; margin-bottom: 15px; padding-left: 10px; border-left: 2px solid var(--accent);">
                      
                     <div style="display:flex; align-items:center; gap:6px; margin-bottom:10px;">
                         <i data-lucide="workflow" style="width:14px; height:14px; color:var(--accent);"></i>
