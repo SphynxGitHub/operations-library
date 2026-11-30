@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-29T10:25:44Z",
+  "updatedAt": "2026-11-30T10:27:07Z",
   "items": [
     {
       "app": "Google Workspace",
@@ -167,14 +167,6 @@
       "date": "2026-10-16",
       "summary": "Addepar posted about enhanced reporting that replaces manual reporting steps with automated workflows.",
       "sourceUrl": "https://addepar.com/blog",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "AdvicePay",
-      "kind": "feature",
-      "date": "2026-09-30",
-      "summary": "AdvicePay added a Resource Center icon on every page, clearer invoice reminders that send on the lead-time date, and a faster transfer-date filter.",
-      "sourceUrl": "https://advicepay.com/changelog/september-30-2026",
       "checkedAt": "2026-11-20"
     },
     {
