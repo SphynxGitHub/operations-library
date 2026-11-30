@@ -5324,9 +5324,9 @@ export function _fvBuildListShell(stages, resources) {
                      ondrop="OL.handleCanvasDrop(event);"
                      style="margin-top: 12px; margin-bottom: 15px; padding-left: 10px; border-left: 2px solid var(--accent);">
                      
-                    <div style="display:flex; align-items:center; gap:6px; margin-bottom:10px; opacity:0.7;">
-                        <i data-lucide="workflow" style="width:12px; height:12px; color:var(--accent);"></i>
-                        <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.05em;">
+                    <div style="display:flex; align-items:center; gap:6px; margin-bottom:10px;">
+                        <i data-lucide="workflow" style="width:14px; height:14px; color:var(--accent);"></i>
+                        <span style="font-size:13px; font-weight:800; text-transform:uppercase; color:var(--text-main, var(--text)); letter-spacing:0.05em;">
                             Process: ${esc(wf.name)}
                         </span>
                     </div>
