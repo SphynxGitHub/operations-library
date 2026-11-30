@@ -249,17 +249,19 @@ export function fvRenderSwimlanes(resources) {
     }
     const laneIdx = new Map(laneNames.map((l, i) => [l, i]));
 
+    const ordered = g.nodes.slice().sort((a, b) => a.seq - b.seq);
     // Steps run in number order. The next step goes straight up or down in the same column when it is in another lane, unless the line
     // would cut through a card in a lane between (or a line already there would cut through it): then it starts a new column.
     {
         let col = 0; let taken = new Set(); let spans = [];
-        g.nodes.slice().sort((a, b) => a.seq - b.seq).forEach((n) => {
+        ordered.forEach((n) => {
             const li = laneIdx.get(n.lane);
-            const vert = n.preds.filter((e) => e.a.col === col && e.a.seq < n.seq).map((e) => { const a = laneIdx.get(e.a.lane); return [Math.min(a, li), Math.max(a, li)]; });
+            const prev = ordered[n.seq - 1];   // the line into a step comes from the step numbered just before it
+            const vert = prev && prev.col === col ? [[Math.min(laneIdx.get(prev.lane), li), Math.max(laneIdx.get(prev.lane), li)]] : [];
             const hitsCard = vert.some(([lo, hi]) => [...taken].some((l) => { const k = laneIdx.get(l); return k > lo && k < hi; }));
             if (taken.has(n.lane) || hitsCard || spans.some(([lo, hi]) => li > lo && li < hi)) { col++; taken = new Set(); spans = []; vert.length = 0; }
             n.col = col; taken.add(n.lane);
-            n.preds.filter((e) => e.a.col === col && e.a.seq < n.seq).forEach((e) => { const a = laneIdx.get(e.a.lane); spans.push([Math.min(a, li), Math.max(a, li)]); });
+            if (prev && prev.col === col) spans.push([Math.min(laneIdx.get(prev.lane), li), Math.max(laneIdx.get(prev.lane), li)]);
         });
     }
     // cell = (lane, column); several steps in one cell stack
@@ -283,14 +285,20 @@ export function fvRenderSwimlanes(resources) {
         out.push(`<div style="position:absolute;left:36px;top:${laneTop[i] + 14}px;width:140px;font-size:13px;font-weight:700;line-height:17px;color:${bd}">${esc(nm)}<br><span style="font-size:11px;font-weight:400;color:var(--text-muted)">${count} step${count === 1 ? '' : 's'}</span></div>`);
     });
     // arrows (SVG layer) and handoffs
-    g.edges.slice().sort((a, b) => a.b.seq - b.b.seq).forEach((e) => {
+    // The lines follow the numbers: 1 to 2, 2 to 3, and so on. A real link that jumps over numbers is drawn fainter, with no handoff of its own.
+    const seqEdges = ordered.slice(1).map((b, i) => { const a = ordered[i]; return g.edges.find((e) => e.a === a && e.b === b) || { a, b, wait: 0, words: '', unk: false, anchor: false }; });
+    const faint = g.edges.filter((e) => e.b.seq !== e.a.seq + 1);
+    faint.concat(seqEdges).forEach((e) => {
+        const isFaint = e.b.seq !== e.a.seq + 1;
         const vert = e.a.col === e.b.col;   // same column: the line runs straight up or down between the two cards
         const down = ny(e.b) > ny(e.a);
         const x1 = vert ? nx(e.a) + CW / 2 : nx(e.a) + CW, y1 = vert ? (down ? ny(e.a) + CH : ny(e.a)) : ny(e.a) + CH / 2;
         const x2 = vert ? x1 : nx(e.b), y2 = vert ? (down ? ny(e.b) - 1 : ny(e.b) + CH + 1) : ny(e.b) + CH / 2;
         const xm = vert ? x1 - GAPX / 2 : x2 - GAPX / 2;
-        paths.push(vert ? `<path d="M ${x1} ${y1} V ${y2}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#fv2-head)"/>`
-            : `<path d="M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 1}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#fv2-head)"/>`);
+        const sty = isFaint ? 'stroke="var(--text-muted)" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 3"' : 'stroke="var(--text-muted)" stroke-width="1.6"';
+        paths.push(vert ? `<path d="M ${x1} ${y1} V ${y2}" fill="none" ${sty} ${isFaint ? '' : 'marker-end="url(#fv2-head)"'}/>`
+            : `<path d="M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 1}" fill="none" ${sty} stroke-linejoin="round" ${isFaint ? '' : 'marker-end="url(#fv2-head)"'}/>`);
+        if (isFaint) return;
         if (e.anchor) badges.push(`<div style="position:absolute;left:${vert ? x1 + 28 : x2 - CW}px;top:${vert ? (y1 + y2) / 2 - 6 : Math.min(y1, y2) - 16}px;width:${CW}px;font-size:10.5px;line-height:13px;color:var(--text-muted);font-style:italic;pointer-events:none">${esc(e.words)}</div>`);
         if (e.a.lane !== e.b.lane) {
             hand.push({ n: hand.length + 1, from: e.a.lane, to: e.b.lane, words: e.words, a: e.a, b: e.b });
