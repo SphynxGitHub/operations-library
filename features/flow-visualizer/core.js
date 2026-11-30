@@ -5306,6 +5306,8 @@ export function _fvBuildListShell(stages, resources) {
                 _lrows.push({ res, step: st, idx, q: q == null ? 1e6 + _pos : q, pos: _pos++ });
             }));
             _lrows.sort((x, y) => x.q - y.q || x.pos - y.pos);
+            { const _all = new Set(_lrows.map(r => `${r.res.id}-${r.step.id}`));
+              for (let i = _lrows.length - 1; i >= 0; i--) { const u = _lrows[i].step.listUnder; if (u && _all.has(String(u)) && String(u) !== `${_lrows[i].res.id}-${_lrows[i].step.id}`) _lrows.splice(i, 1); } }
             window._fvListedKeys = new Set(_lrows.map(r => `${r.res.id}-${r.step.id}`));   // what this workflow lists: a branch into one of these is nested, one into another workflow's section is a jump
             totalStageStepsCount += _lrows.length;
             let _lastRes = null;
@@ -6391,6 +6393,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const tStep   = tRes?.steps?.find(s => String(s.id) === String(tStepId));
         if (!tRes || !tStep) return;
         if (tStep.hideOnMap && !OL._fv.showHiddenSteps) return;
+        if (tStep.listUnder && window._fvListedKeys && window._fvListedKeys.has(String(tStep.listUnder))) return;   // it is listed under the step chosen for it
         if (window._fvMergeSkip && window._fvMergeSkip.get(`${res.id}-${step.id}`) === String(rule.targetId)) return;   // listed once after the branches that meet there
 
         const nextSequentialStep = res.steps[stepIdx + 1];
@@ -6471,6 +6474,18 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         }
     });
 
+    {
+        const _me = `${res.id}-${step.id}`; const _kids = [];
+        allResources.forEach(r2 => (r2.steps || []).forEach(s2 => { if (s2.listUnder && String(s2.listUnder) === _me && !s2.isArchived && !(s2.hideOnMap && !OL._fv.showHiddenSteps)) _kids.push([r2, s2]); }));
+        _kids.forEach(([r2, s2]) => {
+            const rk = contextWfId ? `${r2.id}-${s2.id}-${contextWfId}` : `${r2.id}-${s2.id}`;
+            if (window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(rk)) return;
+            if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
+            window._fvRenderedStepRegistry.add(rk);
+            hasNesting = true;
+            nestedBranchesHtml += `<div class="fv-list-branch" style="margin-top:6px;position:relative;">${OL._fvRenderListStep(s2, r2, r2.steps.indexOf(s2), globalIds, allResources, depth + 1, new Set(visited), contextWfId)}${_fvBranchChain(s2, r2, depth + 1, visited, contextWfId, globalIds, allResources)}</div>`;
+        });
+    }
     if (_mergeKey) {
         const mt = _tgt(_mergeKey);
         if (mt.step && !(window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(contextWfId ? `${mt.res.id}-${mt.step.id}-${contextWfId}` : `${mt.res.id}-${mt.step.id}`))) {

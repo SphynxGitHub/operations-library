@@ -219,6 +219,7 @@ function movePath(resId, stepId, key, dir) {
   c.step.pathOrder = out.filter((l) => l && l.targetId).map((l) => `${l.targetId}|${l.rule || ''}`);
   commit(resId, stepId);
 }
+const setListUnder = (resId, stepId, v) => { const c = ctx(resId, stepId); if (!c) throw new Error('Step not found'); if (v) c.step.listUnder = String(v); else delete c.step.listUnder; commit(resId, stepId); };
 function setWait(resId, stepId, key, v, u) {
   edit(resId, stepId, key, (p) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
@@ -466,12 +467,22 @@ function incomingEditor(resId, step) {
   const always = `<label class="tiny" style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input type="checkbox" ${step.alwaysRuns ? 'checked' : ''} onchange="OL.fvStepAlways('${esc(resId)}','${esc(step.id)}', this.checked)"> Runs every time at this point (list view shows it in line, not as an &ldquo;if&rdquo; branch)</label>`;
   return `<div class="fvp-lab" style="margin:12px 0 6px;font-weight:600;">Entered from</div>${rows.join('')}${always}<div class="tiny muted" style="margin-top:4px;">Waiting set here is the same wait as on the path of the step it comes from.</div>`;
 }
+// "List this step under ...": where the lists show this step and the steps that follow it, when that is not where its links put it
+function listUnderEditor(resId, step) {
+  const wfIds = new Set((project().workflows || []).filter((w) => (w.resourceIds || []).map(String).includes(String(resId))).flatMap((w) => (w.resourceIds || []).map(String)));
+  const opts = allRes().filter((r) => wfIds.has(String(r.id)) || String(r.id) === String(resId)).map((r) => {
+    const o = (r.steps || []).filter((st) => st && !st.isArchived && !(String(r.id) === String(resId) && String(st.id) === String(step.id))).map((st) => { const v = `${r.id}-${st.id}`; return `<option value="${esc(v)}" ${step.listUnder === v ? 'selected' : ''}>${esc((st.name || 'Step').slice(0, 70))}</option>`; }).join('');
+    return o ? `<optgroup label="${esc((r.name || '').slice(0, 50))}">${o}</optgroup>` : '';
+  }).join('');
+  return `<div class="fvp-lab" style="margin:12px 0 6px;font-weight:600;">List this step under</div><select class="modal-input tiny" style="width:100%;" onchange="OL.fvStepListUnder('${esc(resId)}','${esc(step.id)}', this.value)"><option value="">Where its links put it</option>${opts}</select><div class="tiny muted" style="margin-top:4px;">In the lists this step, and the steps that simply follow it, sit under the step chosen here as one of its branches.</div>`;
+}
+
 export function pathsEditor(resId, step) {
   const list = pathsOf(resId, step);
   const r = esc(resId), s = esc(step.id);
   const rows = list.map((p, i) => pathRow(resId, step, p, i + 1)).join('')
     || '<div class="tiny muted" style="margin-bottom:8px;">No paths yet. A step with none continues to the next step in its process.</div>';
-  return `${rows}<div style="display:flex;gap:8px;align-items:center;">
+  return `${rows}${listUnderEditor(resId, step)}<div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
     <button type="button" class="btn tiny primary" onclick="OL.fvPathAdd('${r}','${s}')">${icon('plus', 11)} Add path</button>
     <button type="button" class="btn tiny soft" onclick="OL.fvSegmentsManage()">${icon('users', 11)} Segments</button></div>
     <div class="tiny muted" style="margin-top:6px;">A path to a step of this process is a line on the map. A path to another process is a row on the card, with a Back button and an &ldquo;entered from&rdquo; row on the other side.</div>${incomingEditor(resId, step)}`;
@@ -574,7 +585,7 @@ Object.assign(window.OL = window.OL || {}, {
   fvGroupEditor: groupEditor, fvGroupSet: setGroup, fvGroupRename: renameGroup,
   fvPathsEditor: pathsEditor, fvPathSummary: pathSummary,
   fvPathAdd: addPath, fvPathRemove: removePath, fvPathTrigger: setTrigger, fvPathAsset: setAsset, fvPathSegment: setSegment,
-  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathMove: movePath, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
+  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathMove: movePath, fvStepListUnder: setListUnder, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
   fvpToggle: toggleMenu, fvpFilter: filterMenu,
   fvSegmentsManage: segmentsModal, fvSegCreate: segCreate, fvSegRename: segRename, fvSegDelete: segDelete, fvSegDescribe: segDescribe,
   fvSegmentsOf: segList, fvSegmentUsage: segUsage,
