@@ -249,13 +249,17 @@ export function fvRenderSwimlanes(resources) {
     }
     const laneIdx = new Map(laneNames.map((l, i) => [l, i]));
 
-    // Steps run in number order. The next step goes straight up or down in the same column when it is in another lane; a new column
-    // starts when its lane already has a step in this one.
+    // Steps run in number order. The next step goes straight up or down in the same column when it is in another lane, unless the line
+    // would cut through a card in a lane between (or a line already there would cut through it): then it starts a new column.
     {
-        let col = 0; let taken = new Set();
+        let col = 0; let taken = new Set(); let spans = [];
         g.nodes.slice().sort((a, b) => a.seq - b.seq).forEach((n) => {
-            if (taken.has(n.lane)) { col++; taken = new Set(); }
+            const li = laneIdx.get(n.lane);
+            const vert = n.preds.filter((e) => e.a.col === col && e.a.seq < n.seq).map((e) => { const a = laneIdx.get(e.a.lane); return [Math.min(a, li), Math.max(a, li)]; });
+            const hitsCard = vert.some(([lo, hi]) => [...taken].some((l) => { const k = laneIdx.get(l); return k > lo && k < hi; }));
+            if (taken.has(n.lane) || hitsCard || spans.some(([lo, hi]) => li > lo && li < hi)) { col++; taken = new Set(); spans = []; vert.length = 0; }
             n.col = col; taken.add(n.lane);
+            n.preds.filter((e) => e.a.col === col && e.a.seq < n.seq).forEach((e) => { const a = laneIdx.get(e.a.lane); spans.push([Math.min(a, li), Math.max(a, li)]); });
         });
     }
     // cell = (lane, column); several steps in one cell stack
