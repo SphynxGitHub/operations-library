@@ -5644,15 +5644,6 @@ export function _fvOpenStepsList(resId) {
 
       ${assigneeSection}
 
-      <div class="fvi-section">
-        <div class="fvi-label">
-          <i data-lucide="calendar" style="width:11px;height:11px;"></i>
-          Due Date
-        </div>
-        <input type="date" class="fvi-input" value="${esc(String(res.dueDate||'').slice(0,10))}"
-               onchange="OL.handleResourceSave('${res.id}','dueDate',this.value)">
-      </div>
-
       <!-- STAGE -->
       <div class="fvi-section">
         <div class="fvi-label">

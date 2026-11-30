@@ -431,6 +431,28 @@ function pathRow(resId, step, p, n) {
   </div>`;
 }
 
+// The paths that lead INTO this step, with their waiting. It is the same wait as on the other step's path: set it from either end.
+let _inN = 0;
+function incomingEditor(resId, step) {
+  const target = `${resId}-${step.id}`; const rows = [];
+  allRes().forEach((r) => (r.steps || []).forEach((st) => {
+    if (!st || st.isArchived) return;
+    ((st.logic && st.logic.out) || []).forEach((l, idx) => {
+      if (!l || !l.targetId || String(l.targetId) !== target || (String(r.id) === String(resId) && String(st.id) === String(step.id))) return;
+      const n = ++_inN; const rr = esc(r.id), ss = esc(st.id), kk = `o:${idx}`; const u = `fvin-u-${n}`, am = `fvin-am-${n}`, an = `fvin-an-${n}`;
+      const same = String(r.id) === String(resId);
+      rows.push(`<div class="fvp-row"><div class="fvp-head"><span class="fvp-n">From ${esc(same ? '' : (r.name || '') + ' \u203a ')}${esc(st.name || 'a step')}</span></div>
+        <div class="fvp-wait"><span class="fvp-lab">waiting</span>
+          <input type="number" min="0" class="modal-input tiny fvp-num" placeholder="0" value="${esc(String(l.delayValue || ''))}" onchange="OL.fvPathWait('${rr}','${ss}','${kk}', this.value, document.getElementById('${u}').value)">
+          <select id="${u}" class="modal-input tiny fvp-unit" onchange="OL.fvPathWait('${rr}','${ss}','${kk}', this.previousElementSibling.value, this.value)">${UNITS.map((x) => `<option value="${x}" ${String(l.delayUnit || 'days') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="fvp-wait"><span class="fvp-lab">timed</span>
+          <select id="${am}" class="modal-input tiny" onchange="OL.fvPathAnchor('${rr}','${ss}','${kk}', this.value, document.getElementById('${an}').value)"><option value="" ${!l.delayAnchor ? 'selected' : ''}>from the previous step</option><option value="before" ${l.delayAnchor === 'before' ? 'selected' : ''}>before the meeting</option><option value="after" ${l.delayAnchor === 'after' ? 'selected' : ''}>after the meeting</option></select>
+          ${l.delayAnchor ? `<input id="${an}" type="text" maxlength="60" class="modal-input tiny" placeholder="meeting name, e.g. Introductory Phone Call" value="${esc(l.delayAnchorName || '')}" onchange="OL.fvPathAnchor('${rr}','${ss}','${kk}', document.getElementById('${am}').value, this.value)">` : `<input id="${an}" type="hidden" value="">`}</div></div>`);
+    });
+  }));
+  if (!rows.length) return '';
+  return `<div class="fvp-lab" style="margin:12px 0 6px;font-weight:600;">Entered from</div>${rows.join('')}<div class="tiny muted" style="margin-top:4px;">Waiting set here is the same wait as on the path of the step it comes from.</div>`;
+}
 export function pathsEditor(resId, step) {
   const list = pathsOf(resId, step);
   const r = esc(resId), s = esc(step.id);
@@ -439,7 +461,7 @@ export function pathsEditor(resId, step) {
   return `${rows}<div style="display:flex;gap:8px;align-items:center;">
     <button type="button" class="btn tiny primary" onclick="OL.fvPathAdd('${r}','${s}')">${icon('plus', 11)} Add path</button>
     <button type="button" class="btn tiny soft" onclick="OL.fvSegmentsManage()">${icon('users', 11)} Segments</button></div>
-    <div class="tiny muted" style="margin-top:6px;">A path to a step of this process is a line on the map. A path to another process is a row on the card, with a Back button and an &ldquo;entered from&rdquo; row on the other side.</div>`;
+    <div class="tiny muted" style="margin-top:6px;">A path to a step of this process is a line on the map. A path to another process is a row on the card, with a Back button and an &ldquo;entered from&rdquo; row on the other side.</div>${incomingEditor(resId, step)}`;
 }
 
 // ---- the lines under each step in the resource's Steps list -------------------------------------------------------
