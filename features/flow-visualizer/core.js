@@ -5271,6 +5271,7 @@ export function _fvBuildListShell(stages, resources) {
             const _lrows = []; let _pos = 0;
             wfResources.forEach(res => (res.steps || []).forEach((st, idx) => {
                 if (!(OL._fv.showArchived || !st.isArchived)) return;
+                if (st.hideOnMap && !OL._fv.showHiddenSteps) return;   // a posting step and its catch hook are one hand-off, as on the Steps map
                 if (st.stepGroup && !_lgOpen.has(st.stepGroup) && _lgCount.get(st.stepGroup) > 1 && String(_lgFirst.get(st.stepGroup)) !== String(st.id)) return;
                 const q = _ord.get(`${res.id}-${st.id}`);
                 _lrows.push({ res, step: st, idx, q: q == null ? 1e6 + _pos : q, pos: _pos++ });
@@ -6309,6 +6310,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const tRes    = allResources.find(r => String(r.id) === String(tResId));
         const tStep   = tRes?.steps?.find(s => String(s.id) === String(tStepId));
         if (!tRes || !tStep) return;
+        if (tStep.hideOnMap && !OL._fv.showHiddenSteps) return;
 
         const nextSequentialStep = res.steps[stepIdx + 1];
         const isSubsequentLocalStep = (String(tResId) === String(res.id)) && nextSequentialStep && (String(tStepId) === String(nextSequentialStep.id));

@@ -40,6 +40,7 @@ function graphOf(data, scope) {
             (res.steps || []).forEach((step, i) => {
                 const key = `${res.id}-${step.id}`;
                 if (byKey.has(key)) return;
+                if (step.hideOnMap && !(OL._fv && OL._fv.showHiddenSteps)) return;   // a posting step and its catch hook are one hand-off, as on the Steps map
                 const n = { key, res, step, wf, order: nodes.length, idx: i, preds: [], succs: [], day: 0, layer: 0 };
                 nodes.push(n); byKey.set(key, n);
             });
