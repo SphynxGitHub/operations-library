@@ -46,9 +46,19 @@ export function autoLinkStepApps(client, resource) {
     const idx = appIndex(client);
     let n = 0;
     resource.steps.forEach((s) => {
-        if (!s || s.appId || !s.appName) return;
-        const app = findApp(idx, s.appName);
-        if (app) { s.appId = app.id; s.appName = app.name; n++; }
+        if (!s || !s.appName) return;
+        let app = null;
+        if (!s.appId) {
+            app = findApp(idx, s.appName);
+            if (app) { s.appId = app.id; s.appName = app.name; n++; }
+        } else if (/^zapier\b/i.test(s.appName)) app = findApp(idx, s.appName);
+        // A step that runs on one of Zapier's own tools (Webhooks, Code, Filter...) is assigned to that tool, never to the generic
+        // "Zapier" app or, for a catch hook trigger, to the client. Assignments a person chose are kept.
+        if (app && /^zapier\s+\S/i.test(app.name || '')) {
+            const generic = (a) => a && (a.id === 'zap-auto' || a.id === 'role-client' || (a.type === 'app' && /^zapier$/i.test(a.name || '')));
+            const cur = s.assignees || [];
+            if (!cur.length || cur.every(generic)) s.assignees = [{ id: app.id, name: app.name, type: 'app' }];
+        }
     });
     return n;
 }
