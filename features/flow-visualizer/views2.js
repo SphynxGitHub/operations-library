@@ -249,18 +249,29 @@ export function fvRenderSwimlanes(resources) {
     }
     const laneIdx = new Map(laneNames.map((l, i) => [l, i]));
 
+    // Columns follow the order, but two steps that happen at the same time can share a column when they are in different lanes
+    // (different apps); in one lane each step keeps a column of its own.
+    {
+        const used = new Map(); const sorted = g.nodes.slice().sort((a, b) => a.seq - b.seq);
+        sorted.forEach((n) => {
+            let c = 0; n.preds.forEach((e) => { if (e.a.col != null && e.a.seq < n.seq) c = Math.max(c, e.a.col + 1); });
+            const u = used.get(n.lane) || used.set(n.lane, new Set()).get(n.lane);
+            while (u.has(c)) c++;
+            n.col = c; u.add(c);
+        });
+    }
     // cell = (lane, column); several steps in one cell stack
     const CW = 150, CH = 64, GAPX = 64, GAPY = 12, L = 190, T = 96, PADY = 22;
     const cell = new Map();
     g.nodes.slice().sort((a, b) => a.seq - b.seq).forEach((n) => {
-        const k = `${laneIdx.get(n.lane)}|${n.seq}`; n.stack = cell.get(k) || 0; cell.set(k, n.stack + 1);
+        const k = `${laneIdx.get(n.lane)}|${n.col}`; n.stack = cell.get(k) || 0; cell.set(k, n.stack + 1);
     });
     const laneStack = laneNames.map((_, i) => Math.max(1, ...g.nodes.filter((n) => laneIdx.get(n.lane) === i).map((n) => n.stack + 1)));
     const laneH = laneStack.map((s) => s * (CH + GAPY) + PADY * 2 - GAPY);
     const laneTop = []; laneH.reduce((y, h, i) => { laneTop[i] = y; return y + h + 6; }, T);
-    const cols = g.nodes.length;
+    const cols = Math.max(...g.nodes.map((n) => n.col)) + 1;
     const colX = (c) => L + c * (CW + GAPX);
-    const nx = (n) => colX(n.seq), ny = (n) => laneTop[laneIdx.get(n.lane)] + PADY + n.stack * (CH + GAPY);
+    const nx = (n) => colX(n.col), ny = (n) => laneTop[laneIdx.get(n.lane)] + PADY + n.stack * (CH + GAPY);
     const W = colX(cols - 1) + CW + 60; const lanesBottom = laneTop[laneTop.length - 1] + laneH[laneH.length - 1];
 
     const out = []; const paths = []; const badges = []; const hand = [];
