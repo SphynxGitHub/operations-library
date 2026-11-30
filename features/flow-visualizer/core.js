@@ -5217,6 +5217,7 @@ export function _fvSelectStep(resId, stepId, inst) {
 
 export function _fvBuildListShell(stages, resources) {
     window._fvRenderedStepRegistry = new Set();
+    window._fvMergeSkip = new Map();
     const filter = OL._fv.stageFilter;
     const globalIds = new Set(resources.filter(r => r.isGlobal).map(r => String(r.id)));
     const workflows = OL.getWorkflows() || [];
