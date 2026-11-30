@@ -8,6 +8,7 @@
 // Both draw one stage or workflow at a time (the Stage overview is shown until one is picked), so they stay fast on a big project.
 // ============================================================
 import { esc } from '../../core/data.js';
+import { mapSectionParts } from '../zap-layout.js';
 
 const OL = window.OL || (window.OL = {});
 
@@ -33,13 +34,35 @@ function scopeOf(data) {
 function graphOf(data, scope) {
     const resById = new Map((data.resources || []).map((r) => [String(r.id), r]));
     const nodes = []; const byKey = new Map();
+    const wfAll = data.workflows || [];
+    const homeOf = (r) => { const w = wfAll.find((x) => (x.resourceIds || []).map(String).includes(String(r.id))); return w ? String(w.id) : ''; };
+    const homesOf = (r, pt, home) => { const w = (r.sectionWf || {})[String(pt.startId)]; const l = (Array.isArray(w) ? w : (w ? [w] : [])).map(String).filter(Boolean); return l.length ? l : [String(home)]; };
     scope.workflows.forEach((wf) => {
+        // Only the steps of the sections that belong to this workflow, as on the Steps map: a Zap with map sections is split between workflows
+        const only = new Map();   // resource id -> the step ids that belong here (absent = all of them)
         (wf.resourceIds || []).forEach((id) => {
+            const r = resById.get(String(id)); if (!r || r.type !== 'Zap' || r._inst) return;
+            const parts = mapSectionParts(r); if (!parts.length) return;
+            const ids = new Set(); parts.forEach((pt) => { if (homesOf(r, pt, homeOf(r) || wf.id).includes(String(wf.id))) pt.ids.forEach((x) => ids.add(String(x))); });
+            only.set(String(r.id), ids);
+        });
+        const extra = [];
+        (data.resources || []).forEach((r) => {
+            if (r.type !== 'Zap' || r._inst || r.isArchived || r.isDeleted) return;
+            const home = homeOf(r); if (!home || home === String(wf.id)) return;
+            const parts = mapSectionParts(r); if (!parts.length) return;
+            const ids = new Set(); parts.forEach((pt) => { if ((r.sectionWf || {})[String(pt.startId)] && homesOf(r, pt, home).includes(String(wf.id))) pt.ids.forEach((x) => ids.add(String(x))); });
+            if (!ids.size) return;
+            if (only.has(String(r.id))) ids.forEach((x) => only.get(String(r.id)).add(x)); else { only.set(String(r.id), ids); extra.push(String(r.id)); }
+        });
+        [...(wf.resourceIds || []).map(String), ...extra.filter((x) => !(wf.resourceIds || []).map(String).includes(x))].forEach((id) => {
             const res = resById.get(String(id));
             if (!res || res.isArchived || res.isDeleted) return;
+            const keep = only.get(String(res.id));
             (res.steps || []).forEach((step, i) => {
                 const key = `${res.id}-${step.id}`;
                 if (byKey.has(key)) return;
+                if (keep && !keep.has(String(step.id))) return;
                 if (step.hideOnMap && !(OL._fv && OL._fv.showHiddenSteps)) return;   // a posting step and its catch hook are one hand-off, as on the Steps map
                 const n = { key, res, step, wf, order: nodes.length, idx: i, preds: [], succs: [], day: 0, layer: 0 };
                 nodes.push(n); byKey.set(key, n);
