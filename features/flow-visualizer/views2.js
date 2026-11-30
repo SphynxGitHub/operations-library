@@ -81,7 +81,9 @@ function laneOf(n, mode) {
     const isClient = a && (a.type === 'role' && /client/i.test(a.id + ' ' + nm));
     const isAuto = a ? (a.type === 'app' || /zapier|automation|workflow/i.test(nm)) : (n.res.type === 'Zap' || /^(zapier|automation)/i.test(n.step.appName || ''));
     if (isClient) return 'Client';
-    if (isAuto) return 'Automation';
+    // an app does the step: the lane is that app (Calendly, Zapier Webhooks, Zapier Code, Wealthbox...), not one lump called Automation
+    if (a && a.type === 'app' && nm) return nm;
+    if (isAuto) return String(n.step.appName || '').trim() || 'Automation';
     if (!a) return (n.res.type === 'Event' || n.res.type === 'Form' || /^(lead|client)/i.test(n.step.name || '')) ? 'Client' : 'Advisor';
     if (mode === 'default') return /operations|office|admin|ops/i.test(nm) ? 'Operations' : 'Advisor';
     return nm || 'Advisor';
@@ -221,8 +223,8 @@ export function fvRenderSwimlanes(resources) {
     let laneNames = [];
     if (mode === 'default') laneNames = DEFAULT_LANES.slice();
     else {
-        const seen = []; g.nodes.forEach((n) => { if (!seen.includes(n.lane)) seen.push(n.lane); });
-        laneNames = [...seen.filter((x) => x === 'Client'), ...seen.filter((x) => !['Client', 'Operations', 'Automation'].includes(x)), ...seen.filter((x) => x === 'Operations'), ...seen.filter((x) => x === 'Automation')];
+        const seen = []; g.nodes.slice().sort((x, y) => x.layer - y.layer || x.order - y.order).forEach((n) => { if (!seen.includes(n.lane)) seen.push(n.lane); });
+        laneNames = seen;   // lanes run in the order the flow reaches them
     }
     const laneIdx = new Map(laneNames.map((l, i) => [l, i]));
 
