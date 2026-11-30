@@ -46,7 +46,7 @@ function graphOf(data, scope) {
         });
     });
     const edges = [];
-    const add = (a, b, v, u, unk) => { if (!a || !b || a === b) return; const e = { a, b, wait: waitDays(v, u), words: waitWords(v, u), unk: !!unk }; edges.push(e); a.succs.push(e); b.preds.push(e); };
+    const add = (a, b, v, u, unk, anchor) => { if (!a || !b || a === b) return; const e = { a, b, wait: anchor ? 0 : waitDays(v, u), words: anchor || waitWords(v, u), unk: !!unk || !!anchor, anchor: !!anchor }; edges.push(e); a.succs.push(e); b.preds.push(e); };
     nodes.forEach((n) => {
         const outs = ((n.step.logic && n.step.logic.out) || []).filter((l) => l && l.targetId);
         outs.forEach((l) => {
@@ -54,7 +54,8 @@ function graphOf(data, scope) {
             const target = byKey.get(k > 0 ? `${t.slice(0, k)}-${t.slice(k + 1)}` : t);
             // a wait with no length ('some time passes, any amount') is a gap of unknown size, shown as a break, not as zero
             const _dl = l.type === 'delay' || (Array.isArray(l.types) && l.types.includes('delay')) || String(l.delayUnit || '').toLowerCase() === 'any';
-            add(n, target, l.delayValue, l.delayUnit, _dl && !(Number(l.delayValue) > 0));
+            const _an = l.delayAnchor ? `${Number(l.delayValue) > 0 ? waitWords(l.delayValue, l.delayUnit) + ' ' : ''}${l.delayAnchor === 'after' ? 'after' : 'before'} ${l.delayAnchorName || 'the meeting'}` : '';
+            add(n, target, l.delayValue, l.delayUnit, _dl && !(Number(l.delayValue) > 0), _an);
         });
         // a step with no line of its own runs into the next step of the same resource (the map draws that line itself)
         if (!outs.length && !n.step.noAutoNext) { const next = byKey.get(`${n.res.id}-${(n.res.steps || [])[n.idx + 1] && n.res.steps[n.idx + 1].id}`); add(n, next, 0, 'days'); }
@@ -77,8 +78,9 @@ function graphOf(data, scope) {
     {
         const deg = new Map(nodes.map((n) => [n, n.preds.length])); const placed = new Set(); let i = 0;
         const stack = nodes.filter((n) => !n.preds.length).sort((a, b) => b.order - a.order);   // popped in listed order
-        const place = (n) => { placed.add(n); n.seq = i++; n.succs.slice().sort((x, y) => y.b.order - x.b.order).forEach((e) => { deg.set(e.b, deg.get(e.b) - 1); if (deg.get(e.b) === 0 && !placed.has(e.b)) stack.push(e.b); }); };
-        while (stack.length) { const n = stack.pop(); if (!placed.has(n)) place(n); }
+        const later = [];   // steps timed from the meeting come after everything else that happens when it is booked
+        const place = (n) => { placed.add(n); n.seq = i++; n.succs.slice().sort((x, y) => y.b.order - x.b.order).forEach((e) => { deg.set(e.b, deg.get(e.b) - 1); if (deg.get(e.b) === 0 && !placed.has(e.b)) (e.anchor ? later : stack).push(e.b); }); };
+        while (stack.length || later.length) { const n = stack.length ? stack.pop() : later.shift(); if (!placed.has(n)) place(n); }
         nodes.filter((n) => !placed.has(n)).sort((a, b) => a.layer - b.layer || a.order - b.order).forEach((n) => { n.seq = i++; });   // steps inside a loop
     }
     const looped = nodes.length - done.size;   // steps inside a loop keep day 0 / their best layer so far
@@ -267,6 +269,7 @@ export function fvRenderSwimlanes(resources) {
         const x1 = nx(e.a) + CW, y1 = ny(e.a) + CH / 2, x2 = nx(e.b), y2 = ny(e.b) + CH / 2;
         const xm = x2 - GAPX / 2;
         paths.push(`<path d="M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 1}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#fv2-head)"/>`);
+        if (e.anchor) badges.push(`<div style="position:absolute;left:${x2 - CW}px;top:${Math.min(y1, y2) - 16 + (y2 >= y1 ? 0 : 0)}px;width:${CW}px;font-size:10.5px;line-height:13px;color:var(--text-muted);font-style:italic;pointer-events:none">${esc(e.words)}</div>`);
         if (e.a.lane !== e.b.lane) {
             hand.push({ n: hand.length + 1, from: e.a.lane, to: e.b.lane, words: e.words, a: e.a, b: e.b });
             const h = hand[hand.length - 1];

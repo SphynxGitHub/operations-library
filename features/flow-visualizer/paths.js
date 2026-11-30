@@ -86,6 +86,8 @@ function formsOnStep(step) {
   return ids;
 }
 const fieldOf = (trig) => { const f = resById(trig && trig.formId); const fld = f && (f.formFields || []).find((x) => String(x.tagId) === String(trig.tagId)); return { form: f || null, field: fld || null }; };
+// a wait can be measured from the meeting instead of from the previous step: 'N days before the Introductory Phone Call'. N may be left blank when it varies.
+const anchorText = (ref) => { if (!ref || !ref.delayAnchor) return ''; const n = Number(ref.delayValue); const u = String(ref.delayUnit || 'days'); return `${n > 0 ? n + ' ' + (n === 1 ? u.replace(/s$/, '') : u) + ' ' : ''}${ref.delayAnchor === 'after' ? 'after' : 'before'} ${ref.delayAnchorName ? ref.delayAnchorName : 'the meeting'}`; };
 const waitText = (v, u) => (Number(v) > 0 ? `after ${Number(v)} ${Number(v) === 1 ? String(u || 'days').replace(/s$/, '') : (u || 'days')}` : '');
 
 // a step's paths as one list: logic.out entries first (lines on the map), then jumps (rows on the card)
@@ -204,6 +206,7 @@ const setAnswerValue = (resId, stepId, key, value, idx) => edit(resId, stepId, k
   p.ref.trig = { ...p.trig, kind: 'answer', value: String(v || '').trim().slice(0, 120) };
 });
 const setCustom = (resId, stepId, key, text) => edit(resId, stepId, key, (p) => { p.ref.trig = { kind: 'custom', text: String(text || '').trim().slice(0, 120) }; });
+const setAnchor = (resId, stepId, key, mode, name) => edit(resId, stepId, key, (p) => { p.ref.delayAnchor = mode === 'before' || mode === 'after' ? mode : ''; p.ref.delayAnchorName = String(name || '').trim().slice(0, 60); });
 function setWait(resId, stepId, key, v, u) {
   edit(resId, stepId, key, (p) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
@@ -413,6 +416,9 @@ function pathRow(resId, step, p, n) {
   const wait = `<div class="fvp-wait"><span class="fvp-lab">after</span>
     <input type="number" min="0" class="modal-input tiny fvp-num" placeholder="0" value="${esc(String(p.wait.v || ''))}" onchange="OL.fvPathWait('${r}','${s}','${k}', this.value, document.getElementById('${id('u')}').value)">
     <select id="${id('u')}" class="modal-input tiny fvp-unit" onchange="OL.fvPathWait('${r}','${s}','${k}', this.previousElementSibling.value, this.value)">${UNITS.map((u) => `<option value="${u}" ${String(p.wait.u || 'days') === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>`;
+  const anch = `<div class="fvp-wait"><span class="fvp-lab">timed</span>
+    <select id="${id('am')}" class="modal-input tiny" onchange="OL.fvPathAnchor('${r}','${s}','${k}', this.value, document.getElementById('${id('an')}').value)"><option value="" ${!p.ref.delayAnchor ? 'selected' : ''}>from the previous step</option><option value="before" ${p.ref.delayAnchor === 'before' ? 'selected' : ''}>before the meeting</option><option value="after" ${p.ref.delayAnchor === 'after' ? 'selected' : ''}>after the meeting</option></select>
+    ${p.ref.delayAnchor ? `<input id="${id('an')}" type="text" maxlength="60" class="modal-input tiny" placeholder="meeting name, e.g. Introductory Phone Call" value="${esc(p.ref.delayAnchorName || '')}" onchange="OL.fvPathAnchor('${r}','${s}','${k}', document.getElementById('${id('am')}').value, this.value)">` : `<input id="${id('an')}" type="hidden" value="">`}</div>`;
   const loopBox = p.loop ? `<div class="fvp-wait"><span class="fvp-lab">limit</span><input type="text" class="modal-input tiny" maxlength="40" placeholder="e.g. 3 times, or blank for no limit" value="${esc(p.limit)}" onchange="OL.fvPathLimit('${r}','${s}','${k}', this.value)"></div>` : '';
   const contOpts = (res0) => ((res0 && res0.steps) || []).filter((x) => x && !x.isArchived && String(x.id) !== String(step.id)).map((x, i) => `<option value="${esc(x.id)}" ${String(p.ref.continueStepId || '') === String(x.id) ? 'selected' : ''}>${i + 1}. ${esc(x.name || 'Unnamed step')}</option>`).join('');
   const contBox = p.src === 'jump' ? `<div class="fvp-line"><span class="fvp-lab"></span><div class="fvp-ctl"><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" ${p.ref.continues ? 'checked' : ''} onchange="OL.fvPathContinue('${r}','${s}','${k}', this.checked)"> Continue original flow after this</label>${p.ref.continues ? `<select class="modal-input tiny" onchange="OL.fvPathContinueStep('${r}','${s}','${k}', this.value)"><option value="">Next step (default)</option>${contOpts(resById(resId))}</select>` : ''}</div></div>` : '';
@@ -421,7 +427,7 @@ function pathRow(resId, step, p, n) {
     <div class="fvp-head"><span class="fvp-n">Path ${n}</span>${kindChip ? `<span class="fvp-kind">${kindChip}</span>` : ''}<button type="button" class="fvp-x" title="Remove this path" onclick="OL.fvPathRemove('${r}','${s}','${k}')">${icon('x', 12)}</button></div>
     <div class="fvp-line"><span class="fvp-lab">when</span><div class="fvp-ctl">${trigMenu}${extra}</div></div>
     <div class="fvp-line"><span class="fvp-lab fvp-arrowlab">${icon('arrow-right', 13)}</span><div class="fvp-ctl">${destMenu(resId, step, p, id('d'))}</div></div>
-    ${wait}${contBox}${loopBox}
+    ${wait}${anch}${contBox}${loopBox}
   </div>`;
 }
 
@@ -533,7 +539,7 @@ Object.assign(window.OL = window.OL || {}, {
   fvGroupEditor: groupEditor, fvGroupSet: setGroup, fvGroupRename: renameGroup,
   fvPathsEditor: pathsEditor, fvPathSummary: pathSummary,
   fvPathAdd: addPath, fvPathRemove: removePath, fvPathTrigger: setTrigger, fvPathAsset: setAsset, fvPathSegment: setSegment,
-  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
+  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
   fvpToggle: toggleMenu, fvpFilter: filterMenu,
   fvSegmentsManage: segmentsModal, fvSegCreate: segCreate, fvSegRename: segRename, fvSegDelete: segDelete, fvSegDescribe: segDescribe,
   fvSegmentsOf: segList, fvSegmentUsage: segUsage,

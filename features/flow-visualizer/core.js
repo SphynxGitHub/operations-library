@@ -4462,7 +4462,7 @@ export function _fvDrawStepConnections(resources) {
         // Logic icon on line midpoint (implicit links get no icon)
         const types    = outRule.types || [outRule.type || 'next'];
         const hasRule  = !isImplicit && !!(outRule.rule && outRule.rule.trim());
-        const hasDelay = !isImplicit && (types.includes('delay') || outRule.type === 'delay' || parseInt(outRule.delayValue) > 0);
+        const hasDelay = !isImplicit && (types.includes('delay') || outRule.type === 'delay' || parseInt(outRule.delayValue) > 0 || !!outRule.delayAnchor);
         const hasLoop  = !isImplicit && (isLoop || types.includes('loop'));
         // lucide icons (24x24 drawing, scaled down) in a small pill at the middle of the line: loop, wait, condition
         const LUCIDE = {
@@ -4555,7 +4555,7 @@ export function _fvDrawStepConnections(resources) {
           const my = by + labelH / 2;
           const tipParts = [];
           if (hasRule) tipParts.push(outRule.rule);
-          if (hasDelay) tipParts.push(`wait ${outRule.delayValue || '?'} ${outRule.delayUnit || 'days'}`);
+          if (hasDelay) tipParts.push(outRule.delayAnchor ? `${outRule.delayValue ? outRule.delayValue + ' ' + (outRule.delayUnit || 'days') + ' ' : ''}${outRule.delayAnchor} ${outRule.delayAnchorName || 'the meeting'}` : `wait ${outRule.delayValue || '?'} ${outRule.delayUnit || 'days'}`);
           if (hasLoop) tipParts.push(`repeats${outRule.loopLimit ? ' (' + outRule.loopLimit + ')' : ''}`);
 
           const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
