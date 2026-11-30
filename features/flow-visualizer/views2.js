@@ -249,15 +249,13 @@ export function fvRenderSwimlanes(resources) {
     }
     const laneIdx = new Map(laneNames.map((l, i) => [l, i]));
 
-    // Columns follow the order, but two steps that happen at the same time can share a column when they are in different lanes
-    // (different apps); in one lane each step keeps a column of its own.
+    // Steps run in number order. The next step goes straight up or down in the same column when it is in another lane; a new column
+    // starts when its lane already has a step in this one.
     {
-        const used = new Map(); const sorted = g.nodes.slice().sort((a, b) => a.seq - b.seq);
-        sorted.forEach((n) => {
-            let c = 0; n.preds.forEach((e) => { if (e.a.col != null && e.a.seq < n.seq) c = Math.max(c, e.a.col + 1); });
-            const u = used.get(n.lane) || used.set(n.lane, new Set()).get(n.lane);
-            while (u.has(c)) c++;
-            n.col = c; u.add(c);
+        let col = 0; let taken = new Set();
+        g.nodes.slice().sort((a, b) => a.seq - b.seq).forEach((n) => {
+            if (taken.has(n.lane)) { col++; taken = new Set(); }
+            n.col = col; taken.add(n.lane);
         });
     }
     // cell = (lane, column); several steps in one cell stack
@@ -282,14 +280,18 @@ export function fvRenderSwimlanes(resources) {
     });
     // arrows (SVG layer) and handoffs
     g.edges.slice().sort((a, b) => a.b.seq - b.b.seq).forEach((e) => {
-        const x1 = nx(e.a) + CW, y1 = ny(e.a) + CH / 2, x2 = nx(e.b), y2 = ny(e.b) + CH / 2;
-        const xm = x2 - GAPX / 2;
-        paths.push(`<path d="M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 1}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#fv2-head)"/>`);
-        if (e.anchor) badges.push(`<div style="position:absolute;left:${x2 - CW}px;top:${Math.min(y1, y2) - 16 + (y2 >= y1 ? 0 : 0)}px;width:${CW}px;font-size:10.5px;line-height:13px;color:var(--text-muted);font-style:italic;pointer-events:none">${esc(e.words)}</div>`);
+        const vert = e.a.col === e.b.col;   // same column: the line runs straight up or down between the two cards
+        const down = ny(e.b) > ny(e.a);
+        const x1 = vert ? nx(e.a) + CW / 2 : nx(e.a) + CW, y1 = vert ? (down ? ny(e.a) + CH : ny(e.a)) : ny(e.a) + CH / 2;
+        const x2 = vert ? x1 : nx(e.b), y2 = vert ? (down ? ny(e.b) - 1 : ny(e.b) + CH + 1) : ny(e.b) + CH / 2;
+        const xm = vert ? x1 - GAPX / 2 : x2 - GAPX / 2;
+        paths.push(vert ? `<path d="M ${x1} ${y1} V ${y2}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#fv2-head)"/>`
+            : `<path d="M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 1}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#fv2-head)"/>`);
+        if (e.anchor) badges.push(`<div style="position:absolute;left:${vert ? x1 + 28 : x2 - CW}px;top:${vert ? (y1 + y2) / 2 - 6 : Math.min(y1, y2) - 16}px;width:${CW}px;font-size:10.5px;line-height:13px;color:var(--text-muted);font-style:italic;pointer-events:none">${esc(e.words)}</div>`);
         if (e.a.lane !== e.b.lane) {
             hand.push({ n: hand.length + 1, from: e.a.lane, to: e.b.lane, words: e.words, a: e.a, b: e.b });
             const h = hand[hand.length - 1];
-            badges.push(`<div style="position:absolute;left:${xm + 6}px;top:${(y1 + y2) / 2 - 11}px;width:22px;height:22px;border-radius:11px;background:var(--text,#1b2430);color:var(--bg-card,#fff);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center" title="Handoff ${h.n}: ${esc(h.from)} to ${esc(h.to)}">${h.n}</div>`);
+            badges.push(`<div style="position:absolute;left:${vert ? x1 + 4 : xm + 6}px;top:${(y1 + y2) / 2 - 11}px;width:22px;height:22px;border-radius:11px;background:var(--text,#1b2430);color:var(--bg-card,#fff);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center" title="Handoff ${h.n}: ${esc(h.from)} to ${esc(h.to)}">${h.n}</div>`);
         }
     });
     g.nodes.forEach((n) => {
