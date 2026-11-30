@@ -516,7 +516,15 @@ export function _fvNormalizeStepCoords() {
 // Returns explicit logic.out links if any targetId is set; otherwise a synthetic
 // implicit link to the next sequential step in the same resource.
 export function _fvGetEffectiveOut(step, res) {
-    const explicit = (step.logic?.out || []).filter(l => l.targetId);
+    // a step marked "runs every time" is reached by a plain line: the IF on the path into it is not drawn
+    const _plain = (l) => {
+        if (!(l.type === 'condition' || l.rule || (l.types || []).includes('condition'))) return l;
+        const k = OL._refSplitIdx(String(l.targetId)); const rid = String(l.targetId).substring(0, k), sid = String(l.targetId).substring(k + 1);
+        const tr = String(rid) === String(res.id) ? res : ((OL.getCurrentProjectData?.().resources) || []).find(r => String(r.id) === rid);
+        const ts = tr && (tr.steps || []).find(x => String(x.id) === sid);
+        return ts && ts.alwaysRuns ? { ...l, type: 'next', types: ['next'], rule: '' } : l;
+    };
+    const explicit = (step.logic?.out || []).filter(l => l.targetId).map(_plain);
     if (explicit.length > 0) return explicit;
     if (step.noAutoNext) return [];   // outputs were removed on purpose; no implied "next step"
     const steps = res.steps || [];
@@ -631,7 +639,7 @@ function _fvLayoutResourceRaw(res, opts) {
             if (String(tResId) !== String(res.id)) return;
             const tStepId = link.targetId.substring(lastH + 1);
             const types   = link.types || [link.type || 'next'];
-            if (types.some(t => ['condition', 'loop', 'delay'].includes(t)) && !branchOf[tStepId]) {
+            if (types.some(t => ['condition', 'loop', 'delay'].includes(t)) && !branchOf[tStepId] && !(steps[stepIdx.get(String(tStepId))] || {}).alwaysRuns) {
                 const target = steps[stepIdx.get(String(tStepId))];
                 if (target && continuesFlow(target)) return;   // it carries on to a later step: keep it in the main column, below its parent
                 branchOf[tStepId] = step.id;

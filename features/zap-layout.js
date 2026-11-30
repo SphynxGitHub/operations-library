@@ -214,7 +214,7 @@ export function layoutLanes(res, opts = {}) {
       if (tid === null) return;                                           // links to other cards are not part of this layout
       if (!byId.has(tid) || tid === sid) return;
       const types = l.types || [l.type || 'next'];
-      if (types.some((x) => BRANCH_TYPES.has(x))) {
+      if (types.some((x) => BRANCH_TYPES.has(x)) && !(byId.get(tid).alwaysRuns && !types.includes('loop'))) {
         const list = branchesOf.get(sid) || [];
         if (!list.includes(tid)) list.push(tid);
         branchesOf.set(sid, list);
