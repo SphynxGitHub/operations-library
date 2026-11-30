@@ -5240,7 +5240,7 @@ export function _fvBuildListShell(stages, resources) {
             if (filter && !filter.startsWith('stage-') && filter !== '' && wf.id !== filter) return;
 
             // THE MULTI-INSTANCE BRIDGE:
-            const wfResources = (wf.resourceIds || [])
+            const wfResources0 = (wf.resourceIds || [])
                 .map(id => {
                     const found = resources.find(r => String(r.id) === id);
                     if (!found) return null;
@@ -5259,6 +5259,26 @@ export function _fvBuildListShell(stages, resources) {
                     return found;
                 })
                 .filter(r => r && (OL._fv.showArchived || !r.isArchived));
+
+            // The same sections as the Steps map: a Zap with map sections is listed as the sections that belong in this workflow, so a
+            // conditional path shows only under the section it was assigned to; sections chosen for this workflow from another Zap join the end.
+            const _wfAll = (OL.getCurrentProjectData() || {}).workflows || [];
+            const _homeOfL = (r) => { const w = _wfAll.find(x => (x.resourceIds || []).map(String).includes(String(r.id))); return w ? String(w.id) : ''; };
+            const _secOfL = (r) => (r && r.type === 'Zap' && !r._inst && !r.isGlobalInstanceCopy) ? mapSectionParts(r) : [];
+            const wfResources = [];
+            wfResources0.forEach(r => {
+                const parts = _secOfL(r);
+                if (!parts.length) { wfResources.push(r); return; }
+                parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, _homeOfL(r) || wf.id); if (hs.includes(String(wf.id))) wfResources.push(fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : '')); });
+            });
+            resources.forEach(r => {
+                const parts = _secOfL(r); if (!parts.length) return;
+                const home = _homeOfL(r); if (!home || home === String(wf.id)) return;
+                parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, home); if (hs.includes(String(wf.id)) && (r.sectionWf || {})[String(pt.startId)]) {
+                    const inst = fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : '');
+                    if (!wfResources.some(x => fvDomKey(x) === fvDomKey(inst))) wfResources.push(inst);
+                } });
+            });
 
             if (wfResources.length === 0) return;
 
