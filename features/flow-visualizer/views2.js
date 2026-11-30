@@ -46,13 +46,15 @@ function graphOf(data, scope) {
         });
     });
     const edges = [];
-    const add = (a, b, v, u) => { if (!a || !b || a === b) return; const e = { a, b, wait: waitDays(v, u), words: waitWords(v, u) }; edges.push(e); a.succs.push(e); b.preds.push(e); };
+    const add = (a, b, v, u, unk) => { if (!a || !b || a === b) return; const e = { a, b, wait: waitDays(v, u), words: waitWords(v, u), unk: !!unk }; edges.push(e); a.succs.push(e); b.preds.push(e); };
     nodes.forEach((n) => {
         const outs = ((n.step.logic && n.step.logic.out) || []).filter((l) => l && l.targetId);
         outs.forEach((l) => {
             const t = String(l.targetId); const k = typeof OL._refSplitIdx === 'function' ? OL._refSplitIdx(t) : t.lastIndexOf('-');
             const target = byKey.get(k > 0 ? `${t.slice(0, k)}-${t.slice(k + 1)}` : t);
-            add(n, target, l.delayValue, l.delayUnit);
+            // a wait with no length ('some time passes, any amount') is a gap of unknown size, shown as a break, not as zero
+            const _dl = l.type === 'delay' || (Array.isArray(l.types) && l.types.includes('delay')) || String(l.delayUnit || '').toLowerCase() === 'any';
+            add(n, target, l.delayValue, l.delayUnit, _dl && !(Number(l.delayValue) > 0));
         });
         // a step with no line of its own runs into the next step of the same resource (the map draws that line itself)
         if (!outs.length && !n.step.noAutoNext) { const next = byKey.get(`${n.res.id}-${(n.res.steps || [])[n.idx + 1] && n.res.steps[n.idx + 1].id}`); add(n, next, 0, 'days'); }
@@ -69,6 +71,8 @@ function graphOf(data, scope) {
             if (indeg.get(e.b) === 0) queue.push(e.b);
         });
     }
+    // every step gets its own place in the order, even steps that happen at the same time: first by how far down the flow, then as listed
+    nodes.slice().sort((a, b) => a.layer - b.layer || a.order - b.order).forEach((n, i) => { n.seq = i; });
     const looped = nodes.length - done.size;   // steps inside a loop keep day 0 / their best layer so far
     return { nodes, edges, byKey, looped };
 }
@@ -129,52 +133,52 @@ export function fvRenderTimeline(resources) {
     const g = graphOf(data, scope);
     if (!g.nodes.length) { emptyNote(canvas, svg, `Nothing with steps in <b>${esc(scope.label)}</b> yet.`); return; }
 
-    const ms = g.nodes.filter((n) => n.step.milestone).sort((a, b) => a.day - b.day || a.order - b.order);
+    const unitWeeks = OL._fv.tlScale !== 'days';
+    // Left to right is the order things happen. Every step moves one place along, even at the same time; a wait adds distance
+    // for its days; a wait of no set length ('any time') adds a break marked as such.
+    const STEP = 56, GAP = 110, DPX = unitWeeks ? 4 : 12;
+    const rank = new Map();
+    g.nodes.slice().sort((a, b) => a.seq - b.seq).forEach((n) => {
+        n.px = 0; n.anyN = 0;
+        n.preds.forEach((e) => { n.px = Math.max(n.px, e.a.px + STEP + e.wait * DPX + (e.unk ? GAP : 0)); n.anyN = Math.max(n.anyN, e.a.anyN + (e.unk ? 1 : 0)); });
+        const r = rank.get(n.layer) || 0; rank.set(n.layer, r + 1); n.px += r * 14;   // steps at the same point still keep their order
+    });
+    const ms = g.nodes.filter((n) => n.step.milestone).sort((a, b) => a.px - b.px || a.seq - b.seq);
     const from = ms.find((n) => n.key === OL._fv.tlFrom) || ms[0] || null;
     const off = from ? from.day : 0;
-    const unitWeeks = OL._fv.tlScale !== 'days';
+    const gapWords = (a, b) => { const d = b.day - a.day; const any = b.anyN > a.anyN; return any ? (d > 0 ? `${fmtDays(d)} day${d === 1 ? '' : 's'} + any time` : 'Any time later') : (d <= 0 ? 'Same day' : `${fmtDays(d)} day${d === 1 ? '' : 's'}`); };
 
     // one bar per workflow: first to last step
     const rows = scope.workflows.map((wf) => {
         const ns = g.nodes.filter((n) => n.wf === wf); if (!ns.length) return null;
-        return { wf, ns, s: Math.min(...ns.map((n) => n.day)), e: Math.max(...ns.map((n) => n.day)), ms: ns.filter((n) => n.step.milestone) };
+        return { wf, ns, s: Math.min(...ns.map((n) => n.px)), e: Math.max(...ns.map((n) => n.px)), ms: ns.filter((n) => n.step.milestone) };
     }).filter(Boolean).sort((a, b) => a.s - b.s || a.e - b.e);
 
-    const minD = Math.min(...rows.map((r) => r.s), ...ms.map((n) => n.day)) - off;
-    const maxD = Math.max(...rows.map((r) => r.e), ...ms.map((n) => n.day)) - off;
-    const span = Math.max(maxD - minD, 7);
-    const PX = Math.max(6, Math.min(40, Math.floor(1000 / span)));
+    const maxP = Math.max(...g.nodes.map((n) => n.px), 1);
     const L = 280, T = 110, ROW = 64, PADR = 120;
-    const X = (d) => L + (d - off - minD) * PX;
-    const plotW = Math.ceil(span * PX);
-    const tickEvery = unitWeeks ? 7 : (span > 60 ? 7 : 1);
+    const X = (p) => L + p;
+    const plotW = Math.ceil(maxP);
     const lab = (d) => (d === 0 ? '0' : d < 0 ? `−${fmtDays(-d)}` : fmtDays(d));
 
     const out = [];
-    // ruler
-    const first = Math.ceil((minD) / tickEvery) * tickEvery;
-    out.push(`<div style="position:absolute;left:24px;top:${T - 24}px;font-size:12px;color:var(--text-muted)">Days${from ? ' from ' + esc(from.step.milestoneName || from.step.name) : ''}</div>`);
-    for (let d = first; d <= maxD; d += tickEvery) {
-        out.push(`<div aria-hidden="true" style="position:absolute;left:${X(d + off)}px;top:${T}px;width:1px;height:${rows.length * ROW + 130}px;background:var(--line,rgba(127,127,127,.25))"></div>`);
-        out.push(`<div style="position:absolute;left:${X(d + off) - 24}px;top:${T - 24}px;width:48px;text-align:center;font-size:12px;font-weight:500;color:var(--text-muted)">${lab(d)}</div>`);
-    }
+    out.push(`<div style="position:absolute;left:24px;top:${T - 24}px;font-size:12px;color:var(--text-muted)">Order of the flow, left to right${from ? ' · days counted from ' + esc(from.step.milestoneName || from.step.name) : ''}</div>`);
     // milestone rail
     const RY = T + 64;
     out.push(`<div style="position:absolute;left:24px;top:${RY - 9}px;font-size:13px;font-weight:700">Milestones</div>`);
     if (!ms.length) {
         out.push(`<div style="position:absolute;left:${L}px;top:${RY - 10}px;font-size:12px;color:var(--text-muted)">None marked yet. Open a step and turn on Milestone to mark one.</div>`);
     } else {
-        out.push(`<div aria-hidden="true" style="position:absolute;left:${X(ms[0].day)}px;top:${RY}px;width:${Math.max(0, X(ms[ms.length - 1].day) - X(ms[0].day))}px;height:2px;background:var(--text-muted);opacity:.6"></div>`);
+        out.push(`<div aria-hidden="true" style="position:absolute;left:${X(ms[0].px)}px;top:${RY}px;width:${Math.max(0, X(ms[ms.length - 1].px) - X(ms[0].px))}px;height:2px;background:var(--text-muted);opacity:.6"></div>`);
         ms.slice(1).forEach((b, i) => {
-            const a = ms[i]; const days = b.day - a.day; const mid = (X(a.day) + X(b.day)) / 2;
-            if (X(b.day) - X(a.day) >= 70) out.push(`<div class="fv2-pill" style="left:${mid - 34}px;top:${RY - 11}px;width:68px;height:22px">${fmtDays(days)} day${days === 1 ? '' : 's'}</div>`);
+            const a = ms[i]; const mid = (X(a.px) + X(b.px)) / 2; const w = Math.min(150, Math.max(70, X(b.px) - X(a.px) - 140));
+            if (X(b.px) - X(a.px) >= 150) out.push(`<div class="fv2-pill" style="left:${mid - w / 2}px;top:${RY - 11}px;width:${w}px;height:22px">${gapWords(a, b)}</div>`);
         });
         ms.forEach((n) => {
             const d = n.day - off;
-            out.push(`<div aria-hidden="true" style="position:absolute;left:${X(n.day)}px;top:${RY + 20}px;width:0;height:${rows.length * ROW + 40}px;border-left:1px dashed var(--text-muted);opacity:.5"></div>`);
-            out.push(`<button type="button" title="${esc(n.step.milestoneName || n.step.name)} (day ${lab(d)}). Click to measure from here." onclick="OL._fv.tlFrom='${esc(n.key)}';OL.renderVisualizer()" style="position:absolute;left:${X(n.day) - 9}px;top:${RY - 8}px;width:18px;height:18px;padding:0;border-radius:4px;border:2px solid var(--bg-card,#fff);background:var(--accent);box-shadow:0 0 0 1px var(--accent);cursor:pointer;${n === from ? 'outline:2px solid var(--text);outline-offset:2px;' : ''}"></button>`);
-            out.push(`<div style="position:absolute;left:${X(n.day) - 64}px;top:${RY - 46}px;width:128px;text-align:center;font-size:12px;font-weight:600;line-height:15px">${esc(n.step.milestoneName || n.step.name)}</div>`);
-            out.push(`<div style="position:absolute;left:${X(n.day) - 64}px;top:${RY + 12}px;width:128px;text-align:center;font-size:11px;color:var(--text-muted)">Day ${lab(d)}</div>`);
+            out.push(`<div aria-hidden="true" style="position:absolute;left:${X(n.px)}px;top:${RY + 20}px;width:0;height:${rows.length * ROW + 40}px;border-left:1px dashed var(--text-muted);opacity:.5"></div>`);
+            out.push(`<button type="button" title="${esc(n.step.milestoneName || n.step.name)} (day ${lab(d)}). Click to measure from here." onclick="OL._fv.tlFrom='${esc(n.key)}';OL.renderVisualizer()" style="position:absolute;left:${X(n.px) - 9}px;top:${RY - 8}px;width:18px;height:18px;padding:0;border-radius:4px;border:2px solid var(--bg-card,#fff);background:var(--accent);box-shadow:0 0 0 1px var(--accent);cursor:pointer;${n === from ? 'outline:2px solid var(--text);outline-offset:2px;' : ''}"></button>`);
+            out.push(`<div style="position:absolute;left:${X(n.px) - 64}px;top:${RY - 46}px;width:128px;text-align:center;font-size:12px;font-weight:600;line-height:15px">${esc(n.step.milestoneName || n.step.name)}</div>`);
+            out.push(`<div style="position:absolute;left:${X(n.px) - 64}px;top:${RY + 12}px;width:128px;text-align:center;font-size:11px;color:var(--text-muted)">Day ${lab(d)}${n.anyN ? ' + any time' : ''}</div>`);
         });
     }
     // rows
@@ -183,9 +187,11 @@ export function fvRenderTimeline(resources) {
         const y = RY + 56 + i * ROW; const [bg, bd] = palette[i % palette.length];
         out.push(`<div style="position:absolute;left:24px;top:${y + 4}px;width:240px;font-size:13px;font-weight:700;line-height:17px">${esc(r.wf.name)}<br><span style="font-size:11px;font-weight:400;color:var(--text-muted)">${r.ns.length} step${r.ns.length === 1 ? '' : 's'}${r.ms.length ? `, ${r.ms.length} milestone${r.ms.length === 1 ? '' : 's'}` : ''}</span></div>`);
         const x1 = X(r.s), w = Math.max(10, X(r.e) - X(r.s));
-        const days = r.e - r.s;
+        const _d0 = Math.min(...r.ns.map((n) => n.day)), _d1 = Math.max(...r.ns.map((n) => n.day)), days = _d1 - _d0;
+        const _any = Math.max(...r.ns.map((n) => n.anyN)) > Math.min(...r.ns.map((n) => n.anyN));
         out.push(`<button type="button" title="Open ${esc(r.wf.name)} on the Steps map" onclick="OL.fvOpenInSteps('${esc(r.wf.id)}')" style="position:absolute;left:${x1}px;top:${y + 8}px;width:${w}px;height:30px;padding:0;border:1.5px solid ${bd};border-radius:8px;background:${bg};cursor:pointer"></button>`);
-        out.push(`<div style="position:absolute;left:${x1 + w + 10}px;top:${y + 12}px;white-space:nowrap;font-size:12px;color:var(--text-muted)">${days > 0 ? `<b style="color:var(--text)">${fmtDays(days)} day${days === 1 ? '' : 's'}</b>` : 'Same day'}</div>`);
+        r.ns.slice().sort((a, b) => a.seq - b.seq).forEach((n) => out.push(`<div title="${n.seq + 1}. ${esc(n.step.name)}" aria-hidden="true" style="position:absolute;left:${X(n.px) - 4}px;top:${y + 19}px;width:8px;height:8px;border-radius:4px;background:${bd};border:1.5px solid var(--bg-card,#fff)"></div>`));
+        out.push(`<div style="position:absolute;left:${x1 + w + 14}px;top:${y + 12}px;white-space:nowrap;font-size:12px;color:var(--text-muted)">${r.ns.length} steps · ${days > 0 ? `<b style="color:var(--text)">${fmtDays(days)} day${days === 1 ? '' : 's'}</b>` : 'Same day'}${_any ? ' + any time' : ''}</div>`);
     });
     const totalH = RY + 56 + rows.length * ROW + 40;
     const hasWait = g.edges.some((e) => e.wait > 0);
@@ -231,15 +237,15 @@ export function fvRenderSwimlanes(resources) {
     // cell = (lane, column); several steps in one cell stack
     const CW = 150, CH = 64, GAPX = 64, GAPY = 12, L = 190, T = 96, PADY = 22;
     const cell = new Map();
-    g.nodes.slice().sort((a, b) => a.layer - b.layer || a.order - b.order).forEach((n) => {
-        const k = `${laneIdx.get(n.lane)}|${n.layer}`; n.stack = cell.get(k) || 0; cell.set(k, n.stack + 1);
+    g.nodes.slice().sort((a, b) => a.seq - b.seq).forEach((n) => {
+        const k = `${laneIdx.get(n.lane)}|${n.seq}`; n.stack = cell.get(k) || 0; cell.set(k, n.stack + 1);
     });
     const laneStack = laneNames.map((_, i) => Math.max(1, ...g.nodes.filter((n) => laneIdx.get(n.lane) === i).map((n) => n.stack + 1)));
     const laneH = laneStack.map((s) => s * (CH + GAPY) + PADY * 2 - GAPY);
     const laneTop = []; laneH.reduce((y, h, i) => { laneTop[i] = y; return y + h + 6; }, T);
-    const cols = Math.max(...g.nodes.map((n) => n.layer)) + 1;
+    const cols = g.nodes.length;
     const colX = (c) => L + c * (CW + GAPX);
-    const nx = (n) => colX(n.layer), ny = (n) => laneTop[laneIdx.get(n.lane)] + PADY + n.stack * (CH + GAPY);
+    const nx = (n) => colX(n.seq), ny = (n) => laneTop[laneIdx.get(n.lane)] + PADY + n.stack * (CH + GAPY);
     const W = colX(cols - 1) + CW + 60; const lanesBottom = laneTop[laneTop.length - 1] + laneH[laneH.length - 1];
 
     const out = []; const paths = []; const badges = []; const hand = [];
@@ -249,7 +255,7 @@ export function fvRenderSwimlanes(resources) {
         out.push(`<div style="position:absolute;left:36px;top:${laneTop[i] + 14}px;width:140px;font-size:13px;font-weight:700;line-height:17px;color:${bd}">${esc(nm)}<br><span style="font-size:11px;font-weight:400;color:var(--text-muted)">${count} step${count === 1 ? '' : 's'}</span></div>`);
     });
     // arrows (SVG layer) and handoffs
-    g.edges.slice().sort((a, b) => a.b.layer - b.b.layer || a.b.order - b.b.order).forEach((e) => {
+    g.edges.slice().sort((a, b) => a.b.seq - b.b.seq).forEach((e) => {
         const x1 = nx(e.a) + CW, y1 = ny(e.a) + CH / 2, x2 = nx(e.b), y2 = ny(e.b) + CH / 2;
         const xm = x2 - GAPX / 2;
         paths.push(`<path d="M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 1}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#fv2-head)"/>`);
@@ -260,7 +266,7 @@ export function fvRenderSwimlanes(resources) {
         }
     });
     g.nodes.forEach((n) => {
-        out.push(`<button type="button" class="fv2-card" style="left:${nx(n)}px;top:${ny(n)}px;width:${CW}px;height:${CH}px" title="${esc(n.res.name)}: ${esc(n.step.name)}" onclick="OL._fvOpenStepsList('${esc(n.res.id)}')"><b>${esc(n.step.name)}</b><small>${esc(n.res.name)}</small></button>`);
+        out.push(`<button type="button" class="fv2-card" style="left:${nx(n)}px;top:${ny(n)}px;width:${CW}px;height:${CH}px" title="${esc(n.res.name)}: ${esc(n.step.name)}" onclick="OL._fvOpenStepsList('${esc(n.res.id)}')"><b>${n.seq + 1}. ${esc(n.step.name)}</b><small>${esc(n.res.name)}</small></button>`);
     });
     // handoff list under the lanes
     const LY = lanesBottom + 20;
