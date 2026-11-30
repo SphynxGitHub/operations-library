@@ -6346,7 +6346,16 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         return ((s0.logic && s0.logic.out) || []).some(l => { if (!l.targetId) return false; const t = _tgt(l.targetId); if (!t.step) return false; return String(t.res.id) !== String(r0.id) || _carriesOn(t.res, t.step, d0 + 1, seen); });
     };
     // branches that end come first, the one the flow continues through comes last
-    if (outRules.length > 1) { const w = new Map(outRules.map(l => { const t = _tgt(l.targetId); return [l, t.step && _carriesOn(t.res, t.step) ? 1 : 0]; })); outRules.sort((x, y) => w.get(x) - w.get(y)); }
+    if (outRules.length > 1 && Array.isArray(step.pathOrder) && step.pathOrder.length) {
+        // the order a person chose in the step's paths
+        const _po = step.pathOrder; const _ix = (l) => { const n = _po.indexOf(`${l.targetId}|${l.rule || ''}`); return n < 0 ? 1e6 : n; };
+        outRules.sort((x, y) => _ix(x) - _ix(y));
+    } else if (outRules.length > 1) {
+        // "Not ..." paths first, then branches that end, and the branch the flow continues through last
+        const _isNot = (l) => /^["'\s]*(not|no)\b/i.test(String(l.rule || ''));
+        const w = new Map(outRules.map(l => { const t = _tgt(l.targetId); return [l, (_isNot(l) ? 0 : 2) + (t.step && _carriesOn(t.res, t.step) ? 1 : 0)]; }));
+        outRules.sort((x, y) => w.get(x) - w.get(y));
+    }
     // branches that each go on to the same step meet there: it is listed once after them, not inside the first one
     let _mergeKey = '';
     if (outRules.length > 1) {

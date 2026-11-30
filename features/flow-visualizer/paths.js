@@ -208,6 +208,17 @@ const setAnswerValue = (resId, stepId, key, value, idx) => edit(resId, stepId, k
 const setCustom = (resId, stepId, key, text) => edit(resId, stepId, key, (p) => { p.ref.trig = { kind: 'custom', text: String(text || '').trim().slice(0, 120) }; });
 const setAnchor = (resId, stepId, key, mode, name) => edit(resId, stepId, key, (p) => { p.ref.delayAnchor = mode === 'before' || mode === 'after' ? mode : ''; p.ref.delayAnchorName = String(name || '').trim().slice(0, 60); });
 const setAlways = (resId, stepId, on) => { const c = ctx(resId, stepId); if (!c) throw new Error('Step not found'); c.step.alwaysRuns = !!on; commit(resId, stepId); };
+// The order of a step's paths is the order they are listed in on every view. It is kept on the step (pathOrder) as well, so a re-import that
+// rebuilds the automatic paths keeps the order a person chose.
+function movePath(resId, stepId, key, dir) {
+  const c = ctx(resId, stepId); if (!c) throw new Error('Step not found');
+  const m = /^o:(\d+)$/.exec(String(key)); if (!m) return;
+  const out = (c.step.logic && c.step.logic.out) || []; const i = Number(m[1]); const j = i + Number(dir);
+  if (j < 0 || j >= out.length) return;
+  [out[i], out[j]] = [out[j], out[i]];
+  c.step.pathOrder = out.filter((l) => l && l.targetId).map((l) => `${l.targetId}|${l.rule || ''}`);
+  commit(resId, stepId);
+}
 function setWait(resId, stepId, key, v, u) {
   edit(resId, stepId, key, (p) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
@@ -425,7 +436,7 @@ function pathRow(resId, step, p, n) {
   const contBox = p.src === 'jump' ? `<div class="fvp-line"><span class="fvp-lab"></span><div class="fvp-ctl"><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" ${p.ref.continues ? 'checked' : ''} onchange="OL.fvPathContinue('${r}','${s}','${k}', this.checked)"> Continue original flow after this</label>${p.ref.continues ? `<select class="modal-input tiny" onchange="OL.fvPathContinueStep('${r}','${s}','${k}', this.value)"><option value="">Next step (default)</option>${contOpts(resById(resId))}</select>` : ''}</div></div>` : '';
   const kindChip = p.loop ? `${icon('repeat', 11)} repeats` : (p.src === 'jump' ? `${icon('corner-up-right', 11)} row on the card` : (p.destRes && String(p.destRes) === String(resId) ? `${icon('git-commit-horizontal', 11)} line on the map` : ''));
   return `<div class="fvp-row">
-    <div class="fvp-head"><span class="fvp-n">Path ${n}</span>${kindChip ? `<span class="fvp-kind">${kindChip}</span>` : ''}<button type="button" class="fvp-x" title="Remove this path" onclick="OL.fvPathRemove('${r}','${s}','${k}')">${icon('x', 12)}</button></div>
+    <div class="fvp-head"><span class="fvp-n">Path ${n}</span>${kindChip ? `<span class="fvp-kind">${kindChip}</span>` : ''}${p.src === 'out' ? `<button type="button" class="fvp-x" title="Move this path earlier" onclick="OL.fvPathMove('${r}','${s}','${k}',-1)">${icon('arrow-up', 12)}</button><button type="button" class="fvp-x" title="Move this path later" onclick="OL.fvPathMove('${r}','${s}','${k}',1)">${icon('arrow-down', 12)}</button>` : ''}<button type="button" class="fvp-x" title="Remove this path" onclick="OL.fvPathRemove('${r}','${s}','${k}')">${icon('x', 12)}</button></div>
     <div class="fvp-line"><span class="fvp-lab">when</span><div class="fvp-ctl">${trigMenu}${extra}</div></div>
     <div class="fvp-line"><span class="fvp-lab fvp-arrowlab">${icon('arrow-right', 13)}</span><div class="fvp-ctl">${destMenu(resId, step, p, id('d'))}</div></div>
     ${wait}${anch}${contBox}${loopBox}
@@ -563,7 +574,7 @@ Object.assign(window.OL = window.OL || {}, {
   fvGroupEditor: groupEditor, fvGroupSet: setGroup, fvGroupRename: renameGroup,
   fvPathsEditor: pathsEditor, fvPathSummary: pathSummary,
   fvPathAdd: addPath, fvPathRemove: removePath, fvPathTrigger: setTrigger, fvPathAsset: setAsset, fvPathSegment: setSegment,
-  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
+  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathMove: movePath, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
   fvpToggle: toggleMenu, fvpFilter: filterMenu,
   fvSegmentsManage: segmentsModal, fvSegCreate: segCreate, fvSegRename: segRename, fvSegDelete: segDelete, fvSegDescribe: segDescribe,
   fvSegmentsOf: segList, fvSegmentUsage: segUsage,
