@@ -1657,11 +1657,6 @@ export function toggleInlineStepEditor(resId, stepId) {
             </div>
     
             <div>
-                <label class="modal-section-label">Scheduling</label>
-                ${typeof OL.fvSchedEditor === 'function' ? OL.fvSchedEditor(resId, step) : ''}
-            </div>
-    
-            <div>
                 <label class="modal-section-label">Outbound logic</label>
                 <div style="display:flex; flex-direction:column; gap:6px;">
                     ${(step.logic.out || []).map((l, i) => OL.renderLogicBlock(resId, stepId, 'out', i, l, [])).join('')}
