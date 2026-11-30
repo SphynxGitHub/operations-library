@@ -6337,6 +6337,24 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         return !tRes?.isArchived;
     });
 
+    // where a rule leads
+    const _tgt = (t) => { const k = OL._refSplitIdx(String(t)); const r = allResources.find(x => String(x.id) === String(t).substring(0, k)); return { res: r, step: r && (r.steps || []).find(x => String(x.id) === String(t).substring(k + 1)) }; };
+    // does the branch go on to another resource (the flow carries on), or does it end here?
+    const _carriesOn = (r0, s0, d0 = 0, seen = new Set()) => {
+        if (!s0 || d0 > 8 || seen.has(`${r0.id}-${s0.id}`)) return false; seen.add(`${r0.id}-${s0.id}`);
+        return ((s0.logic && s0.logic.out) || []).some(l => { if (!l.targetId) return false; const t = _tgt(l.targetId); if (!t.step) return false; return String(t.res.id) !== String(r0.id) || _carriesOn(t.res, t.step, d0 + 1, seen); });
+    };
+    // branches that end come first, the one the flow continues through comes last
+    if (outRules.length > 1) { const w = new Map(outRules.map(l => { const t = _tgt(l.targetId); return [l, t.step && _carriesOn(t.res, t.step) ? 1 : 0]; })); outRules.sort((x, y) => w.get(x) - w.get(y)); }
+    // branches that each go on to the same step meet there: it is listed once after them, not inside the first one
+    let _mergeKey = '';
+    if (outRules.length > 1) {
+        const m = new Map();
+        outRules.forEach(l => { const t = _tgt(l.targetId); const o = t.step && ((t.step.logic && t.step.logic.out) || []).filter(x => x.targetId); if (o && o.length === 1 && String(o[0].targetId) !== `${t.res.id}-${t.step.id}`) m.set(String(o[0].targetId), (m.get(String(o[0].targetId)) || 0) + 1); });
+        const best = [...m.entries()].find(([, n]) => n >= 2); if (best) _mergeKey = best[0];
+    }
+    if (_mergeKey) { if (!window._fvMergeSkip) window._fvMergeSkip = new Map(); outRules.forEach(l => { const t = _tgt(l.targetId); const o = t.step && ((t.step.logic && t.step.logic.out) || []).filter(x => x.targetId); if (o && o.length === 1 && String(o[0].targetId) === _mergeKey) window._fvMergeSkip.set(`${t.res.id}-${t.step.id}`, _mergeKey); }); }
+
     // 🎯 CONTEXT-AWARE HOOK IDENTIFIERS
     const collapseId = contextWfId ? `fv-substeps-${step.id}-${contextWfId}` : `fv-substeps-${step.id}`;
     const resBadgeBg = tc.color + '18';
@@ -6363,6 +6381,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const tStep   = tRes?.steps?.find(s => String(s.id) === String(tStepId));
         if (!tRes || !tStep) return;
         if (tStep.hideOnMap && !OL._fv.showHiddenSteps) return;
+        if (window._fvMergeSkip && window._fvMergeSkip.get(`${res.id}-${step.id}`) === String(rule.targetId)) return;   // listed once after the branches that meet there
 
         const nextSequentialStep = res.steps[stepIdx + 1];
         const isSubsequentLocalStep = (String(tResId) === String(res.id)) && nextSequentialStep && (String(tStepId) === String(nextSequentialStep.id));
@@ -6441,6 +6460,16 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
                 </span>`;
         }
     });
+
+    if (_mergeKey) {
+        const mt = _tgt(_mergeKey);
+        if (mt.step && !(window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(contextWfId ? `${mt.res.id}-${mt.step.id}-${contextWfId}` : `${mt.res.id}-${mt.step.id}`))) {
+            if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
+            window._fvRenderedStepRegistry.add(contextWfId ? `${mt.res.id}-${mt.step.id}-${contextWfId}` : `${mt.res.id}-${mt.step.id}`);
+            hasNesting = true;
+            nestedBranchesHtml += `<div class="fv-list-branch" style="margin-top:6px;position:relative;">${OL._fvRenderListStep(mt.step, mt.res, mt.res.steps.indexOf(mt.step), globalIds, allResources, depth + 1, new Set(visited), contextWfId)}</div>`;
+        }
+    }
 
     // 🛡️ THE ANTI-DUPLICATION SHIELD:
     if (!isIndentedChild && window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(stepKey)) {
