@@ -5297,6 +5297,7 @@ export function _fvBuildListShell(stages, resources) {
                 _lrows.push({ res, step: st, idx, q: q == null ? 1e6 + _pos : q, pos: _pos++ });
             }));
             _lrows.sort((x, y) => x.q - y.q || x.pos - y.pos);
+            window._fvListedKeys = new Set(_lrows.map(r => `${r.res.id}-${r.step.id}`));   // what this workflow lists: a branch into one of these is nested, one into another workflow's section is a jump
             totalStageStepsCount += _lrows.length;
             let _lastRes = null;
             const wfStepsContentHtml = _lrows.map(row => {
@@ -6350,8 +6351,8 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const _inThisSection = String(tRes.id) !== String(res.id) || (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps));   // a section keeps the other sections' steps, flagged hidden
         // 🔀 PATH A: Structural Conditional Cascading
         // a condition whose branch is the next section of this same Zap (listed right below) nests that whole section under the branch point
-        const _nextSection = isCond && !_inThisSection && isSubsequentLocalStep && tRes.type === 'Zap' && !tRes._inst
-            ? mapSectionParts(tRes).find(pt => pt.ids.has(String(tStep.id))) : null;
+        const _nextSection = isCond && String(tRes.id) === String(res.id) && tRes.type === 'Zap' && window._fvListedKeys && window._fvListedKeys.has(`${tRes.id}-${tStep.id}`)
+            ? mapSectionParts(tRes.steps ? tRes : res).find(pt => pt.ids.has(String(tStep.id)) && !pt.ids.has(String(step.id))) : null;
         if (isCond && (_inThisSection || _nextSection)) {
             hasNesting = true;
             const ruleText = rule.rule && rule.rule.trim() ? rule.rule.trim() : 'Conditional';
