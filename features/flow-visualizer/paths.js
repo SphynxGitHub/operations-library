@@ -207,6 +207,7 @@ const setAnswerValue = (resId, stepId, key, value, idx) => edit(resId, stepId, k
 });
 const setCustom = (resId, stepId, key, text) => edit(resId, stepId, key, (p) => { p.ref.trig = { kind: 'custom', text: String(text || '').trim().slice(0, 120) }; });
 const setAnchor = (resId, stepId, key, mode, name) => edit(resId, stepId, key, (p) => { p.ref.delayAnchor = mode === 'before' || mode === 'after' ? mode : ''; p.ref.delayAnchorName = String(name || '').trim().slice(0, 60); });
+const setAlways = (resId, stepId, on) => { const c = ctx(resId, stepId); if (!c) throw new Error('Step not found'); c.step.alwaysRuns = !!on; commit(resId, stepId); };
 function setWait(resId, stepId, key, v, u) {
   edit(resId, stepId, key, (p) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
@@ -451,7 +452,8 @@ function incomingEditor(resId, step) {
     });
   }));
   if (!rows.length) return '';
-  return `<div class="fvp-lab" style="margin:12px 0 6px;font-weight:600;">Entered from</div>${rows.join('')}<div class="tiny muted" style="margin-top:4px;">Waiting set here is the same wait as on the path of the step it comes from.</div>`;
+  const always = `<label class="tiny" style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input type="checkbox" ${step.alwaysRuns ? 'checked' : ''} onchange="OL.fvStepAlways('${esc(resId)}','${esc(step.id)}', this.checked)"> Runs every time at this point (list view shows it in line, not as an &ldquo;if&rdquo; branch)</label>`;
+  return `<div class="fvp-lab" style="margin:12px 0 6px;font-weight:600;">Entered from</div>${rows.join('')}${always}<div class="tiny muted" style="margin-top:4px;">Waiting set here is the same wait as on the path of the step it comes from.</div>`;
 }
 export function pathsEditor(resId, step) {
   const list = pathsOf(resId, step);
@@ -561,7 +563,7 @@ Object.assign(window.OL = window.OL || {}, {
   fvGroupEditor: groupEditor, fvGroupSet: setGroup, fvGroupRename: renameGroup,
   fvPathsEditor: pathsEditor, fvPathSummary: pathSummary,
   fvPathAdd: addPath, fvPathRemove: removePath, fvPathTrigger: setTrigger, fvPathAsset: setAsset, fvPathSegment: setSegment,
-  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
+  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
   fvpToggle: toggleMenu, fvpFilter: filterMenu,
   fvSegmentsManage: segmentsModal, fvSegCreate: segCreate, fvSegRename: segRename, fvSegDelete: segDelete, fvSegDescribe: segDescribe,
   fvSegmentsOf: segList, fvSegmentUsage: segUsage,

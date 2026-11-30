@@ -6349,6 +6349,8 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
 
         // a path into another section of the same Zap is a jump to that section, not nested here: each section lists its own steps
         const _inThisSection = String(tRes.id) !== String(res.id) || (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps));   // a section keeps the other sections' steps, flagged hidden
+        // a step marked "runs every time" is listed in line, never as an IF branch of its source
+        if (tStep.alwaysRuns && isCond) return;
         // 🔀 PATH A: Structural Conditional Cascading
         // a condition whose branch is the next section of this same Zap (listed right below) nests that whole section under the branch point
         const _nextSection = isCond && String(tRes.id) === String(res.id) && tRes.type === 'Zap' && window._fvListedKeys && window._fvListedKeys.has(`${tRes.id}-${tStep.id}`)
