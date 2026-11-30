@@ -6287,6 +6287,29 @@ export function _fvToggleStepsPanel(resId) {
   }
 };
 
+// The steps that simply follow a branch's first step (each reached only from the one before it) belong to that branch, so they are listed with it.
+function _fvBranchChain(first, res, depth, visited, contextWfId, globalIds, allResources) {
+    const incoming = new Map();
+    (res.steps || []).forEach(st => ((st.logic && st.logic.out) || []).forEach(l => { if (l.targetId) incoming.set(String(l.targetId), (incoming.get(String(l.targetId)) || 0) + 1); }));
+    let html = '', cur = first;
+    for (let guard = 0; guard < 40; guard++) {
+        const outs = ((cur.logic && cur.logic.out) || []).filter(l => l.targetId);
+        if (outs.length !== 1 || outs[0].type === 'loop' || outs[0].type === 'condition' || (outs[0].rule || '').trim()) break;
+        const key = String(outs[0].targetId);
+        const k = OL._refSplitIdx(key);
+        if (String(key.substring(0, k)) !== String(res.id) || incoming.get(key) !== 1) break;
+        const nxt = (res.steps || []).find(x => String(x.id) === key.substring(k + 1));
+        if (!nxt || nxt.alwaysRuns || (nxt.hideOnMap && !OL._fv.showHiddenSteps) || nxt.isArchived) break;
+        const rk = contextWfId ? `${res.id}-${nxt.id}-${contextWfId}` : `${res.id}-${nxt.id}`;
+        if (window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(rk)) break;
+        if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
+        window._fvRenderedStepRegistry.add(rk);
+        html += OL._fvRenderListStep(nxt, res, res.steps.indexOf(nxt), globalIds, allResources, depth, new Set(visited), contextWfId);
+        cur = nxt;
+    }
+    return html;
+}
+
 export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, depth, visited, contextWfId = null) {
     // Guard against infinite recursion and excessive depth
     if (depth > 5) return '';
@@ -6383,7 +6406,8 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
                             window._fvRenderedStepRegistry.add(contextWfId ? `${tRes.id}-${x.id}-${contextWfId}` : `${tRes.id}-${x.id}`);
                             return OL._fvRenderListStep(x, tRes, tRes.steps.indexOf(x), globalIds, allResources, depth + 1, new Set(visited), contextWfId);
                         }).join('')
-                        : OL._fvRenderListStep(tStep, tRes, tRes.steps.indexOf(tStep), globalIds, allResources, depth + 1, visited, contextWfId)}
+                        : OL._fvRenderListStep(tStep, tRes, tRes.steps.indexOf(tStep), globalIds, allResources, depth + 1, visited, contextWfId)
+                          + _fvBranchChain(tStep, tRes, depth + 1, visited, contextWfId, globalIds, allResources)}
                 </div>`;
         } 
         // 🔀 PATH B: Flat Inline Badge Indicators (Loops, Delays, Jumps)
