@@ -45,9 +45,14 @@ function graphOf(data, scope) {
             });
         });
     });
+    // The same groups as the Steps map: steps of one group in one workflow are one card, however many versions there are (one per advisor...)
+    const allNodes = nodes.slice(); const open = (OL._fv && OL._fv.expandedGroups) || new Set(); const byGroup = new Map();
+    allNodes.forEach((n) => { const g = n.step.stepGroup; if (!g || open.has(g)) return; const k = `${n.wf.id}|${g}`; (byGroup.get(k) || byGroup.set(k, []).get(k)).push(n); });
+    byGroup.forEach((list) => { if (list.length < 2) return; const head = list[0]; head.count = list.length; head.group = head.step.stepGroup; list.slice(1).forEach((m) => { m.into = head; byKey.set(m.key, head); }); });
+    nodes.splice(0, nodes.length, ...allNodes.filter((n) => !n.into));
     const edges = [];
-    const add = (a, b, v, u, unk, anchor) => { if (!a || !b || a === b) return; const e = { a, b, wait: anchor ? 0 : waitDays(v, u), words: anchor || waitWords(v, u), unk: !!unk || !!anchor, anchor: !!anchor }; edges.push(e); a.succs.push(e); b.preds.push(e); };
-    nodes.forEach((n) => {
+    const add = (a0, b0, v, u, unk, anchor) => { const a = a0 && a0.into || a0, b = b0 && b0.into || b0; if (!a || !b || a === b) return; if (edges.some((e) => e.a === a && e.b === b)) return; const e = { a, b, wait: anchor ? 0 : waitDays(v, u), words: anchor || waitWords(v, u), unk: !!unk || !!anchor, anchor: !!anchor }; edges.push(e); a.succs.push(e); b.preds.push(e); };
+    allNodes.forEach((n) => {
         const outs = ((n.step.logic && n.step.logic.out) || []).filter((l) => l && l.targetId);
         outs.forEach((l) => {
             const t = String(l.targetId); const k = typeof OL._refSplitIdx === 'function' ? OL._refSplitIdx(t) : t.lastIndexOf('-');
@@ -277,7 +282,7 @@ export function fvRenderSwimlanes(resources) {
         }
     });
     g.nodes.forEach((n) => {
-        out.push(`<button type="button" class="fv2-card" style="left:${nx(n)}px;top:${ny(n)}px;width:${CW}px;height:${CH}px" title="${esc(n.res.name)}: ${esc(n.step.name)}" onclick="OL._fvOpenStepsList('${esc(n.res.id)}')"><b>${n.seq + 1}. ${esc(n.step.name)}</b><small>${esc(n.res.name)}</small></button>`);
+        out.push(`<button type="button" class="fv2-card" style="left:${nx(n)}px;top:${ny(n)}px;width:${CW}px;height:${CH}px" title="${esc(n.res.name)}: ${esc(n.step.name)}" onclick="OL._fvOpenStepsList('${esc(n.res.id)}')"><b>${n.seq + 1}. ${esc(n.step.name)}${n.count > 1 ? ` <span style="font-weight:600;color:var(--text-muted)">\u00d7${n.count}</span>` : ''}</b><small>${n.count > 1 ? esc(n.group) + ': ' + n.count + ' versions' : esc(n.res.name)}</small></button>`);
     });
     // handoff list under the lanes
     const LY = lanesBottom + 20;
