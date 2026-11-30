@@ -6329,8 +6329,10 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
             hasNesting = true;
             const ruleText = rule.rule && rule.rule.trim() ? rule.rule.trim() : 'Conditional';
 
+            // the step this branch nests is now shown under this one, so it is not listed again on its own. (This used to register the
+            // current step instead, which made every step with a conditional path skip itself and disappear from the list.)
             if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
-            window._fvRenderedStepRegistry.add(stepKey);
+            window._fvRenderedStepRegistry.add(contextWfId ? `${tRes.id}-${tStep.id}-${contextWfId}` : `${tRes.id}-${tStep.id}`);
 
             nestedBranchesHtml += `
                 <div class="fv-list-branch" style="margin-top: 6px; position: relative;">
