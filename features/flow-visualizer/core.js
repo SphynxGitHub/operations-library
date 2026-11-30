@@ -5322,7 +5322,7 @@ export function _fvBuildListShell(stages, resources) {
                      id="fv-workflow-group-${wf.id}" 
                      ondragover="event.preventDefault();"
                      ondrop="OL.handleCanvasDrop(event);"
-                     style="margin-top: 12px; margin-bottom: 15px; padding-left: 10px; border-left: 2px solid var(--accent);">
+                     style="margin-top: 44px; margin-bottom: 15px; padding-left: 10px; border-left: 2px solid var(--accent);">
                      
                     <div style="display:flex; align-items:center; gap:6px; margin-bottom:10px;">
                         <i data-lucide="workflow" style="width:14px; height:14px; color:var(--accent);"></i>
