@@ -6347,7 +6347,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const jumpTargetHtmlId = contextWfId ? `fv-list-step-${tStepId}-${contextWfId}` : `fv-list-step-${tStepId}`;
 
         // a path into another section of the same Zap is a jump to that section, not nested here: each section lists its own steps
-        const _inThisSection = String(tRes.id) !== String(res.id) || (res.steps || []).some(x => String(x.id) === String(tStep.id));
+        const _inThisSection = String(tRes.id) !== String(res.id) || (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps));   // a section keeps the other sections' steps, flagged hidden
         // 🔀 PATH A: Structural Conditional Cascading
         if (isCond && _inThisSection) {
             hasNesting = true;
