@@ -72,7 +72,15 @@ function graphOf(data, scope) {
         });
     }
     // every step gets its own place in the order, even steps that happen at the same time: first by how far down the flow, then as listed
-    nodes.slice().sort((a, b) => a.layer - b.layer || a.order - b.order).forEach((n, i) => { n.seq = i; });
+    // Each branch runs through to its end before the next branch starts (a step that several branches join waits for all of them),
+    // so the order reads as the flow does instead of mixing the steps of parallel branches.
+    {
+        const deg = new Map(nodes.map((n) => [n, n.preds.length])); const placed = new Set(); let i = 0;
+        const stack = nodes.filter((n) => !n.preds.length).sort((a, b) => b.order - a.order);   // popped in listed order
+        const place = (n) => { placed.add(n); n.seq = i++; n.succs.slice().sort((x, y) => y.b.order - x.b.order).forEach((e) => { deg.set(e.b, deg.get(e.b) - 1); if (deg.get(e.b) === 0 && !placed.has(e.b)) stack.push(e.b); }); };
+        while (stack.length) { const n = stack.pop(); if (!placed.has(n)) place(n); }
+        nodes.filter((n) => !placed.has(n)).sort((a, b) => a.layer - b.layer || a.order - b.order).forEach((n) => { n.seq = i++; });   // steps inside a loop
+    }
     const looped = nodes.length - done.size;   // steps inside a loop keep day 0 / their best layer so far
     return { nodes, edges, byKey, looped };
 }
