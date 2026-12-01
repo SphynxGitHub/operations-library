@@ -4231,6 +4231,7 @@ export function _fvDrawStepConnections(resources) {
         const fromEl = (fromElRaw?.dataset.consolCardId && elById.get(fromElRaw.dataset.consolCardId)) || fromElRaw;
         const toEl   = elById.get(`fv-step-${_toKey}-${tStepId}`);
 
+        if (/Catch Hook/.test(String(outRule.rule || ''))) (OL._fv._dbg = OL._fv._dbg || []).push({rule: String(outRule.rule).slice(0, 40), tStepId, _toKey, from: fromEl && fromEl.id, to: toEl && toEl.id});
         if (!fromEl || !toEl || fromEl === toEl) return;
 
         // the several versions behind a grouped card (one per advisor) all lead to the same next card: one line, not one per version
