@@ -3908,7 +3908,7 @@ export function _fvRenderSteps(resources) {
     {
       const _done = new Set();
       allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
-        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
+        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`) || (((st.logic && st.logic.out) || []).some((l) => l && l._chain) ? [...canvas.querySelectorAll('.fv-step-card')].find((e) => e.offsetWidth && e.id.startsWith(`fv-step-${c.id}~`) && e.id.endsWith('-' + st.id)) : null); if (!fEl || fEl.dataset.consolCardId) return;
         const _pairs = [];
         ((st.logic && st.logic.out) || []).forEach((l) => {
           if (!l || !(l._hookdir || l._launch) || !l.targetId) return;
