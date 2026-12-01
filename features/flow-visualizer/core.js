@@ -6294,20 +6294,22 @@ export function _fvToggleStepsPanel(resId) {
 function _fvBranchChain(first, res, depth, visited, contextWfId, globalIds, allResources) {
     const incoming = new Map();
     (res.steps || []).forEach(st => ((st.logic && st.logic.out) || []).forEach(l => { if (l.targetId) incoming.set(String(l.targetId), (incoming.get(String(l.targetId)) || 0) + 1); }));
-    let html = '', cur = first;
+    let html = '', cur = first; const chainSeen = new Set([`${res.id}-${first.id}`]);
     for (let guard = 0; guard < 40; guard++) {
-        const outs = ((cur.logic && cur.logic.out) || []).filter(l => l.targetId);
+        // the plain "next" links to steps of this Zap: links to other Zaps are shown as hand-offs on the step itself
+        const outs = ((cur.logic && cur.logic.out) || []).filter(l => l.targetId && String(l.targetId).substring(0, OL._refSplitIdx(String(l.targetId))) === String(res.id));
         if (outs.length !== 1 || outs[0].type === 'loop' || outs[0].type === 'condition' || (outs[0].rule || '').trim()) break;
         const key = String(outs[0].targetId);
         const k = OL._refSplitIdx(key);
-        if (String(key.substring(0, k)) !== String(res.id) || incoming.get(key) !== 1) break;
+        const _shared = (incoming.get(key) || 0) > 1;   // a step several branches lead to is listed under each of them
         const nxt = (res.steps || []).find(x => String(x.id) === key.substring(k + 1));
         if (!nxt || nxt.alwaysRuns || (nxt.hideOnMap && !OL._fv.showHiddenSteps) || nxt.isArchived) break;
         const rk = contextWfId ? `${res.id}-${nxt.id}-${contextWfId}` : `${res.id}-${nxt.id}`;
-        if (window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(rk)) break;
+        if (!_shared && window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(rk)) break;
         if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
         window._fvRenderedStepRegistry.add(rk);
-        html += OL._fvRenderListStep(nxt, res, res.steps.indexOf(nxt), globalIds, allResources, depth, new Set(visited), contextWfId);
+        if (chainSeen.has(key)) break; chainSeen.add(key);
+        html += OL._fvRenderListStep(nxt, res, res.steps.indexOf(nxt), globalIds, allResources, depth, new Set(), contextWfId);
         cur = nxt;
     }
     return html;
