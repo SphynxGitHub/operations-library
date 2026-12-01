@@ -3627,7 +3627,7 @@ export function _fvRenderSteps(resources) {
                 topOfDepth.set(d, ty); prevD = d;
               });
               allC.forEach((c) => { const f = topOfDepth.get(depthOf(c)); if (f !== undefined && f > (minY.get(c.el) || 0)) minY.set(c.el, f); });
-              OL._fv._dbg2 = ds.map((d) => ({d, top: topOfDepth.get(d), n: byDepth.get(d).map((c) => c.step.name.slice(0, 14) + '#' + baseOf.get(c) + '+' + (off.get(c.res) || 0)).join(' ; ')}));
+              (OL._fv._dbg3 = OL._fv._dbg3 || []).push(ds.map((d) => ({d, top: topOfDepth.get(d), n: byDepth.get(d).map((c) => c.step.name.slice(0, 14) + '#' + baseOf.get(c) + '+' + (off.get(c.res) || 0)).join(' ; ')})));
             }
 
             // Pass 3: position each column, honouring minY constraints as steps are stacked
