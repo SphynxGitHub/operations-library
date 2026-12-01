@@ -6304,6 +6304,7 @@ function _fvBranchChain(first, res, depth, visited, contextWfId, globalIds, allR
         const _shared = (incoming.get(key) || 0) > 1;   // a step several branches lead to is listed under each of them
         const nxt = (res.steps || []).find(x => String(x.id) === key.substring(k + 1));
         if (!nxt || nxt.alwaysRuns || (nxt.hideOnMap && !OL._fv.showHiddenSteps) || nxt.isArchived) break;
+        if (window._fvListedKeys && !window._fvListedKeys.has(`${res.id}-${nxt.id}`)) break;   // not in this workflow's list (another section, or a catch hook merged into its post)
         const rk = contextWfId ? `${res.id}-${nxt.id}-${contextWfId}` : `${res.id}-${nxt.id}`;
         if (!_shared && window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(rk)) break;
         if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
@@ -6413,7 +6414,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const jumpTargetHtmlId = contextWfId ? `fv-list-step-${tStepId}-${contextWfId}` : `fv-list-step-${tStepId}`;
 
         // a path into another section of the same Zap is a jump to that section, not nested here: each section lists its own steps
-        const _inThisSection = String(tRes.id) !== String(res.id) || (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps));   // a section keeps the other sections' steps, flagged hidden
+        const _inThisSection = String(tRes.id) !== String(res.id) || (window._fvListedKeys ? window._fvListedKeys.has(`${tRes.id}-${tStep.id}`) : (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps)));   // only what this workflow lists is nested here   // a section keeps the other sections' steps, flagged hidden
         // a step marked "runs every time" is listed in line, never as an IF branch of its source
         if (tStep.alwaysRuns && isCond) return;
         // 🔀 PATH A: Structural Conditional Cascading
@@ -6490,7 +6491,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
     }
     if (_mergeKey) {
         const mt = _tgt(_mergeKey);
-        if (mt.step && !(window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(contextWfId ? `${mt.res.id}-${mt.step.id}-${contextWfId}` : `${mt.res.id}-${mt.step.id}`))) {
+        if (mt.step && !(mt.step.hideOnMap && !OL._fv.showHiddenSteps) && !(window._fvRenderedStepRegistry && window._fvRenderedStepRegistry.has(contextWfId ? `${mt.res.id}-${mt.step.id}-${contextWfId}` : `${mt.res.id}-${mt.step.id}`))) {
             if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
             window._fvRenderedStepRegistry.add(contextWfId ? `${mt.res.id}-${mt.step.id}-${contextWfId}` : `${mt.res.id}-${mt.step.id}`);
             hasNesting = true;
