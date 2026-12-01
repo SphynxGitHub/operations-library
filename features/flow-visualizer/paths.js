@@ -667,6 +667,26 @@ export function openNextPop(resId, stepId, ev) {
   document.addEventListener('keydown', npKey, true); setTimeout(() => document.addEventListener('mousedown', npOutside, true), 0);
   syncDest();
 }
+
+// Show the section that holds `destStep` (of process `destRes`) in the workflow the calling process is drawn in.
+function showSectionHere(callerId, destRes, destStep) {
+  const pd = project(); const dr = resById(destRes); if (!dr) throw new Error('The process this path goes to was not found');
+  const parts = dr.type === 'Zap' ? mapSectionParts(dr) : [];
+  const part = parts.find((pt) => pt.ids.has(String(destStep)));
+  const wfs = pd.workflows || [];
+  const holds = (w, rid) => (w.resourceIds || []).map(String).includes(String(rid));
+  const stage = String((window.OL._fv && window.OL._fv.stageFilter) || '');
+  const mine = wfs.filter((w) => holds(w, callerId) || Object.values((resById(callerId) || {}).sectionWf || {}).some((v) => (Array.isArray(v) ? v : [v]).map(String).includes(String(w.id))));
+  const wf = mine.find((w) => stage && (String(w.id) === stage || String(w.stageId) === stage || `stage-${w.stageId}` === stage)) || mine[0];
+  if (!wf) throw new Error('Could not tell which workflow this step is drawn in');
+  if (!part) { if (!holds(wf, destRes)) { if (!Array.isArray(wf.resourceIds)) throw new Error('That workflow has no process list'); wf.resourceIds.push(destRes); } return; }   // a process without sections is drawn whole, so it joins the workflow
+  const home = wfs.find((w) => holds(w, destRes));
+  const cur = (dr.sectionWf || {})[String(part.startId)];
+  const list = (Array.isArray(cur) ? cur : (cur ? [cur] : [])).map(String).filter(Boolean);
+  if (!list.length && home) list.push(String(home.id));
+  if (!list.includes(String(wf.id))) list.push(String(wf.id));
+  dr.sectionWf = Object.assign({}, dr.sectionWf || {}, { [String(part.startId)]: list });
+}
 function applyNextPop(resId, stepId, o) {
   const c = ctx(resId, stepId); if (!c) throw new Error('Step not found');
   const pd = project();
@@ -701,6 +721,19 @@ function applyNextPop(resId, stepId, o) {
   if (!Array.isArray(c.step.logic.out)) c.step.logic.out = [];
   const dv = nv ? String(nv) : '', du = UNITS.includes(o.u) ? o.u : 'days';
   let key = o.key;
+  // a path to a section or step of ANOTHER process is drawn in place: that section's steps stand under this one with a line to it,
+  // and the section is added to the workflow this step is shown in (so it is drawn there even when it lives in another workflow)
+  if ((o.dest.startsWith('psec:') || o.dest.startsWith('pstep:')) && String(destRes) !== String(resId) && destStep) {
+    if (key) {
+      const old = pathByKey(resId, c.step, key); if (!old) throw new Error('The path to replace was not found');
+      if (old.src === 'out') c.step.logic.out.splice(Number(key.slice(2)), 1); else rawRemoveJump(c.step, old.ref.id);
+    }
+    const l = { type: 'next', types: ['next'], rule: '', targetId: `${destRes}-${destStep}`, trig, loopLimit: '', delayValue: dv, delayUnit: du, _launch: true };
+    syncOut(l, resId, c.step); c.step.logic.out.push(l); c.step.noAutoNext = true;
+    showSectionHere(resId, destRes, destStep);
+    commit(resId, stepId);
+    return;
+  }
   if (!key) {
     c.step.logic.out.push({ type: 'next', types: ['next'], rule: '', targetId: null, trig, loopLimit: '', delayValue: dv, delayUnit: du });
     c.step.noAutoNext = true;

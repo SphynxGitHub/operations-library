@@ -2596,7 +2596,7 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
         let te = null;
         if (String(tr) === String(sres.id)) te = byId.get(`fv-step-${myKey}-${ts}`);
         if (!te) for (const c of (copies.get(String(tr)) || [])) { const e = byId.get(`fv-step-${fvDomKey(c)}-${ts}`); if (e) { te = e; break; } }
-        if (!te && o._hookdir && String(tr) !== String(sres.id)) {   // a hand-off that lands on a hidden first step (a catch hook): the process hangs under the step that starts it, at its first drawn step
+        if (!te && (o._hookdir || o._launch) && String(tr) !== String(sres.id)) {   // a hand-off that lands on a hidden first step (a catch hook): the process hangs under the step that starts it, at its first drawn step
           let top = null;
           for (const c of (copies.get(String(tr)) || [])) (c.steps || []).forEach((cs) => { const e = byId.get(`fv-step-${fvDomKey(c)}-${cs.id}`); if (e && (!top || tp(e) < tp(top))) top = e; });
           te = top;
@@ -2846,7 +2846,7 @@ export function _fvRenderSteps(resources) {
             const w = 1 + _side + Math.ceil(Math.max(0, ...Object.values(lay).map(l => l.colOffset)));
             // a Zap that a step in this row starts (a webhook hand-off) stays in the row, beside the Zap that starts it, so it reads as the
             // next step of that flow rather than being sent to a row of its own below
-            const _calledHere = cur.some((c) => String(c.id) !== String(r.id) && (c.steps || []).some((st) => ((st.logic && st.logic.out) || []).some((l) => l && l._hookdir && l.targetId && String(l.targetId).startsWith(String(r.id) + '-'))));
+            const _calledHere = cur.some((c) => String(c.id) !== String(r.id) && (c.steps || []).some((st) => ((st.logic && st.logic.out) || []).some((l) => l && (l._hookdir || l._launch) && l.targetId && String(l.targetId).startsWith(String(r.id) + '-'))));
             if (cur.length && used + w > maxCols && !_calledHere && !(OL._fv.timeRows !== false && OL._fv.treeLayout !== false && !PRINTING)) { rows.push(cur); cur = []; used = 0; }   // the tree lays a whole workflow out at once, so it is not cut into rows
             cur.push(r); used += w;
           });
@@ -3136,7 +3136,7 @@ export function _fvRenderSteps(resources) {
         if (OL._fv.timeRows !== false && !PRINTING) {
           for (const c of wfRes) {
             if (c === r || !resBaseX.has(c) || String(c.id) === String(r.id)) continue;
-            const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => l && l._hookdir && l.targetId && String(l.targetId).startsWith(String(r.id) + '-')
+            const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => l && (l._hookdir || l._launch) && l.targetId && String(l.targetId).startsWith(String(r.id) + '-')
               && (r.steps || []).some((ts) => String(ts.id) === String(l.targetId).slice(String(r.id).length + 1))));
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; break; }
           }
@@ -3611,7 +3611,7 @@ export function _fvRenderSteps(resources) {
                   (sc.step.logic?.out || []).forEach((link) => {
                     if (!link.targetId || link._implicit) return;
                     let tc = cardByKey.get(String(link.targetId));
-                    if (!tc && link._hookdir) {   // a hand-off that lands on a hidden first step (a catch hook): the process starts in the row below the step that starts it
+                    if (!tc && (link._hookdir || link._launch)) {   // a hand-off that lands on a hidden first step (a catch hook): the process starts in the row below the step that starts it
                       const _k = OL._refSplitIdx(String(link.targetId)); const _rid = _k > 0 ? String(link.targetId).substring(0, _k) : '';
                       tc = allC.filter((c) => String(c.res.id) === _rid && c.res !== sc.res).sort((m, n) => baseOf.get(m) - baseOf.get(n))[0];
                     }
@@ -3827,7 +3827,7 @@ export function _fvRenderSteps(resources) {
             if (C === T) return;
             let lowest = null;
             (C.steps || []).forEach((st) => {
-              if (!((st.logic && st.logic.out) || []).some((l) => l && l._hookdir && l.targetId && String(l.targetId).startsWith(String(T.id) + '-'))) return;
+              if (!((st.logic && st.logic.out) || []).some((l) => l && (l._hookdir || l._launch) && l.targetId && String(l.targetId).startsWith(String(T.id) + '-'))) return;
               let el = canvas.querySelector(`[id="fv-step-${fvDomKey(C)}-${st.id}"]`);
               if (el && el.dataset.consolCardId) el = document.getElementById(el.dataset.consolCardId) || el;
               if (!el) return;
@@ -3860,7 +3860,7 @@ export function _fvRenderSteps(resources) {
             const sl = parseFloat(el.style.left) || 0, stp = parseFloat(el.style.top) || 0;
             let far = 0;
             ((st.logic && st.logic.out) || []).forEach((l) => {
-              if (!l || !l.targetId || l._hookdir) return;
+              if (!l || !l.targetId || l._hookdir || l._launch) return;
               const k = OL._refSplitIdx(String(l.targetId)); if (k === -1 || String(l.targetId).substring(0, k) !== String(C.id)) return;
               const te = canvas.querySelector(`[id="fv-step-${key}-${String(l.targetId).substring(k + 1)}"]`); if (!te) return;
               if ((parseFloat(te.style.top) || 0) > stp && (parseFloat(te.style.left) || 0) - sl > CARD_W / 2) far = Math.max(far, (parseFloat(te.style.left) || 0) - sl);
@@ -3887,7 +3887,7 @@ export function _fvRenderSteps(resources) {
       allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
         const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
         ((st.logic && st.logic.out) || []).forEach((l) => {
-          if (!l || !l._hookdir || !l.targetId) return;
+          if (!l || !(l._hookdir || l._launch) || !l.targetId) return;
           const k = OL._refSplitIdx(String(l.targetId)); if (k < 1) return;
           const rid = String(l.targetId).substring(0, k); if (rid === String(c.id)) return;
           const _ft = parseFloat(fEl.style.top) || 0;
@@ -6535,7 +6535,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const _nextSection = isCond && String(tRes.id) === String(res.id) && tRes.type === 'Zap' && window._fvListedKeys && window._fvListedKeys.has(`${tRes.id}-${tStep.id}`)
             ? mapSectionParts(tRes.steps ? tRes : res).find(pt => pt.ids.has(String(tStep.id)) && !pt.ids.has(String(step.id))) : null;
         // (in the flow's shape only a hand-off to a step this workflow does not list is shown nested here, as the step it starts)
-        if (_me ? (isCond && rule._hookdir && !window._fvTree.info.has(_tk) && String(tRes.id) !== String(res.id) && !tStep.alwaysRuns) : (isCond && (_inThisSection || _nextSection))) {
+        if (_me ? (isCond && (rule._hookdir || rule._launch) && !window._fvTree.info.has(_tk) && String(tRes.id) !== String(res.id) && !tStep.alwaysRuns) : (isCond && (_inThisSection || _nextSection))) {
             hasNesting = true;
             const ruleText = rule.rule && rule.rule.trim() ? rule.rule.trim() : 'Conditional';
 
