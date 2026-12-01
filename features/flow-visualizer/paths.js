@@ -614,11 +614,16 @@ export function openNextPop(resId, stepId, ev) {
   const when = trigs.map((t) => opt(t.key, t.key === 'always' ? 'Always (when this step is done)' : t.label)).join('') + opt('custom', 'A condition I describe...');
   const existing = pathsOf(resId, c.step).filter((x) => x.destRes || x.loop);
   const exRows = existing.map((x) => `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);" data-np-key="${esc(x.key)}"><div style="flex:1;min-width:0;"><div class="tiny muted">${esc(trigText(x.trig, c.step) || 'Always')}${waitText(x.wait.v, x.wait.u) ? ' · ' + esc(waitText(x.wait.v, x.wait.u)) : ''}</div><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;">${esc(destText(resId, stepId, x))}</div></div><button type="button" class="btn tiny soft" data-np-replace="${esc(x.key)}">Replace</button><button type="button" class="btn tiny soft" data-np-remove="${esc(x.key)}">Remove</button></div>`).join('');
+  // a combined card stands for several steps: say which one this menu is for
+  let grp = [];
+  try { const card = ev && ev.target && ev.target.closest && ev.target.closest('[data-np]'); if (card) grp = JSON.parse(card.getAttribute('data-np')) || []; } catch (e) { throw new Error('Could not read the steps of this group: ' + e.message); }
+  const grpSel = grp.length > 1 ? `<label style="display:block;margin:6px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);">This group has ${grp.length} steps. The menu is for</label><select id="${NP_ID}-for" class="modal-input tiny" style="width:100%;">${grp.map((g) => `<option value="${esc(g.r)}|${esc(g.s)}" ${String(g.s) === String(stepId) && String(g.r) === String(resId) ? 'selected' : ''}>${esc(g.p ? g.p + ' › ' : '')}${esc(g.n)}</option>`).join('')}</select>` : '';
   const pop = document.createElement('div'); pop.id = NP_ID;
   pop.style.cssText = 'position:fixed;z-index:10070;width:380px;max-width:94vw;padding:14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.55);color:var(--text-main);font-size:12.5px;';
   const lab = 'display:block;margin:10px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);';
   const inp = 'width:100%;';
   pop.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">Where it goes next</div><div class="tiny muted" style="margin-bottom:4px;">${esc(String(c.step.name || 'This step').slice(0, 60))}</div>
+    ${grpSel}
     ${exRows ? `<div class="tiny muted" style="margin:6px 0 2px;font-weight:600;">Already goes to</div>${exRows}<div id="${NP_ID}-mode" style="margin:10px 0 0;font-weight:700;">Add a parallel branch</div>` : ''}
     <label style="${lab}">Go to</label><select id="${NP_ID}-dest" class="modal-input tiny" style="${inp}">${dest}</select>
     <div id="${NP_ID}-namewrap" style="display:none;"><label style="${lab}" id="${NP_ID}-namelab">Name</label><input id="${NP_ID}-name" type="text" class="modal-input tiny" style="${inp}" maxlength="80" placeholder="Name"></div>
@@ -632,6 +637,8 @@ export function openNextPop(resId, stepId, ev) {
   q('dest').onchange = syncDest;
   q('when').onchange = () => { q('text').style.display = q('when').value === 'custom' ? '' : 'none'; };
   q('x').onclick = closeNextPop;
+  const forSel = q('for');
+  if (forSel) forSel.onchange = () => { const [r2, s2] = forSel.value.split('|'); const fake = { target: ev.target }; openNextPop(r2, s2, fake); };
   let replaceKey = '';
   pop.querySelectorAll('[data-np-replace]').forEach((b) => { b.onclick = () => {
     replaceKey = b.getAttribute('data-np-replace'); const ex = existing.find((x) => x.key === replaceKey); if (!ex) throw new Error('Path not found');

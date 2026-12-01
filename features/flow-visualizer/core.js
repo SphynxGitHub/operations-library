@@ -3442,7 +3442,9 @@ export function _fvRenderSteps(resources) {
           consolEl.id = `fv-consol-${String(groupName).replace(/\W+/g,'-')}`;
           consolEl.style.cssText = `left:${cardX}px;top:${cardY}px;width:${cardW}px;`;
           const isExpanded = OL._fv.expandedGroups.has(groupName);
+          consolEl.dataset.np = JSON.stringify(members.map(m => ({ r: String(m.res.id), s: String(m.step.id), n: String(m.step.name || 'Unnamed step').slice(0, 60), p: String(m.res.name || '').slice(0, 40) })));   // the steps the (+) can act on
           consolEl.innerHTML = `
+            <button type="button" class="fv-next-add" title="Where this group goes next" aria-label="Where this group goes next" onclick="event.stopPropagation(); OL.fvNextPop('${titleM.res.id}','${titleM.step.id}', event)">+</button>
             <div class="fv-step-card-accent" style="background:${consolTc.color};"></div>
             <div class="fv-step-card-body fv-consol-header" data-group="${esc(groupName)}"
                  onclick="OL._fvToggleConsolidated(this)" style="cursor:pointer;">
