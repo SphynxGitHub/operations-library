@@ -27,6 +27,7 @@
 
 import { esc, uid } from '../../core/data.js';
 import { jumpsOf, targetsFor, redrawAfterRefEdit, rawAddJump, rawRemoveJump, rawFindJump } from './references.js';
+import { mapSectionParts } from '../zap-layout.js';
 
 const OL = () => window.OL;
 const project = () => (OL().getCurrentProjectData ? OL().getCurrentProjectData() : { resources: [] }) || { resources: [] };
