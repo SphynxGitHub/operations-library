@@ -4208,7 +4208,7 @@ export function _fvDrawStepConnections(resources) {
   resources.forEach(r => { const k = String(r.id); if (!copiesOf.has(k)) copiesOf.set(k, []); copiesOf.get(k).push(r); });
   const wfsHolding = new Map();
   _wfs.forEach(w => (w.resourceIds || []).forEach(id => { const k = String(id); if (!wfsHolding.has(k)) wfsHolding.set(k, new Set()); wfsHolding.get(k).add(String(w.id)); }));
-  const copyWf = (r) => (r._handWf ? String(r._handWf) : r._inst ? String(r._inst) : fvFirstHome(r, _wfs));   // a launched section drawn in place belongs to the workflow it was drawn in
+  const copyWf = (r) => (r._inst ? String(r._inst) : fvFirstHome(r, _wfs));
 
   resources.forEach(sourceRes => {
     const _myKey = fvDomKey(sourceRes);
@@ -4262,6 +4262,15 @@ export function _fvDrawStepConnections(resources) {
           if (_myCopies.length > 1 && _myCopies.some(c => tw.has(copyWf(c))) && !tw.has(copyWf(sourceRes))) return;   // another copy of this resource leads there
           const tc2 = (copiesOf.get(String(tResId)) || []).find(c => copyWf(c) === copyWf(sourceRes));
           if (tc2) _toKey = fvDomKey(tc2);
+        }
+        {   // a launched section drawn in place under this step: the line goes to that copy, the nearest one when several workflows draw it
+          const _hc = (copiesOf.get(String(tResId)) || []).filter(c => c._hand && elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
+          const _fe = elById.get(`fv-step-${_myKey}-${sourceStep.id}`);
+          if (_hc.length && _fe) {
+            const f0 = rectOf(_fe); let best = null, bd = Infinity;
+            _hc.forEach(c => { const r0 = rectOf(elById.get(`fv-step-${fvDomKey(c)}-${tStepId}`)); const dd = Math.hypot(r0.left - f0.left, r0.top - f0.top); if (dd < bd) { bd = dd; best = c; } });
+            if (best) _toKey = fvDomKey(best);
+          }
         }
         if (!elById.has(`fv-step-${_toKey}-${tStepId}`)) {      // the step is in another section of that Zap: find the copy that shows it
           const hit = (copiesOf.get(String(tResId)) || []).find(c => elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
