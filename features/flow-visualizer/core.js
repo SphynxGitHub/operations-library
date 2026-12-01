@@ -3943,6 +3943,27 @@ export function _fvRenderSteps(resources) {
       if (host) host.style.marginLeft = Math.max(0, Math.round((wrapW - (maxX + PAD_X) * (OL._fv.zoom || 1)) / 2)) + 'px';
     }
 
+    // a process started by a hand-off stands in the same column as the step that starts it, whatever the centring above did to that step
+    {
+      const _done = new Set();
+      allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
+        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
+        ((st.logic && st.logic.out) || []).forEach((l) => {
+          if (!l || !l._hookdir || !l.targetId) return;
+          const k = OL._refSplitIdx(String(l.targetId)); if (k < 1) return;
+          const rid = String(l.targetId).substring(0, k); if (rid === String(c.id)) return;
+          const _ft = parseFloat(fEl.style.top) || 0;
+          const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
+          if (!first) return;
+          const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
+          const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0; if (!dx) return;
+          canvas.querySelectorAll('.fv-step-card').forEach((e) => {
+            if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
+            e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
+          });
+        });
+      }));
+    }
     OL._fvDrawStepConnections(allActiveResources);
   });
 };
