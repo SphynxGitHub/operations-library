@@ -4,6 +4,7 @@
 // detail modal, and master/local function push-pull sync — the
 // function-equivalent of features/apps.js.
 
+import { gridSearchBox, gridMatches } from './grid-search.js';
 import { state, esc, val, getActiveClient, persist } from '../core/data.js';
 
 export function renderFunctionsGrid() {
@@ -31,6 +32,7 @@ export function renderFunctionsGrid() {
         displayFunctions = [...sharedMaster, ...local];
     }
     displayFunctions.sort((a, b) => a.name.localeCompare(b.name));
+    displayFunctions = displayFunctions.filter(fn => gridMatches('functions', fn.name, fn.category, fn.description));
 
     const allRelevantApps = isMasterMode 
         ? (state.master.apps || []) 
@@ -62,6 +64,7 @@ export function renderFunctionsGrid() {
             </div>
         </div>
         ${renderStatusLegendHTML()}
+        ${gridSearchBox('functions', 'renderFunctionsGrid', 'Search functions...')}
 
         ${OL.getViewMode('functions') === 'list' ? `
             <div style="display:flex;flex-direction:column;gap:2px;margin-top:10px;">
