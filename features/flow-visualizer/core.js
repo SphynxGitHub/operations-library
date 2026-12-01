@@ -3262,6 +3262,7 @@ export function _fvRenderSteps(resources) {
           OL._fv._hadUnder = true;
           _baseX = Math.max(PAD_X, Math.min(_baseX, _room));
         }
+        if (r._hand) (OL._fv._dbg = OL._fv._dbg || []).push({fin: r.id, baseX: _baseX, under: _under, cfgBase: [...resBaseX.entries()].map(([k, v]) => fvDomKey(k).slice(-14) + ':' + v).join(' ')});
         resBaseX.set(r, _baseX);
         resGap.set(r, g);
         if (_under) cumX = Math.max(cumX, _baseX + _span); else cumX += _span;
