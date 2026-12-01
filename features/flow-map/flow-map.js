@@ -42,6 +42,7 @@ const S = {
   view: 'steps',         // 'steps' | 'list'
   sel: null,             // null | { wfId, resId, stepId|null }
   confirmRemove: null,   // 'wfId|resId' waiting for the second click
+  picker: null,          // null | { wfId, query } while the resource picker is open
   error: '',             // shown in a banner; never swallowed
   notice: '',
 };
@@ -167,7 +168,8 @@ function routeHead(route, compact) {
 function workflowBlock(stage, w, view) {
   const head = `<div style="display:flex;align-items:center;gap:8px;margin:22px 0 10px;">
       ${ICON('workflow', 14)}<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;">${esc(stage.name)} / ${esc(w.wf.name || 'Workflow')}</span>
-      <span style="${CHIP}">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span></div>`;
+      <span style="${CHIP}">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span>
+      <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="${BTN}margin-left:6px;">${ICON('plus', 13)} Add route</button></div>`;
   if (!w.routes.length) return head + `<div style="font-size:12px;opacity:.65;">No routes in this workflow yet.</div>`;
   if (view === 'list') {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
@@ -260,6 +262,10 @@ function draw() {
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
+  if (S.picker) {
+    root.insertAdjacentHTML('beforeend', pickerHtml(model));
+    const q = root.querySelector('#fm2-pick-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
+  }
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -274,6 +280,59 @@ function shell(mapInner, panelInner) {
       <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
     </div>`;
+}
+
+// ---- resource picker ----------------------------------------------------------------------------------------------------
+const PICK_LIMIT = 60;
+
+function resourceText(r) {
+  const apps = (r.steps || []).map((st) => (st && (st.appName || '')) || '').join(' ');
+  return `${r.name || ''} ${r.type || ''} ${apps}`.toLowerCase();
+}
+
+function pickerResults() {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(S.picker.wfId));
+  const here = new Set(((wf && wf.resourceIds) || []).map(String));
+  const used = new Map();
+  (d.workflows || []).forEach((w) => (w.resourceIds || []).forEach((id) => used.set(String(id), (used.get(String(id)) || 0) + 1)));
+  const words = (S.picker.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const all = (d.resources || []).filter((r) => !r.isArchived && words.every((w) => resourceText(r).includes(w)));
+  const rows = all.slice(0, PICK_LIMIT).map((r) => {
+    const already = here.has(String(r.id));
+    const n = used.get(String(r.id)) || 0;
+    return `<button type="button" data-fm2="pick" data-res="${esc(r.id)}" ${already ? 'disabled' : ''} style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${already ? 'opacity:.5;cursor:default;' : ''}">
+      <span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${esc(r.name || 'Untitled resource')}</span>
+      <span style="display:flex;gap:6px;flex-shrink:0;"><span style="${CHIP}">${esc(r.type || 'Resource')}</span><span style="${CHIP}">${already ? 'already in this workflow' : n ? `in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map'}</span></span></button>`;
+  }).join('');
+  const label = !all.length ? 'Nothing matches. Try fewer words.' : all.length > PICK_LIMIT ? `Showing ${PICK_LIMIT} of ${all.length}. Add a word to narrow the list.` : `${all.length} found`;
+  return `<div style="font-size:12px;opacity:.75;margin-bottom:8px;">${esc(label)}</div><div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>`;
+}
+
+function pickerHtml(model) {
+  if (!S.picker) return '';
+  let wfName = 'workflow', stageName = '';
+  model.stageList.forEach((sg) => sg.workflows.forEach((w) => { if (String(w.wf.id) === String(S.picker.wfId)) { wfName = w.wf.name || 'Workflow'; stageName = sg.stage.name; } }));
+  return `<div data-fm2="picker-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
+    <div role="dialog" aria-label="Add a route" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <div><div style="font-size:16px;font-weight:800;">Add a route to ${esc(wfName)}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
+        <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
+      ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
+      <input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
+      <div id="fm2-pick-results">${pickerResults()}</div>
+    </div></div>`;
+}
+
+async function addRoute(wfId, resId) {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  if (!wf) throw new Error(`Could not add the route: workflow ${wfId} was not found.`);
+  if (!(d.resources || []).some((r) => String(r.id) === String(resId))) throw new Error('Could not add the route: that resource was not found.');
+  wf.resourceIds = wf.resourceIds || [];
+  if (wf.resourceIds.some((id) => String(id) === String(resId))) throw new Error('That resource is already in this workflow.');
+  wf.resourceIds.push(resId);
+  try { await save(); } catch (e) { wf.resourceIds = wf.resourceIds.filter((id) => String(id) !== String(resId)); throw e; }
 }
 
 // ---- actions ------------------------------------------------------------------------------------------------------------
@@ -313,6 +372,14 @@ function onClick(ev) {
   if (!el) return;
   const kind = el.dataset.fm2;
   if (kind === 'close') return closeFlowMap2();
+  if (kind === 'add-route') { S.picker = { wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'picker-close') { S.picker = null; return draw(); }
+  if (kind === 'picker-bg') { if (ev.target === el) { S.picker = null; draw(); } return; }
+  if (kind === 'pick-q') return;
+  if (kind === 'pick') {
+    const wfId = S.picker && S.picker.wfId;
+    return run(async () => { await addRoute(wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
+  }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'view') { S.view = el.dataset.view; return draw(); }
   if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
@@ -327,6 +394,14 @@ function onClick(ev) {
   }
 }
 
+function onInput(ev) {
+  const t = ev.target;
+  if (!S.picker || !t || t.id !== 'fm2-pick-q') return;
+  S.picker.query = t.value;
+  const box = document.getElementById('fm2-pick-results');
+  if (box) box.innerHTML = pickerResults();
+}
+
 function onChange(ev) {
   const t = ev.target;
   if (!S.sel || S.sel.stepId == null) return;
@@ -337,7 +412,7 @@ function onChange(ev) {
 }
 
 function onKey(ev) {
-  if (ev.key === 'Escape') { closeFlowMap2(); return; }
+  if (ev.key === 'Escape') { if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
 
@@ -392,6 +467,7 @@ export function openFlowMap2() {
   window.addEventListener('mouseup', onUp);
   root.addEventListener('click', onClick);
   root.addEventListener('change', onChange);
+  root.addEventListener('input', onInput);
   root.addEventListener('keydown', onKey);
   document.body.appendChild(root);
   placeRoot();
@@ -401,7 +477,7 @@ export function openFlowMap2() {
   const sb = document.querySelector('.sidebar');
   if (sb && typeof window.ResizeObserver === 'function') { ro = new window.ResizeObserver(onResize); ro.observe(sb); }   // the sidebar collapses and expands
   _watch = { onResize, ro };
-  S.open = true; S.error = ''; S.notice = '';
+  S.open = true; S.error = ''; S.notice = ''; S.picker = null;
   draw();
 }
 
