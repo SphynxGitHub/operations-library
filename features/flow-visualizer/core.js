@@ -3909,6 +3909,22 @@ export function _fvRenderSteps(resources) {
       const _done = new Set();
       allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
         const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`) || (((st.logic && st.logic.out) || []).some((l) => l && l._chain) ? [...canvas.querySelectorAll('.fv-step-card')].find((e) => e.offsetWidth && e.id.startsWith(`fv-step-${c.id}~`) && e.id.endsWith('-' + st.id)) : null);
+        // a hand-off that lands on a merged card (the same step of several processes drawn as one): the merged stack stands under the step that starts it
+        {
+          const starter = fEl || [...canvas.querySelectorAll('.fv-step-card')].find((e) => e.offsetWidth && e.id.startsWith(`fv-step-${c.id}~`) && e.id.endsWith('-' + st.id));
+          if (starter && !starter.dataset.consolCardId) ((st.logic && st.logic.out) || []).forEach((l) => {
+            if (!l || !(l._hookdir || l._launch) || !l.targetId) return;
+            const k = OL._refSplitIdx(String(l.targetId)); if (k < 1) return;
+            const rid = String(l.targetId).substring(0, k); if (rid === String(c.id)) return;
+            const ids = [...new Set([...canvas.querySelectorAll(`[id^="fv-step-${rid}-"]`)].map((a) => a.dataset.consolCardId).filter(Boolean))];
+            if (!ids.length) return;
+            const stack = ids.map((id) => canvas.querySelector(`[id="${id}"]`)).filter((e) => e && e.offsetWidth).sort((x, y) => (parseFloat(x.style.top) || 0) - (parseFloat(y.style.top) || 0));
+            if (!stack.length || _done.has(stack[0].id)) return; _done.add(stack[0].id);
+            const dx = (parseFloat(starter.style.left) || 0) - (parseFloat(stack[0].style.left) || 0);
+            const dy = (parseFloat(starter.style.top) || 0) + hOf(starter) + 56 - (parseFloat(stack[0].style.top) || 0);
+            stack.forEach((e) => { e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px'; e.style.top = ((parseFloat(e.style.top) || 0) + dy) + 'px'; });
+          });
+        }
         if (!fEl || fEl.dataset.consolCardId) return;
         const _pairs = [];
         ((st.logic && st.logic.out) || []).forEach((l) => {
