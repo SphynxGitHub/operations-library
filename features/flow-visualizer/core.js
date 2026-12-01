@@ -3924,6 +3924,7 @@ export function _fvRenderSteps(resources) {
           const rid = typeof _p === 'object' ? _p.rid : _p, _chainSid = typeof _p === 'object' ? _p.sid : '';
           const _ft = parseFloat(fEl.style.top) || 0;
           const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (_chainSid || (parseFloat(e.style.top) || 0) > _ft) && (!_chainSid || (e.id.startsWith(`fv-step-${rid}~`) && e.id.endsWith('-' + _chainSid)))).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
+          if (_chainSid) console.warn('CHAINDBG first', !!first, _chainSid, [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.includes('~') && e.id.endsWith('-' + _chainSid)).map((e) => e.id.slice(-30) + ':' + e.offsetWidth + ':' + e.style.top).join(','));
           if (!first) return;
           const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
           const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0;
