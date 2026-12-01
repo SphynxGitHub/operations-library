@@ -3,6 +3,7 @@
 // Owns: the team roster grid, the team member modal (roles, signature,
 // contact details, access section trigger), and team-to-scoping-item assignment.
 
+import { gridSearchBox, gridMatches } from './grid-search.js';
 import { state, esc, uid, getActiveClient, persist, db } from '../core/data.js';
 
 // ---------------- portal logins for this project's team members ----------------
@@ -107,7 +108,8 @@ export function renderTeamManager() {
         loadProjectLogins(client.id).then(() => renderTeamManagerQuietly());
     }
 
-    const memberCardsHtml = members
+    const shown = members.filter((m) => gridMatches('team', m.name, m.email, m.phone, m.role, ...(m.roles || [])));
+    const memberCardsHtml = shown
         .map((m) => {
             const rolesHtml = (m.roles || []).length
                 ? m.roles
@@ -180,9 +182,10 @@ export function renderTeamManager() {
                 ${typeof OL.viewToggleBtn === 'function' ? OL.viewToggleBtn('team', 'renderTeamManager') : ''}
             </div>
         </div>
+        ${gridSearchBox('team', 'renderTeamManager', 'Search members by name, email or role...')}
         ${typeof OL.getViewMode === 'function' && OL.getViewMode('team') === 'list' ? `
             <div style="display:flex;flex-direction:column;gap:4px;margin-top:10px;">
-                ${members.map(m => `
+                ${shown.map(m => `
                     <div style="display:flex;align-items:center;gap:12px;padding:10px 16px;
                                 background:var(--panel-soft);border:1px solid var(--panel-border);
                                 border-radius:8px;cursor:pointer;transition:border-color 0.2s;"
