@@ -3605,7 +3605,11 @@ export function _fvRenderSteps(resources) {
                 allC.forEach((sc) => {
                   (sc.step.logic?.out || []).forEach((link) => {
                     if (!link.targetId || link._implicit) return;
-                    const tc = cardByKey.get(String(link.targetId));
+                    let tc = cardByKey.get(String(link.targetId));
+                    if (!tc && link._hookdir) {   // a hand-off that lands on a hidden first step (a catch hook): the process starts in the row below the step that starts it
+                      const _k = OL._refSplitIdx(String(link.targetId)); const _rid = _k > 0 ? String(link.targetId).substring(0, _k) : '';
+                      tc = allC.filter((c) => String(c.res.id) === _rid && c.res !== sc.res).sort((m, n) => baseOf.get(m) - baseOf.get(n))[0];
+                    }
                     if (!tc || tc.res === sc.res) return;
                     const need = depthOf(sc) + 1 - baseOf.get(tc);
                     if (need > (off.get(tc.res) || 0) && need < 60) { off.set(tc.res, need); changed = true; }
