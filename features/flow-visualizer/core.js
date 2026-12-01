@@ -4264,7 +4264,8 @@ export function _fvDrawStepConnections(resources) {
           if (tc2) _toKey = fvDomKey(tc2);
         }
         {   // a launched section drawn in place under this step: the line goes to that copy, the nearest one when several workflows draw it
-          const _hc = (copiesOf.get(String(tResId)) || []).filter(c => c._hand && elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
+          const _all = (copiesOf.get(String(tResId)) || []).filter(c => elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
+          const _hc = _all.some(c => c._hand) ? _all : [];   // only when a launched copy exists: then the nearest copy of any kind (one you placed here counts too)
           const _fe = elById.get(`fv-step-${_myKey}-${sourceStep.id}`);
           if (_hc.length && _fe) {
             const f0 = rectOf(_fe); let best = null, bd = Infinity;
