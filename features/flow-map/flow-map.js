@@ -30,6 +30,7 @@
 import { esc } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
 import { createPlanUI, emptyPlan } from './plan.js';
+import { createViews } from './views.js';
 
 const OL = () => window.OL;
 const ICON = (n, s = 14) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;pointer-events:none;flex-shrink:0;"></i>`;
@@ -40,7 +41,7 @@ let _watch = null;   // { onResize, ro } while the map is open
 const S = {
   open: false,
   stage: '__all',        // '__overview' | '__all' | a stage id
-  view: 'steps',         // 'steps' | 'list'
+  view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   confirmRemove: null,   // 'wfId|resId' waiting for the second click
   picker: null,          // null | { mode, wfId, query } while the resource picker is open
@@ -195,9 +196,14 @@ function overview(model) {
     <div style="margin-top:18px;font-size:12px;"><b>${model.unplaced.length}</b> ${model.unplaced.length === 1 ? 'resource is' : 'resources are'} not on the map yet.</div>`;
 }
 
+let _views = null;
+const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r) }));
+
 function mapHtml(model) {
   if (S.stage === '__overview') return overview(model);
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
+  if (S.view === 'timeline') return views().timelineHtml(list);
+  if (S.view === 'lanes') return views().lanesHtml(list);
   const html = list.map((sg) => sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
   return html || `<div style="margin-top:24px;font-size:12px;">Nothing to show here yet.</div>`;
 }
@@ -276,7 +282,7 @@ function draw() {
   const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
   const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages'], ...model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name])]
     .map(([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`).join('');
-  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list']]
+  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
     + `<button type="button" data-fm2="plan-enter" style="${BTN}margin-left:8px;">${ICON('pencil-line', 13)} Plan a process</button>`;
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,

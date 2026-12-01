@@ -121,15 +121,17 @@ export function buildSteps(parsed, resId, makeId = rand) {
     steps.push(s);
     return s;
   };
-  const link = (from, to, rule) => {
-    from.logic.out.push({ targetId: `${resId}-${to.id}`, type: rule ? 'condition' : 'next', types: [rule ? 'condition' : 'next'], rule: rule || '' });
+  const link = (from, to, rule, wait) => {
+    const l = { targetId: `${resId}-${to.id}`, type: rule ? 'condition' : 'next', types: [rule ? 'condition' : 'next'], rule: rule || '' };
+    if (wait > 0) { l.delayValue = String(wait); l.delayUnit = 'days'; }   // the wait before a step sits on the link into it
+    from.logic.out.push(l);
   };
   // build(rows, prev): prev is the list of { step, rule } that should lead into the first step here.
   const build = (list, prev) => {
     let tails = prev;
     list.forEach((r) => {
       const s = mk(r);
-      tails.forEach((t) => link(t.step, s, t.rule));
+      tails.forEach((t) => link(t.step, s, t.rule, r.delay || 0));
       if (r.q) {
         const ends = [];
         r.kids.forEach((b) => {
