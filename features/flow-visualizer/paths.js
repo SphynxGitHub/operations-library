@@ -26,6 +26,7 @@
 // ================================================================================================
 
 import { esc, uid } from '../../core/data.js';
+import { mapSectionParts } from '../zap-layout.js';
 import { jumpsOf, targetsFor, redrawAfterRefEdit, rawAddJump, rawRemoveJump, rawFindJump } from './references.js';
 
 const OL = () => window.OL;
@@ -382,6 +383,17 @@ function destMenu(resId, step, p, mid) {
     body += group(mine ? `${res.name || 'This process'} (this process)` : `${res.name || 'Process'}${pr.workflow ? '  ·  ' + pr.workflow : ''}`);
     if (mine) body += item('repeat', 'This step again (loop)', `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','__self__')`, { on: p.loop, q: 'this step again loop repeat' });
     else body += item('corner-up-right', 'Top of the process', `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','')`, { on: String(p.destRes) === pr.id && !p.destStep, q: `${res.name} top of the process` });
+    // the sections of that process, by name: choosing one points the path at the section's first step
+    const _parts = res.type === 'Zap' ? mapSectionParts(res) : [];
+    if (_parts.length >= 2) {
+      body += group(`Sections of ${(res.name || 'this process').slice(0, 40)}`);
+      _parts.forEach((pt) => {
+        if (mine && pt.ids.has(String(step.id)) && String(pt.startId) === String(step.id)) return;
+        body += item('layers', `Section: ${pt.name || 'Start'}`, `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','${esc(pt.startId)}')`,
+          { on: !p.loop && String(p.destRes) === pr.id && String(p.destStep) === String(pt.startId), q: `${res.name} section ${pt.name || 'start'}` });
+      });
+      body += group(`Steps of ${(res.name || 'this process').slice(0, 40)}`);
+    }
     (res.steps || []).forEach((x, i) => {
       if (!x || x.isArchived || (mine && String(x.id) === String(step.id))) return;
       body += item(mine ? 'corner-down-right' : 'arrow-right', `${i + 1}. ${x.name || 'Unnamed step'}`, `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','${esc(x.id)}')`,
