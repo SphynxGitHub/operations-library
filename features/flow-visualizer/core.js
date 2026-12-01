@@ -4763,16 +4763,16 @@ export function _fvDrawStepConnections(resources) {
       });
     });
   });
+  group.appendChild(frag);
   // Lines that arrive at the same point keep one arrowhead between them (two heads on one spot read as a double arrow)
   {
     const seen = new Map();
-    frag.querySelectorAll('path[marker-end]').forEach((pa) => {
+    group.querySelectorAll('path[marker-end]').forEach((pa) => {
       const nums = (pa.getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g); if (!nums || nums.length < 2) return;
       const k = Math.round(+nums[nums.length - 2] / 6) + ',' + Math.round(+nums[nums.length - 1] / 6) + ',' + pa.getAttribute('marker-end');
       if (seen.has(k)) pa.removeAttribute('marker-end'); else seen.set(k, pa);
     });
   }
-  group.appendChild(frag);
 };
 
 // ── STAGE NAME EDITING ────────────────────────────────────
