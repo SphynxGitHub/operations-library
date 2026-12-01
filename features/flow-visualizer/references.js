@@ -29,6 +29,7 @@
 // ================================================================================================
 
 import { esc } from '../../core/data.js';
+import { mapSectionParts } from '../zap-layout.js';
 
 const OL = () => window.OL;
 const project = () => (OL().getCurrentProjectData ? OL().getCurrentProjectData() : { resources: [] }) || { resources: [] };
@@ -248,10 +249,10 @@ export function jumpEditor(resId, step) {
 const stack = () => (OL()._fvJump = OL()._fvJump || []);
 const inList = () => OL()._fv && OL()._fv.layout === 'list';
 
-const headEl = (resId) => document.getElementById(inList() ? `fv-list-res-${resId}` : `fv-reshead-${resId}`);
+const headEl = (resId) => document.getElementById(inList() ? `fv-list-res-${resId}` : `fv-reshead-${resId}`) || (inList() ? null : document.querySelector(`[id^="fv-reshead-${resId}~"]`));
 const stepEl = (resId, stepId) => (inList()
   ? (document.getElementById(`fv-list-step-${stepId}`) || document.querySelector(`.fv-list-item[data-step-id="${stepId}"]`))
-  : document.getElementById(`fv-step-${resId}-${stepId}`));
+  : (document.getElementById(`fv-step-${resId}-${stepId}`) || document.querySelector(`[id^="fv-step-${resId}~"][id$="-${stepId}"]`)));   // (a section of a process is drawn as a copy with its own id)
 
 function flash(el) {
   if (!el) return;
@@ -280,8 +281,26 @@ export function jumpToRef(fromResId, fromStepId, jumpId) {
     if (!reveal(t.id, landStep)) { stack().pop(); toast(`"${t.name}" is not showing. Clear the stage filter, or check that it has steps.`); return; }
     showBackPill();
   };
-  // a stage filter can hide the process: clear it, redraw, then jump
-  if (!(landStep ? stepEl(t.id, landStep) : headEl(t.id)) && OL()._fv.stageFilter) { OL()._fv.stageFilter = ''; OL().renderVisualizer(); setTimeout(go, 350); return; }
+  // not on this map: open the workflow that shows it (the one chosen for its section, else the one holding the process), wait for the map, then jump
+  if (!(landStep ? stepEl(t.id, landStep) : headEl(t.id))) {
+    const data = OL().getCurrentProjectData ? OL().getCurrentProjectData() : { workflows: [] };
+    const wfs = data.workflows || [];
+    const sw = landStep ? (t.sectionWf || {}) : {};
+    let homes = [];
+    Object.values(sw).forEach((v) => { (Array.isArray(v) ? v : [v]).forEach((w) => { if (w) homes.push(String(w)); }); });
+    if (landStep && Object.keys(sw).length) { const part = (t.type === 'Zap' ? mapSectionParts(t) : []).find((pt) => pt.ids.has(String(landStep))); const w = part ? sw[String(part.startId)] : null; homes = w ? (Array.isArray(w) ? w : [w]).map(String) : []; }
+    const holder = wfs.find((w) => (w.resourceIds || []).map(String).includes(String(t.id)));
+    const target = homes.find((h) => wfs.some((w) => String(w.id) === h)) || (holder && String(holder.id));
+    if (!target) { toast(`"${t.name}" is not in any workflow on the map.`); return; }
+    OL()._fv.stageFilter = target; OL().renderVisualizer();
+    let tries = 0;
+    const wait = setInterval(() => {
+      tries++;
+      if (landStep ? stepEl(t.id, landStep) : headEl(t.id)) { clearInterval(wait); go(); }
+      else if (tries > 60) { clearInterval(wait); toast(`Could not open "${t.name}" on the map.`); }
+    }, 400);
+    return;
+  }
   go();
 }
 
