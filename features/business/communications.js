@@ -929,7 +929,7 @@ OL.askArchiveInGmail = function(ids) {
         document.getElementById('archive-gmail-ask')?.remove();
         const wrap = document.createElement('div');
         wrap.id = 'archive-gmail-ask';
-        wrap.style.cssText = 'position:fixed; inset:0; z-index:600; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; padding:16px;';
+        wrap.style.cssText = 'position:fixed; inset:0; z-index:100100; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; padding:16px;';
         wrap.innerHTML = `
             <div style="width:min(900px, 100%); background:var(--panel-dark, #111); border:1px solid var(--accent); border-radius:10px; padding:20px;">
                 <div class="bold" style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
