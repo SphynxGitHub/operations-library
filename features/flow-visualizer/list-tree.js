@@ -74,12 +74,12 @@ export function buildListTree(rows, opts) {
 // The steps that are listed one after another at the same level, starting from n: a plain single next step carries on in line, and so do the
 // steps a split's branches meet at. A branch (a step with several paths, or a conditional one) is nested under its parent instead.
 export function nestsKid(n, kid, alwaysRuns) {
-  if (n.kids.length > 1) return true;
-  return !!(kid.cond && !alwaysRuns(kid.key));
+  if (alwaysRuns(kid.key)) return false;   // marked "runs every time": listed in line, never as a branch
+  return n.kids.length > 1 || !!kid.cond;
 }
 export function inLine(n, alwaysRuns) {
   const out = [];
-  if (n.kids.length === 1 && !nestsKid(n, n.kids[0], alwaysRuns)) out.push(n.kids[0].key);
+  n.kids.forEach((k) => { if (!nestsKid(n, k, alwaysRuns)) out.push(k.key); });
   n.after.forEach((k) => out.push(k));
   return out;
 }
