@@ -4770,7 +4770,12 @@ export function _fvDrawStepConnections(resources) {
     group.querySelectorAll('path[marker-end]').forEach((pa) => {
       const nums = (pa.getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g); if (!nums || nums.length < 2) return;
       const k = Math.round(+nums[nums.length - 2] / 6) + ',' + Math.round(+nums[nums.length - 1] / 6) + ',' + pa.getAttribute('marker-end');
-      if (seen.has(k)) pa.removeAttribute('marker-end'); else seen.set(k, pa);
+      if (seen.has(k)) {
+        // the line that loses its head must stop where the headed one stops, not run on past the arrowhead
+        const hn = (seen.get(k).getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g); const d0 = pa.getAttribute('d') || '';
+        if (hn && hn.length >= 2) { const r = /(-?\d+(?:\.\d+)?)(\s*,?\s*)(-?\d+(?:\.\d+)?)(\s*)$/; if (r.test(d0)) pa.setAttribute('d', d0.replace(r, hn[hn.length - 2] + '$2' + hn[hn.length - 1] + '$4')); }
+        pa.removeAttribute('marker-end');
+      } else seen.set(k, pa);
     });
   }
 };
