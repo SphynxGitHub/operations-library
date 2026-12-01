@@ -2873,7 +2873,7 @@ export function _fvRenderSteps(resources) {
         }
       }
       if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }
-      // a copy drawn for a link stands directly after the resource that links to it
+      // a copy drawn for a link stands directly after the step's own resource, so the line between them is short
       for (let i = wfRes.length - 1; i >= 0; i--) {
         const h = wfRes[i]; if (!h._hand || !h._handFrom) continue;
         const src = wfRes.findIndex(x => !x._hand && fvDomKey(x) === h._handFrom); if (src < 0 || src === i - 1) continue;
@@ -3242,22 +3242,12 @@ export function _fvRenderSteps(resources) {
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; break; }
           }
         }
-        // a copy drawn for a pick (a line or a "See ..." card that points at a section or step) starts straight below the step that leads to it
-        if (!_under && r._hand && r._handFrom && OL._fv.timeRows !== false && !PRINTING) {
-          const c = wfRes.find(x => fvDomKey(x) === r._handFrom && resBaseX.has(x));
-          if (c) {
-            const mine = new Set((r.steps || []).map(ts => String(ts.id)));
-            const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => { const k = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return k > 0 && String(l.targetId).substring(0, k) === String(r.id) && mine.has(String(l.targetId).substring(k + 1)); })
-              || (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).some((j) => j && String(j.resId) === String(r.id) && j.stepId && mine.has(String(j.stepId))));
-            if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; }
-          }
-        }
         const maxOff = Math.max(0, ...Object.values(rLayout).map(l => l.colOffset));
         const g = gapFor(r, rLayout) + sideOfRes(r);
         const _span = maxOff * (CARD_W + g) + CARD_W + COL_GAP + sideOfRes(r);
         // a process stacked under its caller must still end inside the visible width: slide it left just enough, never past the left padding
-        if (_under && !r._hand && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
-          const _room = fvLayoutWidth() - PAD_X - (_span - COL_GAP - (r._hand ? sideOfRes(r) : 0)) - (OL._fv._clampExtra || 0);
+        if (_under && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
+          const _room = fvLayoutWidth() - PAD_X - (_span - COL_GAP) - (OL._fv._clampExtra || 0);
           OL._fv._hadUnder = true;
           _baseX = Math.max(PAD_X, Math.min(_baseX, _room));
         }
@@ -3669,17 +3659,10 @@ export function _fvRenderSteps(resources) {
             });
 
             // Build lookup: 'resId-stepId' → card, for steps in this section only
-            const cardByKey = new Map();   // 'resId-stepId' -> the cards that show it (a section can be drawn more than once)
+            const cardByKey = new Map();
             item.sectionCards.forEach(sc => {
-              const k = `${sc.res.id}-${sc.step.id}`; if (!cardByKey.has(k)) cardByKey.set(k, []); cardByKey.get(k).push(sc);
+              cardByKey.set(`${sc.res.id}-${sc.step.id}`, sc);
             });
-            // the copy a link leads to: the one drawn for the resource it leaves from, else another one that is not the source's own
-            const cardFor = (link, sc) => {
-              const l = cardByKey.get(String(link.targetId)) || []; if (!l.length) return null;
-              return l.find(c => c.res._hand && c.res._handFrom === fvDomKey(sc.res)) || l.find(c => c.res !== sc.res && !c.res._hand) || l.find(c => c.res !== sc.res) || null;
-            };
-            // a step's ways on: its lines, and the "See ..." cards that point at a step or a section
-            const linksOf = (sc) => (sc.step.logic?.out || []).concat((typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(sc.step) : []).filter(j => j && j.resId && j.stepId).map(j => ({ targetId: `${j.resId}-${j.stepId}` })));
 
             // The combined cards of an imported Zap are stacked with that Zap's own steps (they have a cell in its lane grid)
             const laneCons = seqMeta.filter(it => it.type === 'consolidated' && it.lane);
@@ -3702,9 +3685,9 @@ export function _fvRenderSteps(resources) {
             // record the minimum Y (source bottom) the target card must sit at
             const minY = new Map(); // el → minimum allowed top Y
             item.sectionCards.forEach(sc => {
-              linksOf(sc).forEach(link => {
+              (sc.step.logic?.out || []).forEach(link => {
                 if (!link.targetId || link._implicit) return;
-                const targetCard = cardFor(link, sc);
+                const targetCard = cardByKey.get(String(link.targetId));
                 if (!targetCard || targetCard.res === sc.res) return; // same resource, skip
                 const srcBottom = naturalTopY.get(sc.el) + hOf(sc.el);
                 const prev = minY.get(targetCard.el) || 0;
@@ -3726,9 +3709,9 @@ export function _fvRenderSteps(resources) {
               for (let pass = 0; pass < 12; pass++) {
                 let changed = false;
                 allC.forEach((sc) => {
-                  linksOf(sc).forEach((link) => {
+                  (sc.step.logic?.out || []).forEach((link) => {
                     if (!link.targetId || link._implicit) return;
-                    const tc = cardFor(link, sc);
+                    const tc = cardByKey.get(String(link.targetId));
                     if (!tc || tc.res === sc.res) return;
                     const need = depthOf(sc) + 1 - baseOf.get(tc);
                     if (need > (off.get(tc.res) || 0) && need < 60) { off.set(tc.res, need); changed = true; }
@@ -4066,23 +4049,6 @@ export function _fvRenderSteps(resources) {
       if (host) host.style.marginLeft = Math.max(0, Math.round((wrapW - (maxX + PAD_X) * (OL._fv.zoom || 1)) / 2)) + 'px';
     }
 
-    // a copy drawn for a pick stands in the same column as the step that leads to it (the centring above may have moved that step)
-    {
-      const _done = new Set();
-      (OL._fv._inlineJumps || []).forEach((ij) => {
-        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(ij.res)}-${ij.step.id}"]`); if (!fEl) return;
-        const _ft = parseFloat(fEl.style.top) || 0;
-        const first = [...canvas.querySelectorAll(`[id^="fv-step-${ij.c.resId}~"]`)].filter((e) => e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
-        if (!first) return;
-        const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return;
-        const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0;
-        _done.add(pre); if (!dx) return;
-        canvas.querySelectorAll('.fv-step-card').forEach((e) => {
-          if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
-          e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
-        });
-      });
-    }
     OL._fvDrawStepConnections(allActiveResources);
   });
 };
@@ -4204,14 +4170,8 @@ export function _fvDrawStepConnections(resources) {
       const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(ij.res)}-${ij.step.id}"]`);
       const tRes = (OL.getCurrentProjectData().resources || []).find((r) => String(r.id) === String(ij.c.resId));
       const tStepId = ij.c.stepId || (tRes && (tRes.steps || [])[0] && tRes.steps[0].id);
-      let tEl = tStepId ? (canvas.querySelector(`[id="fv-step-${ij.c.resId}-${tStepId}"]`) || canvas.querySelector(`[id^="fv-step-${ij.c.resId}~"][id$="-${tStepId}"]`)) : null;
-      if (!fEl) return;
-      // the picked step may be hidden on the map (a trigger): the line then goes to the first drawn card of that copy below the source
-      if (!tEl) {
-        const _ft = parseFloat(fEl.style.top) || 0;
-        tEl = [...canvas.querySelectorAll(`[id^="fv-step-${ij.c.resId}~"]`)].filter((e) => e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0] || null;
-      }
-      if (!tEl) return;
+      const tEl = tStepId ? (canvas.querySelector(`[id="fv-step-${ij.c.resId}-${tStepId}"]`) || canvas.querySelector(`[id^="fv-step-${ij.c.resId}~"][id$="-${tStepId}"]`)) : null;
+      if (!fEl || !tEl) return;
       const fl = parseFloat(fEl.style.left) || 0, ft = parseFloat(fEl.style.top) || 0, fw = fEl.offsetWidth || 180, fh = fEl.offsetHeight || 80;
       const tl = parseFloat(tEl.style.left) || 0, tt = parseFloat(tEl.style.top) || 0, tw = tEl.offsetWidth || 180, th = tEl.offsetHeight || 80;
       if (tl >= fl + fw + 8) { const x1 = fl + fw, y1 = ft + fh / 2, x2 = tl, y2 = tt + th / 2, mx = Math.round(x1 + (x2 - x1) / 2); add(`M${x1} ${y1} H${mx} V${y2} H${x2}`, false); }
