@@ -3960,7 +3960,7 @@ export function _fvRenderSteps(resources) {
           const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
           if (!first) return;
           const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
-          const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0; if (!dx) return;
+          const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0;
           const _mv = [];
           canvas.querySelectorAll('.fv-step-card').forEach((e) => {
             if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
@@ -3974,6 +3974,39 @@ export function _fvRenderSteps(resources) {
             _mv.forEach((m) => { if (jl >= m.l + CARD_W - 4 && jl <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && jt >= m.t - 12 && (!own || m.t > own.t)) own = m; });
             if (own) j.style.left = (jl + dx) + 'px';
           });
+          // and so do the arrows drawn to them (positions were taken before the move)
+          const _inCol = (x, y) => _mv.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && y >= m.t - 12);
+          (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
+          (OL._fv._jumpChains || []).forEach((a) => { if (_inCol(a.x - SIDE_W / 2, a.y1) && !a._m) { a.x += dx; a._m = 1; } });
+          (OL._fv._jumpReturns || []).forEach((a) => { if (_inCol(a.x1 - SIDE_W / 2, a.y1) && !a._m) { a.x1 += dx; a._m = 1; } });
+          // and so do the arrows drawn to them (positions were taken before the move)
+          const _inCol = (x, y) => _mv.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && y >= m.t - 12);
+          (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
+          (OL._fv._jumpChains || []).forEach((a) => { if (_inCol(a.x - SIDE_W / 2, a.y1) && !a._m) { a.x += dx; a._m = 1; } });
+          (OL._fv._jumpReturns || []).forEach((a) => { if (_inCol(a.x1 - SIDE_W / 2, a.y1) && !a._m) { a.x1 += dx; a._m = 1; } });
+          // the section starts just under the step that starts it, however far down the shared rows put it; the rest of that Zap in this workflow moves with it
+          const _fb = fEl.offsetHeight || 100;
+          const _dy = ((parseFloat(fEl.style.top) || 0) + _fb + 70) - (parseFloat(first.style.top) || 0);
+          if (_dy < -20) {
+            const _sfx = (first.id.match(/~(wf-[^~-]*)/) || [])[1] || '';
+            const _t0 = parseFloat(first.style.top) || 0;
+            const _all = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}~`) && (!_sfx || e.id.includes('~' + _sfx)) && (parseFloat(e.style.top) || 0) >= _t0 - 4);
+            const _pos = _all.map((e) => ({ l: parseFloat(e.style.left) || 0, t: parseFloat(e.style.top) || 0 }));
+            _all.forEach((e) => { e.style.top = ((parseFloat(e.style.top) || 0) + _dy) + 'px'; });
+            const _nearCol = (x) => _pos.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40);
+            canvas.querySelectorAll('.fv-jump-card').forEach((j) => {
+              const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
+              if (jt >= _t0 - 12 && _nearCol(jl) && !j._dy) { j.style.top = (jt + _dy) + 'px'; j._dy = 1; }
+            });
+            canvas.querySelectorAll('.fv-map-section-title').forEach((tt) => {
+              const tl = parseFloat(tt.style.left) || 0, ttp = parseFloat(tt.style.top) || 0;
+              if (_pos.some((m) => Math.abs(tl - m.l) < 2 && Math.abs(ttp - (m.t - 28)) < 6) && !tt._dy) { tt.style.top = (ttp + _dy) + 'px'; tt._dy = 1; }
+            });
+            const _minL = Math.min(..._pos.map((m) => m.l));
+            (OL._fv._jumpArrows || []).forEach((a) => { if (a.x1 >= _minL && a.y1 >= _t0 - 12 && !a._dy) { a.y1 += _dy; a.y2 += _dy; a._dy = 1; } });
+            (OL._fv._jumpChains || []).forEach((a) => { if (a.y1 >= _t0 - 12 && !a._dy && _nearCol(a.x - SIDE_W / 2 + 0)) { a.y1 += _dy; a.y2 += _dy; a._dy = 1; } });
+            (OL._fv._jumpReturns || []).forEach((a) => { if (a.y1 >= _t0 - 12 && !a._dy && _nearCol(a.x1 - SIDE_W / 2)) { a.y1 += _dy; a._dy = 1; } });
+          }
           // and so do the arrows drawn to them (positions were taken before the move)
           const _inCol = (x, y) => _mv.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && y >= m.t - 12);
           (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
