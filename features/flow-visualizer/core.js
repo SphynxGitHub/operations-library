@@ -2820,24 +2820,20 @@ export function _fvRenderSteps(resources) {
         const _showH = !!OL._fv.showHiddenSteps; let _sig = '';
         for (let _pass = 0; _pass < 8; _pass++) {
           const need = new Map();
-          wfRes.forEach(inst => { if (inst._hand && inst._lvl >= 1) return; (inst.steps || []).forEach(st => {
+          wfRes.forEach(inst => (inst.steps || []).forEach(st => {
             if (st.hideOnMap && !_showH) return;
             ((st.logic && st.logic.out) || []).forEach(l => {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
-              // a directly launched section also shows the other sections of its Zap that it hands off to (one level: those sections do not pull in more)
-              const _same = rid === String(inst.id);
-              if (_same && !(inst._hand && inst._lvl === 0)) return;
-              if (_same && inst.steps.some(x => String(x.id) === tid && !x.hideOnMap)) return;   // a step of this very section
+              if (rid === String(inst.id)) return;
               const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length) return;
               const parts = _secOf(r2); const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
               if (parts.length >= 2 && !part) return;
               if (wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;   // already drawn in this workflow
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
               const key = rid + ':' + (part ? part.startId : 'all');
-              const slot = need.get(key) || { r2, part, starts: [], ids: new Set(), lvl: _same ? 1 : 0 }; need.set(key, slot);
-              if (!_same) slot.lvl = 0;
+              const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
               if (!slot.starts.includes(tid)) slot.starts.push(tid);
               const q = [tid];
               while (q.length) {
@@ -2847,8 +2843,8 @@ export function _fvRenderSteps(resources) {
                 (outs.length ? outs : (!sx.noAutoNext && r2.steps[i + 1] ? [String(r2.steps[i + 1].id)] : [])).forEach(t => q.push(t));
               }
             });
-          }); });
-          const sig = [...need.entries()].map(([k, v]) => k + ':' + v.lvl + ':' + [...v.ids].sort().join(',')).sort().join('|');
+          }));
+          const sig = [...need.entries()].map(([k, v]) => k + ':' + [...v.ids].sort().join(',')).sort().join('|');
           if (sig === _sig) break;
           _sig = sig;
           for (let i = wfRes.length - 1; i >= 0; i--) if (wfRes[i]._hand) wfRes.splice(i, 1);
@@ -2856,7 +2852,6 @@ export function _fvRenderSteps(resources) {
             const inst = fvSectionInstance(v.r2, { startId: v.part ? v.part.startId : v.starts[0], marked: !!(v.part && v.part.marked), name: v.part ? v.part.name : '', ids: v.ids }, 'h' + (v.part ? v.part.startId : v.starts[0]), wf.id);
             Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
             Object.defineProperty(inst, '_handWf', { value: String(wf.id), enumerable: true });
-            Object.defineProperty(inst, '_lvl', { value: v.lvl, enumerable: true });
             wfRes.push(inst);
           });
         }
@@ -4305,7 +4300,7 @@ export function _fvDrawStepConnections(resources) {
         }
 
         // a path that goes to another section of the same Zap: a short stub and a "continues in" tag instead of a line across the map
-        if ((String(tResId) === String(sourceRes.id) && _toKey !== _myKey && !(copiesOf.get(String(tResId)) || []).some(c => c._hand && fvDomKey(c) === _toKey)) || (String(tResId) !== String(sourceRes.id) && (rectOf(toEl).top - rectOf(fromEl).bottom > 450 || rectOf(fromEl).top - rectOf(toEl).bottom > 200))) {
+        if ((String(tResId) === String(sourceRes.id) && _toKey !== _myKey) || (String(tResId) !== String(sourceRes.id) && (rectOf(toEl).top - rectOf(fromEl).bottom > 450 || rectOf(fromEl).top - rectOf(toEl).bottom > 200))) {
           const fr = rectOf(fromEl), tr = rectOf(toEl);   // (a hand-off to another Zap far below is a tag too: a line down the whole map crosses everything between)
           if (String(tResId) !== String(sourceRes.id) || Math.hypot(tr.left - fr.left, tr.top - fr.top) > 520 || ((OL._fv._nonTree || new Set()).has(fromEl.id + '>' + toEl.id) && Math.hypot(tr.left - fr.left, tr.top - fr.top) > 300)) {
             const tCopy = (copiesOf.get(String(tResId)) || []).find(c => fvDomKey(c) === _toKey);
