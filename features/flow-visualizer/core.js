@@ -4003,7 +4003,7 @@ export function _fvRenderSteps(resources) {
       const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
       const nl = ol + CARD_W + SIDE_GAP; const nt = (jt >= ot - 20 && jt <= ot + oh) ? jt : ot;
       if (Math.abs(nl - jl) < 1 && Math.abs(nt - jt) < 1) return;
-      (OL._fv._jumpArrows || []).forEach((a) => { if (Math.abs(a.x2 - jl) < 3 && Math.abs(a.y2 - (jt + 17.5)) < 4) { a.x2 = nl; a.y2 = nt + 17.5; a.x1 = nl - SIDE_GAP; a.y1 += (nt - jt); } });
+      (OL._fv._jumpArrows || []).forEach((a) => { if (Math.abs(a.x2 - jl) < 3 && a.y2 >= jt - 2 && a.y2 <= jt + (j.offsetHeight || 80) + 2) { a.x2 = nl; a.x1 = nl - SIDE_GAP; a.y1 += (nt - jt); a.y2 += (nt - jt); } });
       j.style.left = nl + 'px'; j.style.top = nt + 'px';
     });
 
