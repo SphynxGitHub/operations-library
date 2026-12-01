@@ -3957,9 +3957,18 @@ export function _fvRenderSteps(resources) {
           if (!first) return;
           const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
           const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0; if (!dx) return;
+          const _mv = [];
           canvas.querySelectorAll('.fv-step-card').forEach((e) => {
             if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
+            _mv.push({ l: parseFloat(e.style.left) || 0, t: parseFloat(e.style.top) || 0 });
             e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
+          });
+          // the "See ..." cards beside those steps move with them
+          canvas.querySelectorAll('.fv-jump-card').forEach((j) => {
+            const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
+            let own = null;
+            _mv.forEach((m) => { if (jl >= m.l + CARD_W - 4 && jl <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && jt >= m.t - 12 && (!own || m.t > own.t)) own = m; });
+            if (own) j.style.left = (jl + dx) + 'px';
           });
         });
       }));
