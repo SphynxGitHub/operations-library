@@ -267,6 +267,7 @@ function panelHtml(model) {
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
+    ${pathsPanel(route)}
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
 }
@@ -276,7 +277,7 @@ const effOutFn = (st, r) => OL()._fvGetEffectiveOut(st, r);
 
 function pathsPanel(route) {
   const paths = pathsOf(route.res, effOutFn);
-  if (!paths.length) return '';
+  if (!paths.length) return `<div style="font-size:11px;opacity:.7;">This route has no paths that split on a condition, so there is nothing to switch on or off.</div>`;
   const ticked = tickedPaths(paths, hiddenOf(route));
   const rowsHtml = paths.map((p) => {
     const on = ticked.has(p.key);
