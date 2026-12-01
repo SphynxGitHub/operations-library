@@ -2713,6 +2713,7 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
       if (n.strip) { let x = blockLeft + (n.cx - wOf(n) / 2 - minX); n.strip.forEach((m) => { moves.push({ n: m, left: x, top: rowTop[n.depth] }); x += m.w + GAP; }); }
       else moves.push({ n, left: blockLeft + (n.cx - n.w / 2 - minX), top: rowTop[n.depth] });
     });
+    (window.__tr = window.__tr || []).push(out.map((n) => n.el.id.slice(-12) + ' w=' + n.w + ' cx=' + Math.round(n.cx) + ' d=' + n.depth + ' kids=' + n.kids.length));
     blockTop = y + 20;
   });
   OL._fv._tr = (OL._fv._tr || []).concat(moves.filter((m) => /133068958/.test(m.n.el.id)).map((m) => m.n.el.id.slice(-9) + ' w=' + m.n.w + ' side=' + m.n.side + ' left=' + Math.round(m.left) + ' top=' + Math.round(m.top)));
