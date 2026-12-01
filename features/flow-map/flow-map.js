@@ -145,6 +145,7 @@ function stepRow(route, f) {
     <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
       ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
     </div>
+    ${(() => { const cl = crossLinks(route.res, f.step); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')).join(', ')}</span></div>` : ''; })()}
     ${(app || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${app ? `<span style="${CHIP}">${esc(app)}</span>` : ''}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
 }
@@ -242,6 +243,9 @@ function panelHtml(model) {
     <input id="fm2-milestone-name" type="text" value="${esc(st.milestoneName || '')}" placeholder="Milestone name (optional)" style="${FIELD}">
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     ${nexts.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">What happens next</div>${nexts.map((n) => `<div style="font-size:12px;">${n}</div>`).join('')}` : ''}
+    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Continues to another resource</div>
+    ${crossLinks(res, st).map((c) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">${esc(c.res ? (c.res.name || 'Untitled resource') : 'A resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span><button type="button" data-fm2="remove-link" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('') || '<div style="font-size:12px;opacity:.7;">None yet.</div>'}
+    <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
 }
@@ -283,6 +287,66 @@ function shell(mapInner, panelInner) {
     </div>`;
 }
 
+// ---- links to another resource ------------------------------------------------------------------------------------------
+function firstStep(res) { return (res.steps || []).find((x) => !x.isArchived) || null; }
+
+// Links from this step that leave its resource: [{ targetId, res, step }]
+function crossLinks(res, st) {
+  const d = project();
+  const out = [];
+  OL()._fvGetEffectiveOut(st, res).forEach((l) => {
+    const ref = String(l.targetId);
+    const k = OL()._refSplitIdx(ref);
+    const rid = ref.substring(0, k), sid = ref.substring(k + 1);
+    if (String(rid) === String(res.id)) return;
+    const tr = (d.resources || []).find((r) => String(r.id) === rid);
+    const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
+    out.push({ targetId: ref, res: tr || null, step: ts || null });
+  });
+  return out;
+}
+
+// Adds "this step continues to that resource". Keeps the step's existing next-step link, which is only implied until it is written out.
+async function addLink(resId, stepId, targetResId, wfId) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not add the link: that step was not found.');
+  const target = (d.resources || []).find((r) => String(r.id) === String(targetResId));
+  if (!target) throw new Error('Could not add the link: that resource was not found.');
+  if (String(target.id) === String(res.id)) throw new Error('A step cannot continue to its own resource here.');
+  const first = firstStep(target);
+  if (!first) throw new Error('That resource has no steps yet, so there is nothing to continue to.');
+  const ref = `${target.id}-${first.id}`;
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  if (!wf) throw new Error(`Could not add the link: workflow ${wfId} was not found.`);
+  const beforeOut = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null;
+  const beforeNoAuto = st.noAutoNext;
+  const beforeIds = (wf.resourceIds || []).slice();
+  const existing = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  if (existing.some((l) => String(l.targetId) === ref)) throw new Error('This step already continues to that resource.');
+  existing.forEach((l) => { delete l._implicit; });
+  st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '' }]) };
+  if (!(wf.resourceIds || []).some((id) => String(id) === String(target.id))) wf.resourceIds = (wf.resourceIds || []).concat(target.id);
+  try { await save(); } catch (e) { st.logic = beforeOut; st.noAutoNext = beforeNoAuto; wf.resourceIds = beforeIds; throw e; }
+}
+
+async function removeLink(resId, stepId, targetId) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not remove the link: that step was not found.');
+  const beforeOut = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null;
+  const beforeNoAuto = st.noAutoNext;
+  const existing = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const kept = existing.filter((l) => String(l.targetId) !== String(targetId));
+  if (kept.length === existing.length) throw new Error('Could not remove the link: it was not found on this step.');
+  kept.forEach((l) => { delete l._implicit; });
+  st.logic = { ...(st.logic || {}), out: kept };
+  if (!kept.length) st.noAutoNext = true;   // removed on purpose, so no next step is implied
+  try { await save(); } catch (e) { st.logic = beforeOut; st.noAutoNext = beforeNoAuto; throw e; }
+}
+
 // ---- resource picker ----------------------------------------------------------------------------------------------------
 const PICK_LIMIT = 60;
 
@@ -293,18 +357,29 @@ function resourceText(r) {
 
 function pickerResults() {
   const d = project();
+  const link = S.picker.mode === 'link';
   const wf = (d.workflows || []).find((w) => String(w.id) === String(S.picker.wfId));
   const here = new Set(((wf && wf.resourceIds) || []).map(String));
+  let linked = new Set();
+  if (link) {
+    const cr = (d.resources || []).find((r) => String(r.id) === String(S.picker.resId));
+    const cs = cr && (cr.steps || []).find((x) => String(x.id) === String(S.picker.stepId));
+    if (cr && cs) linked = new Set(crossLinks(cr, cs).map((c) => String(c.res && c.res.id)));
+  }
   const used = new Map();
   (d.workflows || []).forEach((w) => (w.resourceIds || []).forEach((id) => used.set(String(id), (used.get(String(id)) || 0) + 1)));
   const words = (S.picker.query || '').toLowerCase().split(/\s+/).filter(Boolean);
-  const all = (d.resources || []).filter((r) => !r.isArchived && words.every((w) => resourceText(r).includes(w)));
+  let all = (d.resources || []).filter((r) => !r.isArchived && words.every((w) => resourceText(r).includes(w)) && !(link && String(r.id) === String(S.picker.resId)));
+  // when continuing to another resource, the ones already on the map come first
+  if (link) all = all.map((r, i) => ({ r, i, rank: here.has(String(r.id)) ? 0 : used.get(String(r.id)) ? 1 : 2 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.r);
   const rows = all.slice(0, PICK_LIMIT).map((r) => {
-    const already = here.has(String(r.id));
+    const already = link ? linked.has(String(r.id)) : here.has(String(r.id));
     const n = used.get(String(r.id)) || 0;
+    const tag = link ? (already ? 'already linked from this step' : here.has(String(r.id)) ? 'in this workflow' : n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}, will be added here` : 'not on the map, will be added here')
+      : (already ? 'already in this workflow' : n ? `in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map');
     return `<button type="button" data-fm2="pick" data-res="${esc(r.id)}" ${already ? 'disabled' : ''} style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${already ? 'opacity:.5;cursor:default;' : ''}">
       <span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${esc(r.name || 'Untitled resource')}</span>
-      <span style="display:flex;gap:6px;flex-shrink:0;"><span style="${CHIP}">${esc(r.type || 'Resource')}</span><span style="${CHIP}">${already ? 'already in this workflow' : n ? `in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map'}</span></span></button>`;
+      <span style="display:flex;gap:6px;flex-shrink:0;"><span style="${CHIP}">${esc(r.type || 'Resource')}</span><span style="${CHIP}">${esc(tag)}</span></span></button>`;
   }).join('');
   const label = !all.length ? 'Nothing matches. Try fewer words.' : all.length > PICK_LIMIT ? `Showing ${PICK_LIMIT} of ${all.length}. Add a word to narrow the list.` : `${all.length} found`;
   return `<div style="font-size:12px;opacity:.75;margin-bottom:8px;">${esc(label)}</div><div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>`;
@@ -315,9 +390,9 @@ function pickerHtml(model) {
   let wfName = 'workflow', stageName = '';
   model.stageList.forEach((sg) => sg.workflows.forEach((w) => { if (String(w.wf.id) === String(S.picker.wfId)) { wfName = w.wf.name || 'Workflow'; stageName = sg.stage.name; } }));
   return `<div data-fm2="picker-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
-    <div role="dialog" aria-label="Add a route" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
+    <div role="dialog" aria-label="${S.picker.mode === 'link' ? 'Continue to another resource' : 'Add a route'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-        <div><div style="font-size:16px;font-weight:800;">Add a route to ${esc(wfName)}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
+        <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
         <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
       <input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
@@ -374,13 +449,23 @@ function onClick(ev) {
   const kind = el.dataset.fm2;
   if (kind === 'close') return closeFlowMap2();
   if (kind === 'close-panel') { S.sel = null; S.confirmRemove = null; return draw(); }
-  if (kind === 'add-route') { S.picker = { wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
+  if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'remove-link') { const sel = S.sel; if (!sel || sel.stepId == null) return; return run(async () => { await removeLink(sel.resId, sel.stepId, el.dataset.target); S.notice = 'Link removed.'; }); }
   if (kind === 'picker-bg') { if (ev.target === el) { S.picker = null; draw(); } return; }
   if (kind === 'pick-q') return;
   if (kind === 'pick') {
-    const wfId = S.picker && S.picker.wfId;
-    return run(async () => { await addRoute(wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
+    const pk = S.picker; if (!pk) return;
+    if (pk.mode === 'link') {
+      return run(async () => {
+        const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
+        const added = !wasHere.some((id) => String(id) === el.dataset.res);
+        await addLink(pk.resId, pk.stepId, el.dataset.res, pk.wfId);
+        S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
+      });
+    }
+    return run(async () => { await addRoute(pk.wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
   }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'view') { S.view = el.dataset.view; return draw(); }
