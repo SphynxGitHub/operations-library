@@ -3984,6 +3984,30 @@ export function _fvSetStepGroup(resId, stepId, groupName) {
 };
 
 // Draw connections between step cards
+// A step's links in the order the flow reaches them: when one link's target leads on to another link's target, it comes first (so the tags
+// under a card read in the order things happen).
+const _fvReachMemo = new Map();
+function fvReaches(fromKey, toKey) {
+  const ck = `${fromKey}>${toKey}`; if (_fvReachMemo.has(ck)) return _fvReachMemo.get(ck);
+  const data = OL.getCurrentProjectData(); const resById = new Map((data.resources || []).map(r => [String(r.id), r]));
+  const seen = new Set([fromKey]); const q = [fromKey]; let hit = false;
+  while (q.length && !hit && seen.size < 600) {
+    const cur = q.shift(); const i = OL._refSplitIdx(cur); if (i < 0) continue;
+    const r = resById.get(cur.substring(0, i)); const st = r && (r.steps || []).find(x => String(x.id) === cur.substring(i + 1)); if (!st) continue;
+    for (const l of (st.logic && st.logic.out) || []) { if (!l.targetId) continue; const t = String(l.targetId); if (t === toKey) { hit = true; break; } if (!seen.has(t)) { seen.add(t); q.push(t); } }
+  }
+  _fvReachMemo.set(ck, hit); return hit;
+}
+function fvUpstreamFirst(outs) {
+  _fvReachMemo.clear();
+  const list = outs.slice();
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    if (list[i].targetId && list[j].targetId && fvReaches(String(list[j].targetId), String(list[i].targetId)) === false && fvReaches(String(list[i].targetId), String(list[j].targetId))) { /* already in order */ }
+    else if (list[i].targetId && list[j].targetId && fvReaches(String(list[j].targetId), String(list[i].targetId)) && !fvReaches(String(list[i].targetId), String(list[j].targetId))) { const t = list[i]; list[i] = list[j]; list[j] = t; }
+  }
+  return list;
+}
+
 export function _fvDrawStepConnections(resources) {
   OL._fv._pairsDrawn = new Set();
   const svg    = document.getElementById('fv-svg-layer');
@@ -4135,7 +4159,7 @@ export function _fvDrawStepConnections(resources) {
           }));
         }
       }
-      OL._fvGetEffectiveOut(sourceStep, sourceRes).forEach(outRule => {
+      fvUpstreamFirst(OL._fvGetEffectiveOut(sourceStep, sourceRes)).forEach(outRule => {
         if (!outRule.targetId) return;
 
         // Skip implicit synthetic fallbacks — real links drawn below
