@@ -2606,6 +2606,17 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
       });
     });
   });
+  // a step that launches a process drawn on this map (a jump with a line to it) stands above that process's first card, so the line runs straight down
+  (OL._fv._inlineJumps || []).forEach((ij) => {
+    if (!resList.some((r) => r === ij.res || (String(r.id) === String(ij.res.id) && fvDomKey(r) === fvDomKey(ij.res)))) return;
+    const fe = cardOf(byId.get(`fv-step-${fvDomKey(ij.res)}-${ij.step.id}`)); if (!fe) return;
+    const tRes = (OL.getCurrentProjectData().resources || []).find((r) => String(r.id) === String(ij.c.resId));
+    const tStepId = ij.c.stepId || (tRes && (tRes.steps || [])[0] && tRes.steps[0].id); if (!tStepId) return;
+    let te = byId.get(`fv-step-${ij.c.resId}-${tStepId}`);
+    if (!te) for (const [id, e] of byId) { if (id.startsWith(`fv-step-${ij.c.resId}~`) && id.endsWith(`-${tStepId}`)) { te = e; break; } }
+    te = cardOf(te); if (!te || te === fe) return;
+    const n = mk(fe); if (!n.tgts.includes(te)) n.tgts.push(te);
+  });
   nodes.forEach((n) => n.tgts.forEach((t) => { if (!nodes.has(t)) mk(t); }));
   // small cards beside a step travel with it
   const jc = Array.from(scope.querySelectorAll('.fv-jump-card'));
