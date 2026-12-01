@@ -2836,7 +2836,7 @@ export function _fvRenderSteps(resources) {
               const _same = rid === String(inst.id);   // a path to another section of the same Zap draws a copy of that section here (one level: a copy does not pull more copies)
               if (_same && (inst._hand || !inst._secStart)) return;
               const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length) return;
-              const parts = _secOf(r2); const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
+              const parts = (r2.type === 'Zap' && !r2._inst) ? mapSectionParts(r2, true) : []; const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
               if (parts.length >= 2 && !part) return;
               if (_same && (!part || String(part.startId) === String(inst._secStart))) return;
               // already drawn in this workflow: a step you placed still gets a copy beside the step that launches it (the line used to run to the far one and became a tag); a copy does not pull more copies of what is already drawn
@@ -7174,7 +7174,7 @@ export function fvRenderUnplaced(host, resources, query) {
   host.innerHTML = '';
   const open = (OL._fv._unplacedOpen = OL._fv._unplacedOpen || new Set());
   list.forEach((r) => {
-    const parts = mapSectionParts(r); const id = String(r.id);
+    const parts = mapSectionParts(r, true); const id = String(r.id);
     const isOpen = open.has(id) || !!q;
     const box = document.createElement('div'); box.style.cssText = 'border-bottom:1px solid rgba(255,255,255,0.12);padding:8px 10px;';
     const head = document.createElement('div'); head.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:12.5px;font-weight:700;color:#f1f5f9;';
@@ -9116,7 +9116,7 @@ export function _buildInspectorContent(resId, stepTarget, mode, panel, content, 
                     <input type="text" class="inspector-name-input" value="${esc(step.mapSection || '')}" placeholder="Section name, e.g. Find household"
                            onblur="OL.updateAtomicStep('${resId}','${step.id}','mapSection',this.value.trim())">
                     ${(() => {
-                        const _parts = mapSectionParts(res); if (_parts.length < 2) return '';
+                        const _parts = mapSectionParts(res, true); if (_parts.length < 2) return '';
                         const _wf = OL.getWorkflows() || []; const _sg = OL.getCurrentProjectData().stages || [];
                         const _where = (w) => { const x = _wf.find(q => String(q.id) === String(w)); const g = x && _sg.find(q => String(q.id) === String(x.stageId)); return x ? ((g ? g.name + ' › ' : '') + (x.name || 'Workflow')) : 'with the rest of this Zap'; };
                         return `<div class="tiny" style="margin:8px 0 2px;font-weight:700;">Sections of this Zap and where each is shown</div>` + _parts.map((pt, i) => {
