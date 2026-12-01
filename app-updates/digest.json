@@ -1,6 +1,30 @@
 {
-  "updatedAt": "2026-11-30T10:27:07Z",
+  "updatedAt": "2026-12-01T10:26:11Z",
   "items": [
+    {
+      "app": "ChatGPT",
+      "kind": "pricing",
+      "date": "2026-12-01",
+      "summary": "OpenAI's Business pricing page says ChatGPT and Codex will share one usage limit starting in December, and offers 2x included usage and fast mode on all seats through Dec 31 for signups by Dec 7. Listed seat prices are $20 Standard and $100 Premium per month billed annually ($25 and $125 monthly). The page shows no publish date.",
+      "sourceUrl": "https://openai.com/business/pricing/",
+      "checkedAt": "2026-12-01"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-01",
+      "summary": "For Team plans, the unified Chat and Cowork experience turns on by default December 1 unless an admin chose to keep it disabled.",
+      "sourceUrl": "https://support.claude.com/en/articles/18672918",
+      "checkedAt": "2026-12-01"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-30",
+      "summary": "A new version of Projects is in beta on Team and Enterprise, with some compliance configurations excluded. Eligible Team organizations get it by default on December 9 unless an owner selects 'Keep disabled' under Organization settings > Projects; Enterprise owners must turn it on. The help page says plan prices do not change.",
+      "sourceUrl": "https://support.claude.com/en/articles/18672918",
+      "checkedAt": "2026-12-01"
+    },
     {
       "app": "Google Workspace",
       "kind": "feature",
@@ -143,14 +167,6 @@
       "date": "2026-10-29",
       "summary": "Zocks adds Collaborative Booking for multi-participant scheduling, customizable scheduling email templates and two dedicated Administrative Assistant roles.",
       "sourceUrl": "https://www.zocks.io/blog/october-2026-product-update",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "RightCapital",
-      "kind": "feature",
-      "date": "2026-10-01",
-      "summary": "RightCapital's Q3 2026 update adds an Iris Find Opportunities preset and document uploads, renames and enhances the Medicare module as Health Care, adds bulk CSV transaction import, and updates student-loan planning for the repayment-plan changes.",
-      "sourceUrl": "https://www.rightcapital.com/blog/q3-2026-updates/",
       "checkedAt": "2026-11-20"
     },
     {
