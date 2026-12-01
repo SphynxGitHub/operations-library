@@ -3132,7 +3132,7 @@ export function _fvRenderSteps(resources) {
           for (const c of wfRes) {
             if (c === r || !resBaseX.has(c) || String(c.id) === String(r.id)) continue;
             const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => l && l._hookdir && l.targetId && String(l.targetId).startsWith(String(r.id) + '-')
-              && (r.steps || []).some((ts) => String(ts.id) === String(l.targetId).slice(String(r.id).length + 1) && !(ts.hideOnMap && !OL._fv.showHiddenSteps))));
+              && (r.steps || []).some((ts) => String(ts.id) === String(l.targetId).slice(String(r.id).length + 1))));
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; break; }
           }
         }
@@ -4147,7 +4147,7 @@ export function _fvDrawStepConnections(resources) {
         const lastH = OL._refSplitIdx(String(outRule.targetId));
         if (lastH === -1) return;
         const tResId  = outRule.targetId.substring(0, lastH);
-        const tStepId = outRule.targetId.substring(lastH + 1);
+        let tStepId = outRule.targetId.substring(lastH + 1);
         if (OL._fv._hideLines && OL._fv._hideLines.has(`${sourceRes.id}|${sourceStep.id}|${tStepId}`) && String(tResId) === String(sourceRes.id)) return;   // a callout continues the flow instead
 
         let _toKey = String(tResId);
@@ -4161,6 +4161,18 @@ export function _fvDrawStepConnections(resources) {
         if (!elById.has(`fv-step-${_toKey}-${tStepId}`)) {      // the step is in another section of that Zap: find the copy that shows it
           const hit = (copiesOf.get(String(tResId)) || []).find(c => elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
           if (hit) _toKey = fvDomKey(hit);
+        }
+        // a link that lands on a step the map does not draw (a hidden catch hook) goes on to the first step after it that is drawn
+        if (!elById.has(`fv-step-${_toKey}-${tStepId}`)) {
+          const _tr = (resources || []).find(r => fvDomKey(r) === _toKey);
+          let _cur = _tr && (_tr.steps || []).find(x => String(x.id) === String(tStepId));
+          for (let _g = 0; _cur && _g < 6 && !elById.has(`fv-step-${_toKey}-${_cur.id}`); _g++) {
+            const _o = ((_cur.logic && _cur.logic.out) || []).map(o => { const k = o && o.targetId ? OL._refSplitIdx(String(o.targetId)) : -1; return k > 0 && String(o.targetId).substring(0, k) === String(_tr.id) ? String(o.targetId).substring(k + 1) : null; }).filter(Boolean)[0];
+            const _i = _tr.steps.indexOf(_cur);
+            const _n = _o || (!_cur.noAutoNext && _tr.steps[_i + 1] ? String(_tr.steps[_i + 1].id) : null);
+            _cur = _n ? _tr.steps.find(x => String(x.id) === _n) : null;
+          }
+          if (_cur && elById.has(`fv-step-${_toKey}-${_cur.id}`)) tStepId = String(_cur.id);
         }
         // All-stages view draws a shared resource once; the chip in each other workflow stands for its lines there.
         if (!(OL._fv && OL._fv.stageFilter) && !(OL._fv && OL._fv._printing) && String(tResId) !== String(sourceRes.id)) {
