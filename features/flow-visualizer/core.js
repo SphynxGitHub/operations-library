@@ -3920,14 +3920,17 @@ export function _fvRenderSteps(resources) {
         });
         // a launch drawn as a line to a process on this map (a jump) is lined up the same way
         (OL._fv._inlineJumps || []).forEach((ij) => { if (ij.step === st && ij.c && ij.c.resId && String(ij.c.resId) !== String(c.id)) _pairs.push(String(ij.c.resId)); });
+        if (_pairs.some((x) => typeof x === 'object')) (window.__dbg = window.__dbg || []).push('pairs ' + st.id + ' ' + _pairs.map((x) => typeof x === 'object' ? 'C' + x.sid : x).join(','));
         _pairs.filter((x) => typeof x !== 'object').slice(0, 1).concat(_pairs.filter((x) => typeof x === 'object')).forEach((_p) => {   // only a step's first hand-off stands straight under it; a second one is a branch beside the first
           const rid = typeof _p === 'object' ? _p.rid : _p, _chainSid = typeof _p === 'object' ? _p.sid : '';
           const _ft = parseFloat(fEl.style.top) || 0;
           const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (_chainSid || (parseFloat(e.style.top) || 0) > _ft) && (!_chainSid || (e.id.startsWith(`fv-step-${rid}~`) && e.id.endsWith('-' + _chainSid)))).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
+          if (_chainSid) (window.__dbg = window.__dbg || []).push('first ' + (first ? first.id.slice(-24) : 'NONE'));
           if (!first) return;
           const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
           const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0;
           const dy = _chainSid ? Math.max(0, (parseFloat(fEl.style.top) || 0) + fEl.offsetHeight + 56 - (parseFloat(first.style.top) || 0)) : 0;   // a chained section starts below the one before it
+          if (_chainSid) (window.__dbg = window.__dbg || []).push('dxdy ' + dx + ' ' + dy + ' done:' + _done.size);
           if (!dx && !dy) return;
           const _mv = [];
           canvas.querySelectorAll('.fv-step-card').forEach((e) => {
