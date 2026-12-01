@@ -3611,7 +3611,8 @@ export function _fvRenderSteps(resources) {
                       tc = allC.filter((c) => String(c.res.id) === _rid && c.res !== sc.res).sort((m, n) => baseOf.get(m) - baseOf.get(n))[0];
                     }
                     if (!tc || tc.res === sc.res) return;
-                    const need = depthOf(sc) + 1 - baseOf.get(tc);
+                    if (/325880735/.test(String(tc.res.id))) (OL._fv._dbg = OL._fv._dbg || []).push({src: sc.res.name.slice(0, 14) + '/' + sc.step.name.slice(0, 24), d: depthOf(sc), base: baseOf.get(tc), tgt: tc.step.name.slice(0, 20), hook: !!link._hookdir});
+    const need = depthOf(sc) + 1 - baseOf.get(tc);
                     if (need > (off.get(tc.res) || 0) && need < 60) { off.set(tc.res, need); changed = true; }
                   });
                 });
