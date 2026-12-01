@@ -356,7 +356,7 @@ function onDown(ev) {
   if (ev.button !== 0) return;
   const t = ev.target;
   const map = document.getElementById('fm2-map');
-  if (!map || !t || !map.contains(t) || (t.closest && t.closest('input,textarea,select,button,a'))) return;
+  if (!map || !t || !map.contains(t) || (t.closest && t.closest('input,textarea,select,a'))) return;
   _drag = { x: ev.clientX, y: ev.clientY, left: map.scrollLeft, top: map.scrollTop, moved: false };
 }
 function onMove(ev) {
