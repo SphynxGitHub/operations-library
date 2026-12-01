@@ -3242,6 +3242,16 @@ export function _fvRenderSteps(resources) {
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; break; }
           }
         }
+        // a copy drawn for a pick (a line or a "See ..." card that points at a section or step) starts straight below the step that leads to it
+        if (!_under && r._hand && r._handFrom && OL._fv.timeRows !== false && !PRINTING) {
+          const c = wfRes.find(x => fvDomKey(x) === r._handFrom && resBaseX.has(x));
+          if (c) {
+            const mine = new Set((r.steps || []).filter(ts => !(ts.hideOnMap && !OL._fv.showHiddenSteps)).map(ts => String(ts.id)));
+            const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => { const k = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return k > 0 && String(l.targetId).substring(0, k) === String(r.id) && mine.has(String(l.targetId).substring(k + 1)); })
+              || (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).some((j) => j && String(j.resId) === String(r.id) && j.stepId && mine.has(String(j.stepId))));
+            if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; }
+          }
+        }
         const maxOff = Math.max(0, ...Object.values(rLayout).map(l => l.colOffset));
         const g = gapFor(r, rLayout) + sideOfRes(r);
         const _span = maxOff * (CARD_W + g) + CARD_W + COL_GAP + sideOfRes(r);
