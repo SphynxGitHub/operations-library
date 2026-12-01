@@ -3140,7 +3140,7 @@ export function _fvRenderSteps(resources) {
         const g = gapFor(r, rLayout) + sideOfRes(r);
         const _span = maxOff * (CARD_W + g) + CARD_W + COL_GAP + sideOfRes(r);
         // a process stacked under its caller must still end inside the visible width: slide it left just enough, never past the left padding
-        if (_under && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
+        if (_under && !(r._hand || r._inst) && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
           const _room = fvLayoutWidth() - PAD_X - (_span - COL_GAP) - (OL._fv._clampExtra || 0);
           OL._fv._hadUnder = true;
           _baseX = Math.max(PAD_X, Math.min(_baseX, _room));
@@ -4191,7 +4191,7 @@ export function _fvDrawStepConnections(resources) {
         const fromEl = (fromElRaw?.dataset.consolCardId && elById.get(fromElRaw.dataset.consolCardId)) || fromElRaw;
         const toEl   = elById.get(`fv-step-${_toKey}-${tStepId}`);
 
-        if (!fromEl || !toEl) return;
+        if (!fromEl || !toEl || fromEl === toEl) return;
 
         // the several versions behind a grouped card (one per advisor) all lead to the same next card: one line, not one per version
         if (String(fromEl.id).startsWith('fv-consol-') || String(toEl.id).startsWith('fv-consol-')) {
