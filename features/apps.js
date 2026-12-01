@@ -5,6 +5,7 @@
 // capability/trigger-action management on apps, master/local app
 // push-pull sync, and the app<->function mapping UI.
 
+import { gridSearchBox, gridMatches } from './grid-search.js';
 import { state, esc, val, getActiveClient, persist, updateAndSync } from '../core/data.js';
 
 //======================= APPS GRID SECTION =======================//
@@ -38,6 +39,10 @@ export function renderAppsGrid() {
     });
     
     displayApps.sort((a, b) => a.name.localeCompare(b.name));
+    {   // the search box filters by app name or by the name of a function it is mapped to
+        const _fns = [...(state.master.functions || []), ...(client?.projectData?.localFunctions || [])];
+        displayApps = displayApps.filter(app => gridMatches('apps', app.name, ...(app.functionIds || []).map(m => { const f = _fns.find(x => x.id === (m.id || m)); return f ? f.name : ''; })));
+    }
 
     container.innerHTML = `
       <div class="section-header" style="display:flex; align-items:center; gap:12px;">
@@ -65,6 +70,7 @@ export function renderAppsGrid() {
           </div>
       </div>
       ${renderStatusLegendHTML()}
+      ${gridSearchBox('apps', 'renderAppsGrid', 'Search apps or the functions they cover...')}
 
         ${OL.getViewMode('apps') === 'list' ? `
             <div style="display:flex;flex-direction:column;gap:2px;margin-top:10px;">

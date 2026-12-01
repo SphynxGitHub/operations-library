@@ -29,6 +29,7 @@
 // is now dead — it will never match again. See BUILD_NOTES.
 
 import { esc, uid, state, updateAndSync, persist } from '../../core/data.js';
+import { nextAvailableDayKey } from '../../core/scheduling.js';
 import { SHEET_STATUSES, getRequestTypes, listNewActivations } from '../../core/requests.js';
 import { commitActivationPlan, recordAskTemplateOverrides, DEFAULT_ASK_TEMPLATES } from '../../core/activation.js';
 import './meeting-summary.js';   // registers the meeting summary email feature
@@ -208,10 +209,11 @@ OL.executeAutomationAction = function(rule, ctx) {
     if (action.dueInDays !== undefined && action.dueInDays !== null && action.dueInDays !== '') {
         const d = new Date();
         d.setDate(d.getDate() + Number(action.dueInDays));
-        dueDate = d.toISOString().slice(0, 10);
+        dueDate = OL.localDateStr(d);   // the local calendar day: toISOString() is the UTC day, a day ahead in the evening
     }
 
     const assignee = action.assignee || 'Sphynx Task';
+    if (dueDate) dueDate = nextAvailableDayKey({ assignee }, dueDate);   // never on a day the assignee is off
     const title = fill(action.titleTemplate) || 'Automated Task';
     const loggedHours = (action.logDurationAsHours && typeof ctx.durationHours === 'number') ? ctx.durationHours : 0;
 
