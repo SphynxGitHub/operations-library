@@ -603,7 +603,8 @@ export function openNextPop(resId, stepId, ev) {
   const res = c.res;
   const live = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(stepId));
   const parts = res.type === 'Zap' ? mapSectionParts(res) : [];
-  const procs = targetsFor(resId).filter((x) => x.id !== String(resId)).slice(0, 400);
+  // only processes (multi-step Zaps and Workflows), not the assets (emails, forms, scheduling pages) that also have steps
+  const procs = targetsFor(resId).filter((x) => { if (x.id === String(resId)) return false; const r = resById(x.id); return r && (r.type === 'Zap' || r.type === 'Workflow') && (r.steps || []).length >= 2; });
   const opt = (v, t) => `<option value="${esc(v)}">${esc(String(t).slice(0, 80))}</option>`;
   let dest = `<optgroup label="Add new">${opt('new:step', 'A new step after this one')}${opt('new:section', 'A new section after this one')}${opt('new:process', 'A new process (top)')}</optgroup>`;
   if (parts.length >= 2) dest += `<optgroup label="Sections of this process">${parts.map((pt) => opt('sec:' + pt.startId, 'Section: ' + (pt.name || 'Start'))).join('')}</optgroup>`;
