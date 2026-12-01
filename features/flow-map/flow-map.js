@@ -417,9 +417,10 @@ function crossLinks(res, st) {
 }
 
 // Adds "this step continues to that resource". Keeps the step's existing next-step link, which is only implied until it is written out.
-async function addLink(resId, stepId, targetResId, wfId) { return addLinks(resId, [stepId], targetResId, wfId); }
+async function addLink(resId, stepId, targetResId, wfId, entryId) { return addLinks(resId, [stepId], targetResId, wfId, entryId); }
 
-async function addLinks(resId, stepIds, targetResId, wfId) {
+// entryId: the step in the other resource where the flow picks up; the first step when not given.
+async function addLinks(resId, stepIds, targetResId, wfId, entryId) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   if (!res) throw new Error('Could not add the link: that resource was not found.');
@@ -428,8 +429,8 @@ async function addLinks(resId, stepIds, targetResId, wfId) {
   const target = (d.resources || []).find((r) => String(r.id) === String(targetResId));
   if (!target) throw new Error('Could not add the link: that resource was not found.');
   if (String(target.id) === String(res.id)) throw new Error('A step cannot continue to its own resource here.');
-  const first = firstStep(target);
-  if (!first) throw new Error('That resource has no steps yet, so there is nothing to continue to.');
+  const first = entryId != null && entryId !== '' ? (target.steps || []).find((x) => x && !x.isArchived && String(x.id) === String(entryId)) : firstStep(target);
+  if (!first) throw new Error(entryId != null && entryId !== '' ? 'That step no longer exists in the other resource.' : 'That resource has no steps yet, so there is nothing to continue to.');
   const ref = `${target.id}-${first.id}`;
   const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
   if (!wf) throw new Error(`Could not add the link: workflow ${wfId} was not found.`);
@@ -523,6 +524,24 @@ function pickerResults() {
   return `<div style="font-size:12px;opacity:.75;margin-bottom:8px;">${esc(label)}</div><div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>`;
 }
 
+// Second step of continuing to another resource: where in that resource the flow picks up.
+function entryHtml() {
+  const d = project();
+  const target = (d.resources || []).find((r) => String(r.id) === String(S.picker.target));
+  if (!target) return `<div style="font-size:12px;color:#ef4444;">That resource no longer exists.</div>`;
+  const live = (target.steps || []).filter((x) => x && !x.isArchived);
+  const first = live[0];
+  const btn = (id, title, sub) => `<button type="button" data-fm2="pick-entry" data-step="${esc(id)}" style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;"><span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${title}</span><span style="${CHIP}flex-shrink:0;">${esc(sub)}</span></button>`;
+  const stepName = (id) => { const x = live.find((y) => String(y.id) === String(id)); return x ? (x.name || 'Untitled step') : ''; };
+  const paths = pathsOf(target, effOutFn);
+  return `<div style="font-size:12px;opacity:.8;">Choose where the flow picks up in <b>${esc(target.name || 'Untitled resource')}</b>.</div>
+    <button type="button" data-fm2="pick-back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Choose a different resource</button>
+    ${first ? `<div style="display:flex;flex-direction:column;gap:6px;">${btn(first.id, 'The start of the resource', first.name || 'Untitled step')}</div>` : '<div style="font-size:12px;">This resource has no steps yet.</div>'}
+    ${paths.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">A path</div><div style="display:flex;flex-direction:column;gap:6px;">${paths.map((p) => `<div style="padding-left:${p.depth * 18}px;">${btn(p.targetId, esc(p.name), 'starts at ' + stepName(p.targetId))}</div>`).join('')}</div>` : ''}
+    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Or a specific step</div>
+    <div style="display:flex;flex-direction:column;gap:6px;">${live.map((x, i) => btn(x.id, esc(x.name || 'Untitled step'), 'step ' + (i + 1))).join('')}</div>`;
+}
+
 function pickerHtml(model) {
   if (!S.picker) return '';
   let wfName = 'workflow', stageName = '';
@@ -533,8 +552,8 @@ function pickerHtml(model) {
         <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
         <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
-      <input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
-      <div id="fm2-pick-results">${pickerResults()}</div>
+      ${S.picker.mode === 'link' && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
+      <div id="fm2-pick-results">${pickerResults()}</div>`}
     </div></div>`;
 }
 
@@ -619,16 +638,19 @@ function onClick(ev) {
   if (kind === 'remove-link') { const sel = S.sel; if (!sel || sel.stepId == null) return; return run(async () => { await removeLink(sel.resId, sel.stepId, el.dataset.target); S.notice = 'Link removed.'; }); }
   if (kind === 'picker-bg') { if (ev.target === el) { S.picker = null; draw(); } return; }
   if (kind === 'pick-q') return;
+  if (kind === 'pick-back') { if (S.picker) { S.picker.target = ''; S.picker.query = ''; } return draw(); }
+  if (kind === 'pick-entry') {
+    const pk = S.picker; if (!pk || !pk.target) return;
+    return run(async () => {
+      const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
+      const added = !wasHere.some((id) => String(id) === String(pk.target));
+      await addLinks(pk.resId, pk.stepIds || [pk.stepId], pk.target, pk.wfId, el.dataset.step);
+      S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
+    });
+  }
   if (kind === 'pick') {
     const pk = S.picker; if (!pk) return;
-    if (pk.mode === 'link') {
-      return run(async () => {
-        const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
-        const added = !wasHere.some((id) => String(id) === el.dataset.res);
-        await addLinks(pk.resId, pk.stepIds || [pk.stepId], el.dataset.res, pk.wfId);
-        S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
-      });
-    }
+    if (pk.mode === 'link') { pk.target = el.dataset.res; return draw(); }   // next: where in that resource
     return run(async () => { await addRoute(pk.wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
   }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
