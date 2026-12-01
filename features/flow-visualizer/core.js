@@ -2845,13 +2845,13 @@ export function _fvRenderSteps(resources) {
             });
           }));
           const sig = [...need.entries()].map(([k, v]) => k + ':' + [...v.ids].sort().join(',')).sort().join('|');
-          (window._fvHandDbg = window._fvHandDbg || []).push({ wf: wf.name, pass: _pass, keys: [...need.keys()], wfRes: wfRes.map(x => String(x.id) + (x._secStart ? '~' + x._secStart : '')).slice(0, 12) });
           if (sig === _sig) break;
           _sig = sig;
           for (let i = wfRes.length - 1; i >= 0; i--) if (wfRes[i]._hand) wfRes.splice(i, 1);
           need.forEach((v) => {
             const inst = fvSectionInstance(v.r2, { startId: v.part ? v.part.startId : v.starts[0], marked: !!(v.part && v.part.marked), name: v.part ? v.part.name : '', ids: v.ids }, 'h' + (v.part ? v.part.startId : v.starts[0]), wf.id);
             Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
+            Object.defineProperty(inst, '_handWf', { value: String(wf.id), enumerable: true });
             wfRes.push(inst);
           });
         }
@@ -4208,7 +4208,7 @@ export function _fvDrawStepConnections(resources) {
   resources.forEach(r => { const k = String(r.id); if (!copiesOf.has(k)) copiesOf.set(k, []); copiesOf.get(k).push(r); });
   const wfsHolding = new Map();
   _wfs.forEach(w => (w.resourceIds || []).forEach(id => { const k = String(id); if (!wfsHolding.has(k)) wfsHolding.set(k, new Set()); wfsHolding.get(k).add(String(w.id)); }));
-  const copyWf = (r) => (r._inst ? String(r._inst) : fvFirstHome(r, _wfs));
+  const copyWf = (r) => (r._handWf ? String(r._handWf) : r._inst ? String(r._inst) : fvFirstHome(r, _wfs));   // a launched section drawn in place belongs to the workflow it was drawn in
 
   resources.forEach(sourceRes => {
     const _myKey = fvDomKey(sourceRes);
