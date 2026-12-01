@@ -56,12 +56,6 @@ export function filterDataFields() {
     });
 }
 
-// narrows the System Bundles column to the bundles whose name or tags match
-export function filterDataBundles() {
-    const q = (document.getElementById('dm-bundle-search')?.value || '').toLowerCase().trim();
-    document.querySelectorAll('#bundles-list .bundle-drop-zone').forEach((el) => { el.style.display = !q || el.textContent.toLowerCase().includes(q) ? '' : 'none'; });
-}
-
 export function renderGlobalDataManager() {
     OL.registerView(renderGlobalDataManager);
     if (window.location.hash.includes('vault')) ensureDefaultPersonBundle();
@@ -173,7 +167,6 @@ export function renderGlobalDataManager() {
                     <i data-lucide="layers" style="width: 12px; height: 12px; opacity: 0.5;"></i>
                     <b class="tiny muted uppercase" style="letter-spacing: 1px;">System Bundles</b>
                 </div>
-                <div style="margin-bottom:10px;"><input type="text" id="dm-bundle-search" class="modal-input tiny" placeholder="Search bundles..." style="width:100%;" oninput="OL.filterDataBundles()"></div>
                 <div id="bundles-list" style="flex:1; min-height:0; overflow-y:auto; padding-right:8px;">
                     ${bundles.map(bn => `
                         <div class="bundle-drop-zone" 
@@ -648,6 +641,6 @@ Object.assign(window.OL, {
     executeDataImport, renderDataRow, renderBundleRow, openDataDetailModal,
     renderDataFlowMiniMap, addNewDatapoint, updateMasterDatapoint, dataPool,
     deleteMasterDatapointById, editBundle, toggleDpInBundle, removeStepDatapoint,
-    renameDatapoint, ensureDefaultPersonBundle, filterDataFields, filterDataBundles, setTagFieldType, setTagOptions, renderDataTagPills, traceDataLineage, handleFieldDragStart, handleBundleDragOver,
+    renameDatapoint, ensureDefaultPersonBundle, filterDataFields, setTagFieldType, setTagOptions, renderDataTagPills, traceDataLineage, handleFieldDragStart, handleBundleDragOver,
     handleBundleDragLeave, handleFieldDropOnBundle, removeFieldFromBundle
 });

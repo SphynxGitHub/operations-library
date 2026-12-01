@@ -1,7 +1,6 @@
 import { esc, uid, state, db, updateAndSync } from '../../core/data.js';
 import { getOlSettings } from '../../core/ol-settings.js';
 import { standardDayHours } from '../../core/scheduling.js';
-import { gridSearchBox, gridMatches } from '../grid-search.js';
 
 // ================= 🛡️ SPHYNX TEAM MANAGER (CARD LAYOUT) ================= //
 
@@ -17,7 +16,7 @@ OL.renderSphynxTeamPage = function() {
         ];
     }
 
-    const team = state.master.sphynxTeam.filter(m => gridMatches('sphynxteam', m.name, m.email, m.phone, m.role));
+    const team = state.master.sphynxTeam;
 
     main.innerHTML = `
         <div class="section-header">
@@ -32,7 +31,6 @@ OL.renderSphynxTeamPage = function() {
             </div>
         </div>
 
-        ${gridSearchBox('sphynxteam', 'renderSphynxTeamPage', 'Search the team by name, email or role...')}
         <!-- TEAM MEMBER CARDS GRID -->
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px;">
             ${team.map(m => `
