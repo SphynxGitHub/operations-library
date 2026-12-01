@@ -172,7 +172,7 @@ function workflowBlock(stage, w, view) {
   if (view === 'list') {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
   }
-  return head + `<div style="display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding-bottom:10px;">${w.routes.map((r) =>
+  return head + `<div style="display:flex;gap:14px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${w.routes.map((r) =>
     `<div style="flex:0 0 260px;border:1px solid var(--line);border-radius:12px;padding:8px 8px 10px;background:var(--panel);">${routeHead(r, false)}${routeBody(r)}</div>`).join('')}</div>`;
 }
 
@@ -262,12 +262,15 @@ function draw() {
   if (window.lucide) window.lucide.createIcons();
 }
 
+// Scroll bars that stay visible, so it is clear the map can be scrolled across and down.
+const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map::-webkit-scrollbar-track{background:rgba(127,127,127,0.12)}#fm2-map::-webkit-scrollbar-thumb{background:rgba(127,127,127,0.55);border-radius:8px;border:3px solid transparent;background-clip:content-box}#fm2-map{scrollbar-width:auto}`;
+
 function shell(mapInner, panelInner) {
-  return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
+  return `<style>${SCROLL_CSS}</style><div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
       ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><div style="font-size:11px;opacity:.7;">First version. The current map is unchanged.</div><span style="flex:1"></span>
       <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close</button></div>
     <div style="flex:1;min-height:0;display:flex;">
-      <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;overflow:auto;padding:14px 18px 40px;">${mapInner}</div>
+      <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
       <aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>
     </div>`;
 }
