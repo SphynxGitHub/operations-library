@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-01T10:26:11Z",
+  "updatedAt": "2026-12-01T14:31:37Z",
   "items": [
     {
       "app": "ChatGPT",
@@ -18,6 +18,22 @@
       "checkedAt": "2026-12-01"
     },
     {
+      "app": "Jump.ai",
+      "kind": "feature",
+      "date": "2026-11-30",
+      "summary": "Jump's November update adds a read-only ChatGPT connector for meetings, notes, contacts and documents; client form reminders and advisor-approved CRM and plan record creation (Onboard); retirement projection data from RightCapital; holdings autofill for eMoney; and an iPad app. No pricing is given, and availability may vary by firm.",
+      "sourceUrl": "https://jump.ai/blog/november-2026-product-updates",
+      "checkedAt": "2026-12-01"
+    },
+    {
+      "app": "Jump.ai",
+      "kind": "feature",
+      "date": "2026-11-30",
+      "summary": "Jump Grow adds Pulse PDF reports that can be downloaded or emailed, shared custom report templates, conditional follow-up questions and a weekly insights email. No pricing is given.",
+      "sourceUrl": "https://jump.ai/blog/catch-more-referrals-and-share-firmwide-insights-with-new-jump-grow-enhancements",
+      "checkedAt": "2026-12-01"
+    },
+    {
       "app": "Claude",
       "kind": "feature",
       "date": "2026-11-30",
@@ -26,10 +42,74 @@
       "checkedAt": "2026-12-01"
     },
     {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-24",
+      "summary": "Claude now has one Plugins page that replaces the separate Skills, Connectors and Plugins tabs, with a 'Your plugins' section, filters and Verified/Community labels. It is live on Free through Ultra plans, starts rolling out to Team on November 30 and to Enterprise in the coming weeks; Team/Enterprise admins with Skills turned off must turn them on to keep plugins working in Claude Desktop.",
+      "sourceUrl": "https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page",
+      "checkedAt": "2026-11-25"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-11-24",
+      "summary": "Google's Workspace MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar, Chat, Tasks) and Workspace CLI are generally available. The Standard API usage tier is free within quotas; from April 1, 2027 Scaled-tier customers pay for usage above daily free allowances. From February 1, 2027 AI agents must use MCP instead of calling the REST APIs directly, so check any agent-based automations.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/mcp-servers-cli-standardized-usage-tiers-now-available.html",
+      "checkedAt": "2026-11-26"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-24",
+      "summary": "Claude can now send files to connected apps and save files from them, rolling out gradually on Pro and Max, and on Team and Enterprise when an owner turns it on. Firm admins should decide whether to enable it.",
+      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
+      "checkedAt": "2026-11-29"
+    },
+    {
+      "app": "Wealth.com",
+      "kind": "feature",
+      "date": "2026-11-23",
+      "summary": "Wealth.com's November update embeds Ester in Schwab Advisor Center (no Wealth.com license needed), extends its connector to ChatGPT, adds team report templates, QCD modeling for Tax Planning licensees, ten more custodial connections via BridgeFT from the week of Nov 23, and mobile notary ordering at $295 (trust/will) or $175 (single document). Exact post date not shown.",
+      "sourceUrl": "https://www.wealth.com/resources/articles/november-2026-wealth-com-updates",
+      "checkedAt": "2026-11-23"
+    },
+    {
+      "app": "ChatGPT",
+      "kind": "feature",
+      "date": "2026-11-23",
+      "summary": "A GPT-6.2 version tuned for the Chat tab began a gradual rollout to Plus, Pro, Business and Enterprise (admin-controlled on Enterprise), with claimed gains in following detailed instructions and reading images. Free and Go are not included yet.",
+      "sourceUrl": "https://www.notebookcheck.net/GPT-6-2-comes-to-ChatGPT-s-Chat-tab-but-only-for-paid-plans.1458765.0.html",
+      "checkedAt": "2026-11-26"
+    },
+    {
+      "app": "ChatGPT",
+      "kind": "feature",
+      "date": "2026-11-21",
+      "summary": "ChatGPT Space is rolling out to Plus users: a collaborative workspace for building pages, slides and sites with ChatGPT that can stay updated from connected tools, with editing on mobile.",
+      "sourceUrl": "https://uctoday.com/in-brief/chatgpt-space-comes-to-plus-users-for-shared-pages-slides-and-sites",
+      "checkedAt": "2026-11-26"
+    },
+    {
       "app": "Google Workspace",
       "kind": "feature",
       "date": "2026-11-20",
       "summary": "Google Docs now supports inline captions, cross-references and automatic tables of captions, making it easier to label and link figures and tables in longer client reports and documents.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/weekly-recap-11-20-2026.html",
+      "checkedAt": "2026-11-23"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-20",
+      "summary": "Computer use is in beta on Team and Enterprise plans, rolling out gradually: Claude can see the user's screen and work in desktop apps the user allows, from Claude Desktop, web and mobile when computer access is turned on.",
+      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
+      "checkedAt": "2026-11-23"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-11-20",
+      "summary": "Google Docs' Compare documents tool now supports Microsoft Word (.docx) files, so edits can be reviewed across Word and Docs files without converting. Edition and rollout details were not stated in the recap.",
       "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/weekly-recap-11-20-2026.html",
       "checkedAt": "2026-11-23"
     },
@@ -58,6 +138,78 @@
       "checkedAt": "2026-11-19"
     },
     {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Google Calendar now syncs guest additions with third-party calendars such as Outlook: the organizer is notified when a guest adds guests, and the event updates when such a notice arrives.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/improved-syncing-of-guest-additions-across-calendar-services.html",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Google Meet adds an optional setting that shows participants a clickable link to the presented Docs, Sheets or Slides file; it is off by default.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/seamlessly-share-presented-file-links-with-viewers-in-Google-Meet.html",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Hazel (Altruist AI platform for advisors)",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Altruist's Hazel and Vanilla are building an AI estate planning module with estate summaries, a health check and a document builder, expected in early 2027 with a waitlist open; timing and features may change.",
+      "sourceUrl": "https://www.wealthmanagement.com/advisor-support-platforms/vanilla-partners-with-hazel-on-ai-estate-planning-tool",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Email guests in Google Calendar on the web now opens a full Gmail compose window prefilled with chosen recipients (by RSVP status, or their delegates), with attachments, signatures, schedule send and rich text. Rapid Release rollout started Nov 19; Scheduled Release starts Dec 18.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/email-meeting-guests-from-google-Calendar-with-the-full-capabilities-of-Gmail.html",
+      "checkedAt": "2026-11-23"
+    },
+    {
+      "app": "Jump.ai",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Jump expanded its Grow add-on with signals that flag opportunities (held-away assets, referrals, life events) and sync to the CRM as tasks, advisor coaching, a weekly digest, natural-language questions across client conversations, scorecards and playbooks, and a firmwide insights dashboard. Pricing not stated.",
+      "sourceUrl": "https://jump.ai/press/jump-expands-grow-to-help-advisory-firms-turn-client-conversations-into-organic-growth",
+      "checkedAt": "2026-11-23"
+    },
+    {
+      "app": "ChatGPT",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Dots, OpenAI's always-on proactive agents that can use apps through its plugins, began coming to ChatGPT Business Standard users, with a limited test for some Plus users.",
+      "sourceUrl": "https://www.engadget.com/2322656/openai-is-testing-dots-personal-agents-on-its-20-per-month-plus-tier/",
+      "checkedAt": "2026-11-26"
+    },
+    {
+      "app": "Income Lab",
+      "kind": "feature",
+      "date": "2026-11-19",
+      "summary": "Income Lab can now build and refresh plans from real account data, including holdings from Schwab and Redtail. Custodian and CRM integrations are in Core and Pro; client account linking, the AI-assisted Plan Builder and the Penny digital paraplanner are in Pro. No prices were given.",
+      "sourceUrl": "https://www.globenewswire.com/news-release/2026/11/19/3406781/0/en/income-lab-connects-client-holdings-from-custodians-and-crm-to-one-financial-plan.html",
+      "checkedAt": "2026-11-26"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-11-18",
+      "summary": "Gemini Notebook can now build a site from a chat prompt, opening it in a new tab; rollout started November 16 on web for users 18 and older.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/transform-your-notes-and-research-into-dynamic-tools-with-Gemini-Notebook.html",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Holistiplan",
+      "kind": "feature",
+      "date": "2026-11-18",
+      "summary": "Holistiplan added an in-app AI Assistant that answers tax questions from the client's data, builds planning scenarios (Roth conversions, capital gains timing, current-year estimates) and can create or update Tax Letters from planning work. The release gives no pricing or plan-tier details.",
+      "sourceUrl": "https://www.holistiplan.com/news/holistiplan-introduces-ai-assistant-to-answer-tax-questions-build-planning-scenarios-and-compare-tax-impacts/",
+      "checkedAt": "2026-11-25"
+    },
+    {
       "app": "Claude",
       "kind": "release",
       "date": "2026-11-17",
@@ -66,12 +218,28 @@
       "checkedAt": "2026-11-19"
     },
     {
-      "app": "Claude",
+      "app": "FGM Suite",
       "kind": "feature",
-      "date": "2026-11-12",
-      "summary": "Claude Meetings is rolling out in beta on Team and Enterprise plans; Claude joins Google Meet calls as a visible participant to take notes, answer questions and build artifacts.",
-      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
-      "checkedAt": "2026-11-19"
+      "date": "2026-11-17",
+      "summary": "FMG Suite announced that Aidentified will launch on FMG Connect starting in December, automatically starting an advisor-chosen outreach campaign when a tracked client or prospect has a wealth event such as a job change or liquidity event.",
+      "sourceUrl": "https://fmgsuite.com/company/in-the-news/press-releases/aidentified-launches-on-fmg-connect/",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Jump.ai",
+      "kind": "feature",
+      "date": "2026-11-17",
+      "summary": "Jump introduced a version for accounting firms that gives tax, client advisory and wealth teams one shared client record with meeting prep and notes, follow-up tasks synced to practice management tools such as Karbon, opportunity signals, and prefilled onboarding forms.",
+      "sourceUrl": "https://jump.ai/blog/jump-for-accounting-purpose-built-ai-for-tax-accounting-and-advisory-teams",
+      "checkedAt": "2026-11-23"
+    },
+    {
+      "app": "Copilot",
+      "kind": "feature",
+      "date": "2026-11-17",
+      "summary": "Microsoft 365 Copilot release notes add custom engine agents that can run from an agent pane in Outlook to sort or summarize email, plus a Copilot Studio agent node that lets a workflow step reason over data and call tools in one step.",
+      "sourceUrl": "https://learn.microsoft.com/microsoft-365/copilot/release-notes",
+      "checkedAt": "2026-11-24"
     },
     {
       "app": "Wealthbox",
@@ -92,26 +260,18 @@
     {
       "app": "Google Workspace",
       "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Google Calendar now syncs guest additions with third-party calendars such as Outlook: the organizer is notified when a guest adds guests, and the event updates when such a notice arrives.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/improved-syncing-of-guest-additions-across-calendar-services.html",
-      "checkedAt": "2026-11-20"
+      "date": "2026-11-16",
+      "summary": "Google Calendar replaces Speedy meetings with per-calendar Event duration & buffer settings (start 5 minutes later, end 5 minutes earlier, or none), with an admin default; useful for assistants managing several calendars. Scheduled Release domains get it from Dec 11.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/schedule-meetings-with-default-buffer-google-calendar.html",
+      "checkedAt": "2026-11-23"
     },
     {
-      "app": "Google Workspace",
+      "app": "Claude",
       "kind": "feature",
-      "date": "2026-11-18",
-      "summary": "Gemini Notebook can now build a site from a chat prompt, opening it in a new tab; rollout started November 16 on web for users 18 and older.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/transform-your-notes-and-research-into-dynamic-tools-with-Gemini-Notebook.html",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Google Meet",
-      "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Google Meet adds an optional setting that shows participants a clickable link to the presented Docs, Sheets or Slides file; it is off by default.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/seamlessly-share-presented-file-links-with-viewers-in-Google-Meet.html",
-      "checkedAt": "2026-11-20"
+      "date": "2026-11-12",
+      "summary": "Claude Meetings is rolling out in beta on Team and Enterprise plans; Claude joins Google Meet calls as a visible participant to take notes, answer questions and build artifacts.",
+      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
+      "checkedAt": "2026-11-19"
     },
     {
       "app": "Wealthbox",
@@ -138,22 +298,6 @@
       "checkedAt": "2026-11-20"
     },
     {
-      "app": "Wealthbox",
-      "kind": "pricing",
-      "date": "2026-10-28",
-      "summary": "Wealthbox Vault is a $29 per user per month add-on with unlimited file storage, full-content search, file versions and a Compliance Monitor role; AI document features are included on every plan.",
-      "sourceUrl": "https://www.wealthbox.com/introducing-wealthbox-vault-advanced-file-storage-and-ai-powered-document-management/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Wealthbox",
-      "kind": "feature",
-      "date": "2026-10-27",
-      "summary": "Wealthbox opened an MCP-based Developer Portal for approved technology partners to build and submit AI integrations; Holistiplan and Nitrogen integrations are already available.",
-      "sourceUrl": "https://www.wealthbox.com/wealthbox-introduces-developer-portal-to-expand-ai-integrations-for-financial-advisors/",
-      "checkedAt": "2026-11-20"
-    },
-    {
       "app": "Zocks",
       "kind": "feature",
       "date": "2026-10-29",
@@ -167,6 +311,22 @@
       "date": "2026-10-29",
       "summary": "Zocks adds Collaborative Booking for multi-participant scheduling, customizable scheduling email templates and two dedicated Administrative Assistant roles.",
       "sourceUrl": "https://www.zocks.io/blog/october-2026-product-update",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Wealthbox",
+      "kind": "pricing",
+      "date": "2026-10-28",
+      "summary": "Wealthbox Vault is a $29 per user per month add-on with unlimited file storage, full-content search, file versions and a Compliance Monitor role; AI document features are included on every plan.",
+      "sourceUrl": "https://www.wealthbox.com/introducing-wealthbox-vault-advanced-file-storage-and-ai-powered-document-management/",
+      "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Wealthbox",
+      "kind": "feature",
+      "date": "2026-10-27",
+      "summary": "Wealthbox opened an MCP-based Developer Portal for approved technology partners to build and submit AI integrations; Holistiplan and Nitrogen integrations are already available.",
+      "sourceUrl": "https://www.wealthbox.com/wealthbox-introduces-developer-portal-to-expand-ai-integrations-for-financial-advisors/",
       "checkedAt": "2026-11-20"
     },
     {
@@ -184,150 +344,6 @@
       "summary": "Addepar posted about enhanced reporting that replaces manual reporting steps with automated workflows.",
       "sourceUrl": "https://addepar.com/blog",
       "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "FGM Suite",
-      "kind": "feature",
-      "date": "2026-11-17",
-      "summary": "FMG Suite announced that Aidentified will launch on FMG Connect starting in December, automatically starting an advisor-chosen outreach campaign when a tracked client or prospect has a wealth event such as a job change or liquidity event.",
-      "sourceUrl": "https://fmgsuite.com/company/in-the-news/press-releases/aidentified-launches-on-fmg-connect/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Hazel (Altruist AI platform for advisors)",
-      "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Altruist's Hazel and Vanilla are building an AI estate planning module with estate summaries, a health check and a document builder, expected in early 2027 with a waitlist open; timing and features may change.",
-      "sourceUrl": "https://www.wealthmanagement.com/advisor-support-platforms/vanilla-partners-with-hazel-on-ai-estate-planning-tool",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-11-20",
-      "summary": "Computer use is in beta on Team and Enterprise plans, rolling out gradually: Claude can see the user's screen and work in desktop apps the user allows, from Claude Desktop, web and mobile when computer access is turned on.",
-      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Google Workspace",
-      "kind": "feature",
-      "date": "2026-11-16",
-      "summary": "Google Calendar replaces Speedy meetings with per-calendar Event duration & buffer settings (start 5 minutes later, end 5 minutes earlier, or none), with an admin default; useful for assistants managing several calendars. Scheduled Release domains get it from Dec 11.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/schedule-meetings-with-default-buffer-google-calendar.html",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Google Workspace",
-      "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Email guests in Google Calendar on the web now opens a full Gmail compose window prefilled with chosen recipients (by RSVP status, or their delegates), with attachments, signatures, schedule send and rich text. Rapid Release rollout started Nov 19; Scheduled Release starts Dec 18.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/email-meeting-guests-from-google-Calendar-with-the-full-capabilities-of-Gmail.html",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Google Workspace",
-      "kind": "feature",
-      "date": "2026-11-20",
-      "summary": "Google Docs' Compare documents tool now supports Microsoft Word (.docx) files, so edits can be reviewed across Word and Docs files without converting. Edition and rollout details were not stated in the recap.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/weekly-recap-11-20-2026.html",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Jump.ai",
-      "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Jump expanded its Grow add-on with signals that flag opportunities (held-away assets, referrals, life events) and sync to the CRM as tasks, advisor coaching, a weekly digest, natural-language questions across client conversations, scorecards and playbooks, and a firmwide insights dashboard. Pricing not stated.",
-      "sourceUrl": "https://jump.ai/press/jump-expands-grow-to-help-advisory-firms-turn-client-conversations-into-organic-growth",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Jump.ai",
-      "kind": "feature",
-      "date": "2026-11-17",
-      "summary": "Jump introduced a version for accounting firms that gives tax, client advisory and wealth teams one shared client record with meeting prep and notes, follow-up tasks synced to practice management tools such as Karbon, opportunity signals, and prefilled onboarding forms.",
-      "sourceUrl": "https://jump.ai/blog/jump-for-accounting-purpose-built-ai-for-tax-accounting-and-advisory-teams",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Wealth.com",
-      "kind": "feature",
-      "date": "2026-11-23",
-      "summary": "Wealth.com's November update embeds Ester in Schwab Advisor Center (no Wealth.com license needed), extends its connector to ChatGPT, adds team report templates, QCD modeling for Tax Planning licensees, ten more custodial connections via BridgeFT from the week of Nov 23, and mobile notary ordering at $295 (trust/will) or $175 (single document). Exact post date not shown.",
-      "sourceUrl": "https://www.wealth.com/resources/articles/november-2026-wealth-com-updates",
-      "checkedAt": "2026-11-23"
-    },
-    {
-      "app": "Copilot",
-      "kind": "feature",
-      "date": "2026-11-17",
-      "summary": "Microsoft 365 Copilot release notes add custom engine agents that can run from an agent pane in Outlook to sort or summarize email, plus a Copilot Studio agent node that lets a workflow step reason over data and call tools in one step.",
-      "sourceUrl": "https://learn.microsoft.com/microsoft-365/copilot/release-notes",
-      "checkedAt": "2026-11-24"
-    },
-    {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-11-24",
-      "summary": "Claude now has one Plugins page that replaces the separate Skills, Connectors and Plugins tabs, with a 'Your plugins' section, filters and Verified/Community labels. It is live on Free through Ultra plans, starts rolling out to Team on November 30 and to Enterprise in the coming weeks; Team/Enterprise admins with Skills turned off must turn them on to keep plugins working in Claude Desktop.",
-      "sourceUrl": "https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page",
-      "checkedAt": "2026-11-25"
-    },
-    {
-      "app": "Holistiplan",
-      "kind": "feature",
-      "date": "2026-11-18",
-      "summary": "Holistiplan added an in-app AI Assistant that answers tax questions from the client's data, builds planning scenarios (Roth conversions, capital gains timing, current-year estimates) and can create or update Tax Letters from planning work. The release gives no pricing or plan-tier details.",
-      "sourceUrl": "https://www.holistiplan.com/news/holistiplan-introduces-ai-assistant-to-answer-tax-questions-build-planning-scenarios-and-compare-tax-impacts/",
-      "checkedAt": "2026-11-25"
-    },
-    {
-      "app": "Google Workspace",
-      "kind": "feature",
-      "date": "2026-11-24",
-      "summary": "Google's Workspace MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar, Chat, Tasks) and Workspace CLI are generally available. The Standard API usage tier is free within quotas; from April 1, 2027 Scaled-tier customers pay for usage above daily free allowances. From February 1, 2027 AI agents must use MCP instead of calling the REST APIs directly, so check any agent-based automations.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/11/mcp-servers-cli-standardized-usage-tiers-now-available.html",
-      "checkedAt": "2026-11-26"
-    },
-    {
-      "app": "ChatGPT",
-      "kind": "feature",
-      "date": "2026-11-23",
-      "summary": "A GPT-6.2 version tuned for the Chat tab began a gradual rollout to Plus, Pro, Business and Enterprise (admin-controlled on Enterprise), with claimed gains in following detailed instructions and reading images. Free and Go are not included yet.",
-      "sourceUrl": "https://www.notebookcheck.net/GPT-6-2-comes-to-ChatGPT-s-Chat-tab-but-only-for-paid-plans.1458765.0.html",
-      "checkedAt": "2026-11-26"
-    },
-    {
-      "app": "ChatGPT",
-      "kind": "feature",
-      "date": "2026-11-21",
-      "summary": "ChatGPT Space is rolling out to Plus users: a collaborative workspace for building pages, slides and sites with ChatGPT that can stay updated from connected tools, with editing on mobile.",
-      "sourceUrl": "https://uctoday.com/in-brief/chatgpt-space-comes-to-plus-users-for-shared-pages-slides-and-sites",
-      "checkedAt": "2026-11-26"
-    },
-    {
-      "app": "ChatGPT",
-      "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Dots, OpenAI's always-on proactive agents that can use apps through its plugins, began coming to ChatGPT Business Standard users, with a limited test for some Plus users.",
-      "sourceUrl": "https://www.engadget.com/2322656/openai-is-testing-dots-personal-agents-on-its-20-per-month-plus-tier/",
-      "checkedAt": "2026-11-26"
-    },
-    {
-      "app": "Income Lab",
-      "kind": "feature",
-      "date": "2026-11-19",
-      "summary": "Income Lab can now build and refresh plans from real account data, including holdings from Schwab and Redtail. Custodian and CRM integrations are in Core and Pro; client account linking, the AI-assisted Plan Builder and the Penny digital paraplanner are in Pro. No prices were given.",
-      "sourceUrl": "https://www.globenewswire.com/news-release/2026/11/19/3406781/0/en/income-lab-connects-client-holdings-from-custodians-and-crm-to-one-financial-plan.html",
-      "checkedAt": "2026-11-26"
-    },
-    {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-11-24",
-      "summary": "Claude can now send files to connected apps and save files from them, rolling out gradually on Pro and Max, and on Team and Enterprise when an owner turns it on. Firm admins should decide whether to enable it.",
-      "sourceUrl": "https://support.claude.com/en/articles/12138966-release-notes",
-      "checkedAt": "2026-11-29"
     }
   ]
 }
