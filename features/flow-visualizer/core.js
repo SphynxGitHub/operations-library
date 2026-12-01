@@ -4190,15 +4190,17 @@ export function _fvDrawStepConnections(resources) {
             const label = (String(tResId) === String(sourceRes.id) ? 'part of ' : 'launches ') + String((tCopy && tCopy.name) || 'another section').replace(/\s*\(from .*\)$/, '').slice(0, 34);
             const g3 = document.getElementById('fv-lines'), ns3 = 'http://www.w3.org/2000/svg';
             const x = fr.left - cRect.left + fr.width / 2 + ((_busRank.get(tStepId) || 0) * 14), y0 = fr.bottom - cRect.top;
+            const _off = fromEl._stubY || 0;   // a second tag under the same card goes below the first, not on top of it
             const pth = document.createElementNS(ns3, 'path');
-            pth.setAttribute('d', `M${x} ${y0} V${y0 + 22}`); pth.setAttribute('fill', 'none'); pth.setAttribute('stroke', '#3dd9c5');
+            pth.setAttribute('d', `M${x} ${y0 + _off} V${y0 + _off + 22}`); pth.setAttribute('fill', 'none'); pth.setAttribute('stroke', '#3dd9c5');
             pth.setAttribute('stroke-width', '1.6'); pth.setAttribute('stroke-dasharray', '4 3'); pth.style.pointerEvents = 'none'; g3.appendChild(pth);
             // the tag wraps to the width of its card (so neighbours do not run into each other) and jumps to the section when clicked
             const tx3 = document.createElementNS(ns3, 'text');
-            tx3.setAttribute('x', x + 5); tx3.setAttribute('y', y0 + 18); tx3.setAttribute('font-size', '10'); tx3.setAttribute('fill', '#0f9d8c');
+            tx3.setAttribute('x', x + 5); tx3.setAttribute('y', y0 + _off + 18); tx3.setAttribute('font-size', '10'); tx3.setAttribute('fill', '#0f9d8c');
             const _words = label.split(' '); const _lines = []; let _cur = '';
             _words.forEach(w => { if ((_cur + ' ' + w).trim().length > 28 && _cur) { _lines.push(_cur); _cur = w; } else { _cur = (_cur + ' ' + w).trim(); } });
             if (_cur) _lines.push(_cur);
+            fromEl._stubY = _off + Math.min(_lines.length, 3) * 12 + 16;
             _lines.slice(0, 3).forEach((ln, li) => { const ts = document.createElementNS(ns3, 'tspan'); ts.setAttribute('x', x + 5); ts.setAttribute('dy', li ? '12' : '0'); ts.textContent = ln; tx3.appendChild(ts); });
             tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
             tx3.addEventListener('click', (ev) => {
