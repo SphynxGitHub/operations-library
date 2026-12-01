@@ -863,12 +863,16 @@ function fvRestoreScroll() {
         const done = () => { el._fvRestoring = false; };
         const stop = () => { stopped = true; done(); };
         ['wheel', 'pointerdown', 'keydown', 'touchstart'].forEach(ev => el.addEventListener(ev, stop, { once: true, passive: true }));
-        const apply = () => { if (!stopped && document.body.contains(el)) { el.scrollTop = pos.top; el.scrollLeft = pos.left; } };
-        apply();
-        requestAnimationFrame(apply);
-        setTimeout(apply, 120);
-        setTimeout(apply, 400);
-        setTimeout(done, 650);
+        // The map's full height arrives late on a big project (cards are measured and placed after the first draw), and a scroll position
+        // beyond the height so far is clamped to the top. So the position is re-applied until the map is tall enough to hold it, then
+        // for half a second more; it gives up after about 9 seconds. Until then nothing is saved over it.
+        let tries = 0, reachedAt = 0;
+        const iv = setInterval(() => {
+            if (stopped || !document.body.contains(el)) { clearInterval(iv); done(); return; }
+            el.scrollTop = pos.top; el.scrollLeft = pos.left;
+            if (el.scrollHeight - el.clientHeight >= pos.top - 1) { if (!reachedAt) reachedAt = Date.now(); else if (Date.now() - reachedAt > 500) { clearInterval(iv); done(); } }
+            if (++tries > 60) { clearInterval(iv); done(); }
+        }, 150);
     });
 }
 
