@@ -24,6 +24,7 @@ import { shortRule } from './rule-short.js';
 import { state, esc, val, uid, getActiveClient, persist } from '../../core/data.js';
 import { isLaneResource, layoutLanes, isLaneLayout, stackColumns, mapSectionParts } from '../zap-layout.js';
 import { buildListTree, nestsKid, inLine } from './list-tree.js';
+import { planAutoPlace } from './auto-place.js';
 import { layoutDraft, routeDraftLink, edgesOf } from '../../core/frameout.js';
 const isDraftLayoutResource = (res) => !!(res && res.isDraft && res.source === 'frameout' && (res.steps || []).length);
 import { chooseCols, printFlowDiagram as _printFlowDiagram } from '../flow-print.js?v=20261107e';
@@ -5993,6 +5994,25 @@ function placementsInner(resId) {
     ${list.length ? `<button type="button" class="btn tiny" style="margin-top:2px;" onclick="OL.placementAdd('${res.id}')">+ Add another placement</button>` : ''}
     ${multi ? `<div class="small muted" style="margin-top:6px;font-size:10.5px;">Shown on the map in each workflow, with its label. Each workflow holds it once.</div>` : ''}`;
 }
+// Place every resource that is not on the map yet next to the resources it is connected to (hand-off links, webhooks, references)
+export function fvAutoPlaceAll() {
+  const data = plcData();
+  const resources = data.resources || [];
+  if (!resources.length) throw new Error('There are no resources to place');
+  const { plan, left } = planAutoPlace({ resources, placementsOf: getPlacements, refSplit: (x) => OL._refSplitIdx(x) });
+  plan.forEach((p) => {
+    const res = resources.find((r) => String(r.id) === String(p.resId));
+    if (!res) throw new Error('Resource ' + p.resId + ' not found while placing');
+    setPlacements(p.resId, [{ workflowId: p.workflowId, stageId: p.stageId, label: '', when: null }]);
+    if (!(res.placements || []).length) throw new Error('Could not place ' + (res.name || p.resId));
+  });
+  state.ui.autoPlaceMsg = plan.length ? `Placed ${plan.length} resource${plan.length === 1 ? '' : 's'} by their links. ${left.length} could not be placed automatically.` : `Nothing new to place by links. ${left.length} resource${left.length === 1 ? ' has' : 's have'} no connection to a placed resource.`;
+  return OL.persist().then(() => {
+    if (typeof OL.autoAlignNodes === 'function') OL.autoAlignNodes();
+    if (window.location.hash.includes('visualizer')) OL.renderVisualizer();
+    if (typeof OL.renderWorkbenchItemsOnly === 'function') OL.renderWorkbenchItemsOnly();
+  });
+}
 export function placementPlace(resId, value) {
   plcEdit(resId, (list) => { list.length = 0; list.push({ id: plcId(), workflowId: '', stageId: '', label: '', when: null }); });
   placementSet(resId, 0, value);
@@ -6909,6 +6929,8 @@ export function renderWorkbenchTabs() {
                   autocomplete="off"
                   style="width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--line); color: white; padding: 6px 10px; border-radius: 4px; font-size: 11px;">
                 
+                <button type="button" class="btn tiny" onclick="OL.fvAutoPlaceAll()"><i data-lucide="wand-2" style="width:12px;height:12px;"></i> Auto-place unplaced resources</button>
+                ${state.ui.autoPlaceMsg ? `<div class="tiny muted">${esc(state.ui.autoPlaceMsg)}</div>` : ''}
                 <div id="sidebar-sub-filter-container">
                     ${state.ui.activeWorkbenchTab === 'assets' ? OL.renderSidebarTypeFilter() : ''}
                 </div>
@@ -11082,7 +11104,7 @@ Object.assign(window.OL, {
     _fvToggleWb, _fvPopulateWb, _fvHookNote, _fvHookNoteText,
     _fvRenderWbItems, _fvFilterWb, _fvWbDragStart, _fvSetupRailScroll,
     _fvUnmapResource, _fvHandleCanvasClick, closeInspectorPanel, _fvSelectStep,
-    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, placementWhenText, getPlacements,
+    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, fvAutoPlaceAll, placementWhenText, getPlacements,
     _fvToggleStepsPanel, _fvRenderListStep, fvSearch, fvNextMatch,
     fvPrevMatch, fvActivateMatch, fvClearSearch, fvToggleConnections,
     _fvSetupZoom, fvZoom, handleSidebarSearch, getStepIcon,
