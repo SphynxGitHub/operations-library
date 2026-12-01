@@ -4195,6 +4195,7 @@ export function _fvDrawStepConnections(resources) {
         }
         if (!elById.has(`fv-step-${_toKey}-${tStepId}`)) {      // the step is in another section of that Zap: find the copy that shows it
           const hit = (copiesOf.get(String(tResId)) || []).find(c => elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
+          if (hit && String(tResId) === String(sourceRes.id) && copyWf(hit) !== copyWf(sourceRes)) return;   // that section is shown in another workflow: no line reaches into it from here
           if (hit) _toKey = fvDomKey(hit);
         }
         // a link that lands on a step the map does not draw (a hidden catch hook) goes on to the first step after it that is drawn, in whichever copy of that process shows it
