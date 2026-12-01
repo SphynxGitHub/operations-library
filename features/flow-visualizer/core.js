@@ -3936,6 +3936,20 @@ export function _fvRenderSteps(resources) {
             e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
             if (dy) e.style.top = ((parseFloat(e.style.top) || 0) + dy) + 'px';
           });
+          // sections chained in order are a branch of their own: if the column they stand in is taken further down by other cards,
+          // the starting section and the chained ones move together into a free column to the right
+          if (_chainSid) {
+            const chainEls = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.offsetWidth && e.id.startsWith(pre));
+            const lane = [fEl].concat(chainEls); const top0 = parseFloat(fEl.style.top) || 0;
+            const bot0 = Math.max(...lane.map((e) => (parseFloat(e.style.top) || 0) + hOf(e)));
+            const x0 = parseFloat(fEl.style.left) || 0;
+            const blockers = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.offsetWidth && !lane.includes(e) && (parseFloat(e.style.top) || 0) < bot0 + 24 && (parseFloat(e.style.top) || 0) + hOf(e) > top0 - 24 && (parseFloat(e.style.left) || 0) < x0 + CARD_W && (parseFloat(e.style.left) || 0) + (parseFloat(e.style.width) || CARD_W) > x0);
+            if (blockers.length) {
+              const nx = Math.max(...blockers.map((e) => (parseFloat(e.style.left) || 0) + (parseFloat(e.style.width) || CARD_W))) + 48;
+              lane.forEach((e) => { e.style.left = ((parseFloat(e.style.left) || 0) + (nx - x0)) + 'px'; });
+              _mv.forEach((m) => { m.l += nx - x0; });
+            }
+          }
           // the "See ..." cards beside those steps move with them
           canvas.querySelectorAll('.fv-jump-card').forEach((j) => {
             const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
