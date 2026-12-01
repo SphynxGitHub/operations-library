@@ -2844,7 +2844,7 @@ export function _fvRenderSteps(resources) {
               if (inst._hand && wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
               const key = rid + ':' + (part ? part.startId : 'all');
-              const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
+              const slot = need.get(key) || { r2, part, starts: [], ids: new Set(), from: inst }; need.set(key, slot);
               if (!slot.starts.includes(tid)) slot.starts.push(tid);
               // a line that lands on the first step of a map section brings the whole section in; any other step brings its run up to where the paths split
               if (part && String(part.startId) === tid) part.ids.forEach(x => slot.ids.add(String(x)));
@@ -2867,11 +2867,18 @@ export function _fvRenderSteps(resources) {
             const inst = fvSectionInstance(v.r2, { startId: v.part ? v.part.startId : v.starts[0], marked: !!(v.part && v.part.marked), name: v.part ? v.part.name : '', ids: v.ids }, 'h' + (v.part ? v.part.startId : v.starts[0]), wf.id);
             Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
             Object.defineProperty(inst, '_handWf', { value: String(wf.id), enumerable: true });
+            Object.defineProperty(inst, '_handFrom', { value: fvDomKey(v.from), enumerable: true });
             wfRes.push(inst);
           });
         }
       }
-      if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
+      if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }
+      // a copy drawn for a link stands directly after the resource that links to it
+      for (let i = wfRes.length - 1; i >= 0; i--) {
+        const h = wfRes[i]; if (!h._hand || !h._handFrom) continue;
+        const src = wfRes.findIndex(x => !x._hand && fvDomKey(x) === h._handFrom); if (src < 0 || src === i - 1) continue;
+        wfRes.splice(i, 1); wfRes.splice(src < i ? src + 1 : src, 0, h);
+      }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.
       if (wfRes.length > 0 || !(OL._fv && OL._fv._printing)) { const ordered = wf.lockColumnOrder ? wfRes : fvOrderColumns(wfRes); (OL._fv._shown = OL._fv._shown || {})[wf.id] = ordered.map(r => String(r.id)); wfGroups.push({ workflow: wf, resources: ordered, shared }); }
@@ -3652,10 +3659,17 @@ export function _fvRenderSteps(resources) {
             });
 
             // Build lookup: 'resId-stepId' → card, for steps in this section only
-            const cardByKey = new Map();
+            const cardByKey = new Map();   // 'resId-stepId' -> the cards that show it (a section can be drawn more than once)
             item.sectionCards.forEach(sc => {
-              cardByKey.set(`${sc.res.id}-${sc.step.id}`, sc);
+              const k = `${sc.res.id}-${sc.step.id}`; if (!cardByKey.has(k)) cardByKey.set(k, []); cardByKey.get(k).push(sc);
             });
+            // the copy a link leads to: the one drawn for the resource it leaves from, else another one that is not the source's own
+            const cardFor = (link, sc) => {
+              const l = cardByKey.get(String(link.targetId)) || []; if (!l.length) return null;
+              return l.find(c => c.res._hand && c.res._handFrom === fvDomKey(sc.res)) || l.find(c => c.res !== sc.res && !c.res._hand) || l.find(c => c.res !== sc.res) || null;
+            };
+            // a step's ways on: its lines, and the "See ..." cards that point at a step or a section
+            const linksOf = (sc) => (sc.step.logic?.out || []).concat((typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(sc.step) : []).filter(j => j && j.resId && j.stepId).map(j => ({ targetId: `${j.resId}-${j.stepId}` })));
 
             // The combined cards of an imported Zap are stacked with that Zap's own steps (they have a cell in its lane grid)
             const laneCons = seqMeta.filter(it => it.type === 'consolidated' && it.lane);
@@ -3678,9 +3692,9 @@ export function _fvRenderSteps(resources) {
             // record the minimum Y (source bottom) the target card must sit at
             const minY = new Map(); // el → minimum allowed top Y
             item.sectionCards.forEach(sc => {
-              (sc.step.logic?.out || []).forEach(link => {
+              linksOf(sc).forEach(link => {
                 if (!link.targetId || link._implicit) return;
-                const targetCard = cardByKey.get(String(link.targetId));
+                const targetCard = cardFor(link, sc);
                 if (!targetCard || targetCard.res === sc.res) return; // same resource, skip
                 const srcBottom = naturalTopY.get(sc.el) + hOf(sc.el);
                 const prev = minY.get(targetCard.el) || 0;
@@ -3702,9 +3716,9 @@ export function _fvRenderSteps(resources) {
               for (let pass = 0; pass < 12; pass++) {
                 let changed = false;
                 allC.forEach((sc) => {
-                  (sc.step.logic?.out || []).forEach((link) => {
+                  linksOf(sc).forEach((link) => {
                     if (!link.targetId || link._implicit) return;
-                    const tc = cardByKey.get(String(link.targetId));
+                    const tc = cardFor(link, sc);
                     if (!tc || tc.res === sc.res) return;
                     const need = depthOf(sc) + 1 - baseOf.get(tc);
                     if (need > (off.get(tc.res) || 0) && need < 60) { off.set(tc.res, need); changed = true; }
