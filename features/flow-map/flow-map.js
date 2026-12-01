@@ -146,16 +146,16 @@ const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route
 
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
 
-function stepRow(route, f) {
+function stepRow(route, f, opt = {}) {
   const st = f.step; const on = isSel(route, st.id);
   const app = stepApp(st), owners = ownersOf(st);
   return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
-      style="margin-left:${Math.min(f.depth, 6) * 14}px;margin-top:6px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
-    ${f.rule ? `<div style="font-size:10px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(f.rule)}</div>` : ''}
+      style="margin-left:${opt.tree ? 0 : Math.min(f.depth, 6) * 14}px;margin-top:${opt.tree ? 0 : 6}px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
+    ${f.rule && !opt.tree ? `<div style="font-size:10px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(f.rule)}</div>` : ''}
     <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
       ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
     </div>
-    ${(() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
+    ${opt.tree ? '' : (() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
     ${(app || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${app ? `<span style="${CHIP}">${esc(app)}</span>` : ''}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
 }
@@ -176,6 +176,51 @@ function routeHead(route, compact) {
   </div>`;
 }
 
+// A route drawn as a tree, top to bottom: each step above what follows it, a decision fanning out into its branches side by
+// side with the condition on each, and a box at the end of a path that continues into another resource.
+const TREE_LINE = 'rgba(127,127,127,0.6)';
+const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;}
+.fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:22px;}
+.fm2t-kids:before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:2px solid ${TREE_LINE};}
+.fm2t-kid{position:relative;padding:22px 8px 0;display:flex;flex-direction:column;align-items:center;}
+.fm2t-kid:before,.fm2t-kid:after{content:"";position:absolute;top:0;width:50%;height:22px;border-top:2px solid ${TREE_LINE};}
+.fm2t-kid:before{right:50%;}
+.fm2t-kid:after{left:50%;border-left:2px solid ${TREE_LINE};}
+.fm2t-kid:only-child{padding-top:0;}
+.fm2t-kid:only-child:before,.fm2t-kid:only-child:after{display:none;}
+.fm2t-kid:first-child:before{border:0 none;}
+.fm2t-kid:last-child:after{border:0 none;}
+.fm2t-kid:last-child:before{border-right:2px solid ${TREE_LINE};border-radius:0 6px 0 0;}
+.fm2t-kid:first-child:after{border-radius:6px 0 0 0;}
+.fm2t-roots{display:flex;gap:16px;align-items:flex-start;}`;
+const NODE_W = 220;
+
+function treeBody(route) {
+  const tree = routeTree(route.res, false, hiddenOf(route));
+  if (!tree.roots.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
+  const seen = new Set();
+  const label = (t) => `<div style="font-size:10px;font-weight:800;color:var(--accent);margin-bottom:6px;max-width:${NODE_W}px;text-align:center;overflow-wrap:anywhere;">${esc(t)}</div>`;
+  const node = (key) => {
+    seen.add(key);
+    const n = tree.info.get(key);
+    if (!n) return '';
+    const kids = [];
+    n.kids.forEach((k) => {
+      if (seen.has(k.key)) {
+        const t = tree.info.get(k.key);
+        kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
+        return;
+      }
+      kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}${node(k.key)}</div>`);
+    });
+    outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
+      kids.push(`<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px dashed var(--accent);font-size:11px;font-weight:700;color:var(--accent);display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div></div>`);
+    });
+    return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
+  };
+  return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
+}
+
 function workflowBlock(stage, w, view) {
   const head = `<div style="display:flex;align-items:center;gap:8px;margin:22px 0 10px;">
       ${ICON('workflow', 14)}<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;">${esc(stage.name)} / ${esc(w.wf.name || 'Workflow')}</span>
@@ -185,8 +230,8 @@ function workflowBlock(stage, w, view) {
   if (view === 'list') {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
   }
-  return head + `<div style="display:flex;gap:14px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${w.routes.map((r) =>
-    `<div style="flex:0 0 260px;border:1px solid var(--line);border-radius:12px;padding:8px 8px 10px;background:var(--panel);">${routeHead(r, false)}${routeBody(r)}</div>`).join('')}</div>`;
+  return head + `<div style="display:flex;gap:18px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${w.routes.map((r) =>
+    `<div style="flex:0 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 14px 16px;background:var(--panel);min-width:${NODE_W + 28}px;">${routeHead(r, false)}${treeBody(r)}</div>`).join('')}</div>`;
 }
 
 function overview(model) {
@@ -369,7 +414,7 @@ function headerHtml() {
 }
 
 function shell(mapInner, panelInner) {
-  return `<style>${SCROLL_CSS}</style>${headerHtml()}
+  return `<style>${SCROLL_CSS}${TREE_CSS}</style>${headerHtml()}
     <div style="flex:1;min-height:0;display:flex;">
       <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
