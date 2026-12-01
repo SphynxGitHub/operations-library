@@ -3923,6 +3923,7 @@ export function _fvRenderSteps(resources) {
             const dx = (parseFloat(starter.style.left) || 0) - (parseFloat(stack[0].style.left) || 0);
             const dy = (parseFloat(starter.style.top) || 0) + hOf(starter) + 56 - (parseFloat(stack[0].style.top) || 0);
             stack.forEach((e) => { e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px'; e.style.top = ((parseFloat(e.style.top) || 0) + dy) + 'px'; });
+            starter.dataset.keepCol = '1'; stack.forEach((e) => { e.dataset.keepCol = '1'; });   // they stay together when the columns are packed
           });
         }
         if (!fEl || fEl.dataset.consolCardId) return;
@@ -3995,7 +3996,7 @@ export function _fvRenderSteps(resources) {
         const placed = [];
         const free = (l, w, top, bot) => !placed.some((q) => l < q.l + q.w - 2 && q.l < l + w - 2 && top < q.bot + 24 && q.top < bot + 24);
         L.forEach((ln) => {
-          if (!free(ln.l, ln.w, ln.top, ln.bot)) {
+          if (!free(ln.l, ln.w, ln.top, ln.bot) && !ln.els.some((e) => e.dataset.keepCol)) {
             const above = placed.filter((q) => q.bot <= ln.top + 1).sort((x, y) => y.bot - x.bot)[0];
             const tries = (above ? [above.l] : []).concat(lefts);
             let to = tries.find((c) => free(c, ln.w, ln.top, ln.bot));
