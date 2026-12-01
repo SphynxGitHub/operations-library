@@ -2310,9 +2310,3 @@ body.light-mode .fv-steps-res-head [style*="background:#e8a83a"] { background: #
 
 /* Links inside editable rich text show the hand cursor (the editable box otherwise forces the text cursor) */
 .ol-richtext-body a[href], .ol-richtext-view a[href] { cursor: pointer; }
-
-/* the (+) under a step card: where this step goes next (opens the step's paths) */
-.fv-next-add { all: unset; box-sizing: border-box; position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); z-index: 6; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; color: var(--text-muted); background: var(--panel); border: 1px solid var(--panel-border); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); opacity: 0; transition: opacity .12s; }
-.fv-step-card:hover .fv-next-add, .fv-step-card:focus-within .fv-next-add, .fv-next-add:focus-visible { opacity: 1; }
-.fv-next-add:hover { color: var(--accent); border-color: var(--accent); }
