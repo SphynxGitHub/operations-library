@@ -3249,6 +3249,7 @@ export function _fvRenderSteps(resources) {
             const mine = new Set((r.steps || []).map(ts => String(ts.id)));
             const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => { const k = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return k > 0 && String(l.targetId).substring(0, k) === String(r.id) && mine.has(String(l.targetId).substring(k + 1)); })
               || (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).some((j) => j && String(j.resId) === String(r.id) && j.stepId && mine.has(String(j.stepId))));
+            (OL._fv._dbg = OL._fv._dbg || []).push({r: r.id, from: r._handFrom, hit: hit && hit.id, mine: [...mine].join(','), jumps: (c.steps || []).map(st => (OL.fvJumpsOf(st) || []).map(j => j.resId + '/' + j.stepId).join(';')).join('|')});
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; }
           }
         }
