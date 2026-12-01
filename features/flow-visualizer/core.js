@@ -3914,7 +3914,7 @@ export function _fvRenderSteps(resources) {
           const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0; if (!dx) return;
           const _mv = [];
           canvas.querySelectorAll('.fv-step-card').forEach((e) => {
-            if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
+            if (!(e.id.startsWith(pre) || e.id.startsWith(`fv-step-${rid}~`)) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2 || (parseFloat(e.style.top) || 0) < (parseFloat(first.style.top) || 0) - 1) return;   // (the other sections of that process that stand in the same column move with it)
             _mv.push({ l: parseFloat(e.style.left) || 0, t: parseFloat(e.style.top) || 0 });
             e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
           });
