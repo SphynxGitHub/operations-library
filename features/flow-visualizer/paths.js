@@ -597,7 +597,7 @@ export function openNextPop(resId, stepId, ev) {
   const procs = targetsFor(resId).filter((x) => { if (x.id === String(resId)) return false; const r = resById(x.id); return r && (r.type === 'Zap' || r.type === 'Workflow') && (r.steps || []).length >= 2; });
   // the choices, kept as data so the search box can filter them
   const choices = [];
-  const add = (g, v, t) => choices.push({ g, v, t: String(t).slice(0, 90) });
+  const add = (g, v, t) => choices.push({ g, v, t: String(t) });
   add('Add new', 'new:step', 'A new step after this one'); add('Add new', 'new:section', 'A new section after this one'); add('Add new', 'new:process', 'A new process (top)');
   if (parts.length >= 2) parts.forEach((pt) => add('Sections of this process', 'sec:' + pt.startId, 'Section: ' + (pt.name || 'Start')));
   live.forEach((x) => add('Steps of this process', 'step:' + x.id, `${(res.steps || []).indexOf(x) + 1}. ${x.name || 'Unnamed step'}`));
@@ -609,7 +609,7 @@ export function openNextPop(resId, stepId, ev) {
     if (pp.length >= 2) pp.forEach((pt) => add('Other processes: sections', 'psec:' + x.id + '|' + pt.startId, `${nm} › Section: ${pt.name || 'Start'}`));
     (pr.steps || []).forEach((st, i) => { if (st && !st.isArchived) add('Other processes: steps', 'pstep:' + x.id + '|' + st.id, `${nm} › ${i + 1}. ${st.name || 'Unnamed step'}`); });
   });
-  const optHtml = (list, sel) => { let out = '', g = null; list.forEach((o) => { if (o.g !== g) { if (g !== null) out += '</optgroup>'; out += `<optgroup label="${esc(o.g)}">`; g = o.g; } out += `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`; }); return out + (g !== null ? '</optgroup>' : ''); };
+  const optHtml = (list, sel) => { let out = '', g = null; list.forEach((o) => { if (o.g !== g) { if (g !== null) out += '</optgroup>'; out += `<optgroup label="${esc(o.g)}">`; g = o.g; } out += `<option value="${esc(o.v)}" title="${esc(o.t)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`; }); return out + (g !== null ? '</optgroup>' : ''); };
   const shown = (w) => (w ? choices.filter((o) => (o.t + ' ' + o.g).toLowerCase().includes(w)) : choices.filter((o) => o.g !== 'Other processes: steps'));   // the steps of every other process appear once you search
   const dest = optHtml(shown(''), 'new:step');
   const opt = (v, t) => `<option value="${esc(v)}">${esc(String(t).slice(0, 80))}</option>`;
@@ -622,13 +622,14 @@ export function openNextPop(resId, stepId, ev) {
   try { const card = ev && ev.target && ev.target.closest && ev.target.closest('[data-np]'); if (card) grp = JSON.parse(card.getAttribute('data-np')) || []; } catch (e) { throw new Error('Could not read the steps of this group: ' + e.message); }
   const grpSel = grp.length > 1 ? `<label style="display:block;margin:6px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);">This group has ${grp.length} steps. The menu is for</label><select id="${NP_ID}-for" class="modal-input tiny" style="width:100%;">${grp.map((g) => `<option value="${esc(g.r)}|${esc(g.s)}" ${String(g.s) === String(stepId) && String(g.r) === String(resId) ? 'selected' : ''}>${esc(g.p ? g.p + ' › ' : '')}${esc(g.n)}</option>`).join('')}</select>` : '';
   const pop = document.createElement('div'); pop.id = NP_ID;
-  pop.style.cssText = 'position:fixed;z-index:10070;width:380px;max-width:94vw;padding:14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.55);color:var(--text-main);font-size:12.5px;';
+  pop.style.cssText = 'position:fixed;z-index:10070;width:640px;max-width:94vw;padding:16px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.55);color:var(--text-main);font-size:12.5px;';
   const lab = 'display:block;margin:10px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);';
   const inp = 'width:100%;';
   pop.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">Where it goes next</div><div class="tiny muted" style="margin-bottom:4px;">${esc(String(c.step.name || 'This step').slice(0, 60))}</div>
     ${grpSel}
     ${exRows ? `<div class="tiny muted" style="margin:6px 0 2px;font-weight:600;">Already goes to</div>${exRows}<div id="${NP_ID}-mode" style="margin:10px 0 0;font-weight:700;">Add a parallel branch</div>` : ''}
     <label style="${lab}">Go to</label><input id="${NP_ID}-find" type="search" class="modal-input tiny" style="${inp};margin-bottom:6px;" placeholder="Search steps, sections and processes..." autocomplete="off"><select id="${NP_ID}-dest" size="7" class="modal-input tiny" style="${inp}">${dest}</select>
+    <div id="${NP_ID}-full" class="tiny" style="margin-top:6px;font-weight:600;word-break:break-word;min-height:16px;"></div>
     <div id="${NP_ID}-namewrap" style="display:none;"><label style="${lab}" id="${NP_ID}-namelab">Name</label><input id="${NP_ID}-name" type="text" class="modal-input tiny" style="${inp}" maxlength="80" placeholder="Name"></div>
     <label style="${lab}">When</label><select id="${NP_ID}-when" class="modal-input tiny" style="${inp}">${when}</select>
     <input id="${NP_ID}-text" type="text" class="modal-input tiny" style="${inp};display:none;margin-top:6px;" maxlength="120" placeholder="e.g. Household not found">
@@ -636,7 +637,7 @@ export function openNextPop(resId, stepId, ev) {
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button type="button" class="btn tiny soft" id="${NP_ID}-x">Cancel</button><button type="button" class="btn tiny primary" id="${NP_ID}-ok">Add path</button></div>`;
   document.body.appendChild(pop);
   const q = (k) => document.getElementById(`${NP_ID}-${k}`);
-  const syncDest = () => { const v = q('dest').value; const isNew = v.startsWith('new:'); q('namewrap').style.display = isNew ? '' : 'none'; if (isNew) { q('namelab').textContent = v === 'new:step' ? 'Name of the new step' : v === 'new:section' ? 'Name of the new section' : 'Name of the new process'; } };
+  const syncDest = () => { const v = q('dest').value; const so = q('dest').selectedOptions[0]; q('full').textContent = so ? so.textContent : ''; const isNew = v.startsWith('new:'); q('namewrap').style.display = isNew ? '' : 'none'; if (isNew) { q('namelab').textContent = v === 'new:step' ? 'Name of the new step' : v === 'new:section' ? 'Name of the new section' : 'Name of the new process'; } };
   q('dest').onchange = syncDest;
   q('find').oninput = () => {
     const w = q('find').value.trim().toLowerCase(); const keep = q('dest').value;
@@ -660,7 +661,7 @@ export function openNextPop(resId, stepId, ev) {
   pop.querySelectorAll('[data-np-remove]').forEach((b) => { b.onclick = () => { const k = b.getAttribute('data-np-remove'); const ex = existing.find((x) => x.key === k); if (ex && confirm('Remove the path to ' + destText(resId, stepId, ex) + '?')) { removePath(resId, stepId, k, true); closeNextPop(); } }; });
   q('ok').onclick = () => { try { applyNextPop(resId, stepId, { key: replaceKey, dest: q('dest').value, name: q('name').value, when: q('when').value, text: q('text').value, n: q('n').value, u: q('u').value }); closeNextPop(); } catch (err) { alert(err.message); throw err; } };
   const r = (ev && ev.target && ev.target.getBoundingClientRect) ? ev.target.getBoundingClientRect() : { left: 200, bottom: 200 };
-  pop.style.left = Math.max(8, Math.min(window.innerWidth - 396, r.left - 150)) + 'px';
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - 656, r.left - 250)) + 'px';
   pop.style.top = Math.max(8, Math.min(window.innerHeight - 440, r.bottom + 8)) + 'px';
   document.addEventListener('keydown', npKey, true); setTimeout(() => document.addEventListener('mousedown', npOutside, true), 0);
   syncDest();
