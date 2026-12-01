@@ -250,6 +250,7 @@ function draw() {
   try { model = buildModel(project()); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
   const mapScroll = root.querySelector('#fm2-map');
   const top = mapScroll ? mapScroll.scrollTop : 0;
+  const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
   const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages'], ...model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name])]
     .map(([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`).join('');
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list']]
@@ -258,12 +259,12 @@ function draw() {
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
-  const m2 = root.querySelector('#fm2-map'); if (m2) m2.scrollTop = top;
+  const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
   if (window.lucide) window.lucide.createIcons();
 }
 
 // Scroll bars that stay visible, so it is clear the map can be scrolled across and down.
-const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map::-webkit-scrollbar-track{background:rgba(127,127,127,0.12)}#fm2-map::-webkit-scrollbar-thumb{background:rgba(127,127,127,0.55);border-radius:8px;border:3px solid transparent;background-clip:content-box}#fm2-map{scrollbar-width:auto}`;
+const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map::-webkit-scrollbar-track{background:rgba(127,127,127,0.12)}#fm2-map::-webkit-scrollbar-thumb{background:rgba(127,127,127,0.55);border-radius:8px;border:3px solid transparent;background-clip:content-box}#fm2-map{scrollbar-width:auto;cursor:grab}`;
 
 function shell(mapInner, panelInner) {
   return `<style>${SCROLL_CSS}</style><div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
@@ -349,12 +350,46 @@ function placeRoot() {
   root.style.left = `${left}px`;
 }
 
+// Drag the map to pan it. A drag of a few pixels or more is not a click, so cards are not opened by accident.
+let _drag = null;
+function onDown(ev) {
+  if (ev.button !== 0) return;
+  const t = ev.target;
+  const map = document.getElementById('fm2-map');
+  if (!map || !t || !map.contains(t) || (t.closest && t.closest('input,textarea,select,button,a'))) return;
+  _drag = { x: ev.clientX, y: ev.clientY, left: map.scrollLeft, top: map.scrollTop, moved: false };
+}
+function onMove(ev) {
+  if (!_drag) return;
+  const map = document.getElementById('fm2-map');
+  if (!map) { _drag = null; return; }
+  const dx = ev.clientX - _drag.x, dy = ev.clientY - _drag.y;
+  if (!_drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+  if (!_drag.moved) { _drag.moved = true; map.style.cursor = 'grabbing'; map.style.userSelect = 'none'; }
+  map.scrollLeft = _drag.left - dx;
+  map.scrollTop = _drag.top - dy;
+  ev.preventDefault();
+}
+function onUp() {
+  if (!_drag) return;
+  const map = document.getElementById('fm2-map');
+  if (map) { map.style.cursor = ''; map.style.userSelect = ''; }
+  if (_drag.moved) { _swallowClick = true; setTimeout(() => { _swallowClick = false; }, 0); }
+  _drag = null;
+}
+let _swallowClick = false;
+function onClickCapture(ev) { if (_swallowClick) { ev.stopPropagation(); ev.preventDefault(); _swallowClick = false; } }
+
 // ---- open / close -------------------------------------------------------------------------------------------------------
 export function openFlowMap2() {
   if (document.getElementById(ROOT_ID)) return;
   const root = document.createElement('div');
   root.id = ROOT_ID;
   root.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:5000;display:flex;flex-direction:column;background:var(--bg);color:var(--text-main);font-family:var(--font-main,inherit);';
+  root.addEventListener('click', onClickCapture, true);
+  root.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
   root.addEventListener('click', onClick);
   root.addEventListener('change', onChange);
   root.addEventListener('keydown', onKey);
@@ -373,6 +408,7 @@ export function openFlowMap2() {
 export function closeFlowMap2() {
   const root = document.getElementById(ROOT_ID);
   if (root) root.remove();
+  window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); _drag = null;
   if (_watch) { window.removeEventListener('resize', _watch.onResize); if (_watch.ro) _watch.ro.disconnect(); _watch = null; }
   S.open = false;
 }
