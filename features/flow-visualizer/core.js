@@ -3611,8 +3611,7 @@ export function _fvRenderSteps(resources) {
                       tc = allC.filter((c) => String(c.res.id) === _rid && c.res !== sc.res).sort((m, n) => baseOf.get(m) - baseOf.get(n))[0];
                     }
                     if (!tc || tc.res === sc.res) return;
-                    if (/325880735/.test(String(tc.res.id))) (OL._fv._dbg = OL._fv._dbg || []).push({src: sc.res.name.slice(0, 14) + '/' + sc.step.name.slice(0, 24), d: depthOf(sc), base: baseOf.get(tc), tgt: tc.step.name.slice(0, 20), hook: !!link._hookdir});
-    const need = depthOf(sc) + 1 - baseOf.get(tc);
+                    const need = depthOf(sc) + 1 - baseOf.get(tc);
                     if (need > (off.get(tc.res) || 0) && need < 60) { off.set(tc.res, need); changed = true; }
                   });
                 });
@@ -3980,6 +3979,21 @@ export function _fvRenderSteps(resources) {
           (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
           (OL._fv._jumpChains || []).forEach((a) => { if (_inCol(a.x - SIDE_W / 2, a.y1) && !a._m) { a.x += dx; a._m = 1; } });
           (OL._fv._jumpReturns || []).forEach((a) => { if (_inCol(a.x1 - SIDE_W / 2, a.y1) && !a._m) { a.x1 += dx; a._m = 1; } });
+          // the section starts just under the step that starts it, however far down the shared rows put it
+          const _fb = fEl.offsetHeight || 100;
+          const _dy = ((parseFloat(fEl.style.top) || 0) + _fb + 70) - (parseFloat(first.style.top) || 0);
+          if (_dy < -20) {
+            const _minT = Math.min(..._mv.map((m) => m.t));
+            canvas.querySelectorAll('.fv-step-card').forEach((e) => { if (e.id.startsWith(pre)) e.style.top = ((parseFloat(e.style.top) || 0) + _dy) + 'px'; });
+            const _inBand = (x, y) => y >= _minT - 12 && x >= Math.min(..._mv.map((m) => m.l)) - 4;
+            canvas.querySelectorAll('.fv-jump-card').forEach((j) => {
+              const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
+              if (jt >= _minT - 12 && _mv.some((m) => jl >= m.l + CARD_W - 4 && jl <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40) && !j._dy) { j.style.top = (jt + _dy) + 'px'; j._dy = 1; }
+            });
+            (OL._fv._jumpArrows || []).forEach((a) => { if (a.x1 >= Math.min(..._mv.map((m) => m.l)) && a.y1 >= _minT - 12 && !a._dy) { a.y1 += _dy; a.y2 += _dy; a._dy = 1; } });
+            (OL._fv._jumpChains || []).forEach((a) => { if (a.y1 >= _minT - 12 && !a._dy && _mv.some((m) => a.x >= m.l && a.x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40)) { a.y1 += _dy; a.y2 += _dy; a._dy = 1; } });
+            (OL._fv._jumpReturns || []).forEach((a) => { if (a.y1 >= _minT - 12 && !a._dy && _mv.some((m) => a.x1 >= m.l && a.x1 <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40)) { a.y1 += _dy; a._dy = 1; } });
+          }
         });
       }));
     }
