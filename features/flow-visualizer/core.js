@@ -920,6 +920,7 @@ export function renderVisualizer() {
   const data      = OL.getCurrentProjectData();
   const stages    = data.stages || [];
   if (typeof OL.fvWrapCardBuilder === 'function') OL.fvWrapCardBuilder();
+  fvAutoSplitAll(data.resources || []);
   const resources = (data.resources || []).filter(r => !r.isDeleted && !r.isLocked);
   if (typeof OL.fvBuildVersionLabels === 'function') OL.fvBuildVersionLabels(resources);   // person tags on version cards
 
@@ -6110,6 +6111,32 @@ function placementsInner(resId) {
     ${list.length ? `<button type="button" class="btn tiny" style="margin-top:2px;" onclick="OL.placementAdd('${res.id}')">+ Add another placement</button>` : ''}
     ${multi ? `<div class="small muted" style="margin-top:6px;font-size:10.5px;">Shown on the map in each workflow, with its label. Each workflow holds it once.</div>` : ''}`;
 }
+// Every Zap with paths is split into named map sections: each path's first step starts a section (named from the path's rule, else the step).
+// A Zap you already marked by hand is left alone, and a Zap is only looked at once (autoSplitDone), so merging a section back stays merged.
+// Only the map changes; the Zap and its links are untouched. Returns how many sections it started.
+export function fvAutoSplitAll(resources) {
+  let made = 0, changed = false;
+  (resources || []).forEach((res) => {
+    if (!res || res.type !== 'Zap' || res.autoSplitDone || res.isDeleted) return;
+    const all = res.steps || [];
+    if (!all.length) return;
+    res.autoSplitDone = true; changed = true;
+    if (all.some((st) => typeof st.mapSection === 'string' && st.mapSection.trim())) return;
+    const byId = new Map(all.map((st) => [String(st.id), st]));
+    const rid = String(res.id); const first = String(all[0].id);
+    const picks = new Map();
+    all.forEach((st) => {
+      const ls = ((st.logic && st.logic.out) || []).filter((l) => l && l.targetId);
+      const tg = [];
+      ls.forEach((l) => { const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0 || String(l.targetId).substring(0, ix) !== rid) return; const t = String(l.targetId).substring(ix + 1); if (byId.has(t) && t !== String(st.id) && !tg.some((x) => x.t === t)) tg.push({ t, rule: String(l.rule || '').trim() }); });
+      if (tg.length < 2) return;
+      tg.forEach(({ t, rule }) => { const ts = byId.get(t); if (t === first || ts.hideOnMap || picks.has(t)) return; picks.set(t, rule && rule.length <= 48 ? rule : String(ts.name || ts.label || 'Path').trim() || 'Path'); });
+    });
+    picks.forEach((name, t) => { const ts = byId.get(t); ts.mapSection = name; ts.autoSection = true; made++; });
+  });
+  if (changed && typeof OL.persist === 'function') OL.persist();
+  return made;
+}
 // Place every resource that is not on the map yet next to the resources it is connected to (hand-off links, webhooks, references)
 export function fvAutoPlaceAll() {
   const data = plcData();
@@ -11256,7 +11283,7 @@ Object.assign(window.OL, {
     _fvToggleWb, _fvPopulateWb, _fvHookNote, _fvHookNoteText,
     _fvRenderWbItems, _fvFilterWb, _fvWbDragStart, _fvSetupRailScroll,
     _fvUnmapResource, _fvHandleCanvasClick, closeInspectorPanel, _fvSelectStep,
-    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, fvAutoPlaceAll, fvDropPart, fvRenderUnplaced, placementWhenText, getPlacements,
+    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, fvAutoPlaceAll, fvAutoSplitAll, fvDropPart, fvRenderUnplaced, placementWhenText, getPlacements,
     _fvToggleStepsPanel, _fvRenderListStep, fvSearch, fvNextMatch,
     fvPrevMatch, fvActivateMatch, fvClearSearch, fvToggleConnections,
     _fvSetupZoom, fvZoom, handleSidebarSearch, getStepIcon,
