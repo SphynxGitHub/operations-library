@@ -2853,7 +2853,7 @@ export function _fvRenderSteps(resources) {
                 const sx = byId.get(x); const i = r2.steps.indexOf(sx);
                 const outs = ((sx.logic && sx.logic.out) || []).map(o => { const k2 = o && o.targetId ? OL._refSplitIdx(String(o.targetId)) : -1; return k2 >= 0 && String(o.targetId).substring(0, k2) === rid ? String(o.targetId).substring(k2 + 1) : null; }).filter(t => t && byId.has(t) && t !== x);
                 const nxt = outs.length ? outs : (!sx.noAutoNext && r2.steps[i + 1] ? [String(r2.steps[i + 1].id)] : []);
-                if (nxt.length > 1) continue;   // the start stops where the paths split: path A / path B come in only when a line points at them
+                // a picked step brings the steps that follow it; sections end where the paths split, so that stops at the section's edge
                 nxt.forEach(t => q.push(t));
               }
             });
