@@ -2596,6 +2596,11 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
         let te = null;
         if (String(tr) === String(sres.id)) te = byId.get(`fv-step-${myKey}-${ts}`);
         if (!te) for (const c of (copies.get(String(tr)) || [])) { const e = byId.get(`fv-step-${fvDomKey(c)}-${ts}`); if (e) { te = e; break; } }
+        if (!te && o._hookdir && String(tr) !== String(sres.id)) {   // a hand-off that lands on a hidden first step (a catch hook): the process hangs under the step that starts it, at its first drawn step
+          let top = null;
+          for (const c of (copies.get(String(tr)) || [])) (c.steps || []).forEach((cs) => { const e = byId.get(`fv-step-${fvDomKey(c)}-${cs.id}`); if (e && (!top || tp(e) < tp(top))) top = e; });
+          te = top;
+        }
         te = cardOf(te); if (!te || te === fe) return;
         if (!n.tgts.includes(te)) n.tgts.push(te);
       });
