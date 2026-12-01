@@ -3389,7 +3389,7 @@ export function _fvRenderSteps(resources) {
               div.innerHTML = `
                 
                 ${typeof OL.fvFlagHtml === 'function' ? OL.fvFlagHtml(step, res) : ''}
-                <button type="button" class="fv-next-add" title="Where this step goes next: a step, a section or another process" aria-label="Where this step goes next" onclick="event.stopPropagation(); OL.fvNextPaths('${res.id}','${step.id}','${res._inst || ''}')">+</button>
+                <button type="button" class="fv-next-add" title="Where this step goes next: a step, a section or another process" aria-label="Where this step goes next" onclick="event.stopPropagation(); OL.fvNextPop('${res.id}','${step.id}', event)">+</button>
                 <div class="fv-step-card-accent" style="background:${tc.color};"></div>
                 ${typeof OL.fvJumpRowsIn === 'function' ? OL.fvJumpRowsIn(step, res) : ''}
                 <div class="fv-step-card-body" onclick="event.stopPropagation();OL._fvSelectStep('${res.id}','${step.id}','${res._inst || ''}')">
