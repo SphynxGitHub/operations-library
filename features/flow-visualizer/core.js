@@ -3140,7 +3140,7 @@ export function _fvRenderSteps(resources) {
         const g = gapFor(r, rLayout) + sideOfRes(r);
         const _span = maxOff * (CARD_W + g) + CARD_W + COL_GAP + sideOfRes(r);
         // a process stacked under its caller must still end inside the visible width: slide it left just enough, never past the left padding
-        if (_under && !(r._hand || r._inst) && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
+        if (_under && !(r._hand || r._inst || r._secStart) && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
           const _room = fvLayoutWidth() - PAD_X - (_span - COL_GAP) - (OL._fv._clampExtra || 0);
           OL._fv._hadUnder = true;
           _baseX = Math.max(PAD_X, Math.min(_baseX, _room));
