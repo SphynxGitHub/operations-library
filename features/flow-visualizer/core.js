@@ -3249,7 +3249,6 @@ export function _fvRenderSteps(resources) {
             const mine = new Set((r.steps || []).map(ts => String(ts.id)));
             const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => { const k = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return k > 0 && String(l.targetId).substring(0, k) === String(r.id) && mine.has(String(l.targetId).substring(k + 1)); })
               || (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).some((j) => j && String(j.resId) === String(r.id) && j.stepId && mine.has(String(j.stepId))));
-            (OL._fv._dbg = OL._fv._dbg || []).push({r: r.id, from: r._handFrom, hit: hit && hit.id, mine: [...mine].join(','), jumps: (c.steps || []).map(st => (OL.fvJumpsOf(st) || []).map(j => j.resId + '/' + j.stepId).join(';')).join('|')});
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; }
           }
         }
@@ -3262,7 +3261,6 @@ export function _fvRenderSteps(resources) {
           OL._fv._hadUnder = true;
           _baseX = Math.max(PAD_X, Math.min(_baseX, _room));
         }
-        if (r._hand) (OL._fv._dbg = OL._fv._dbg || []).push({fin: r.id, baseX: _baseX, under: _under, cfgBase: [...resBaseX.entries()].map(([k, v]) => fvDomKey(k).slice(-14) + ':' + v).join(' ')});
         resBaseX.set(r, _baseX);
         resGap.set(r, g);
         if (_under) cumX = Math.max(cumX, _baseX + _span); else cumX += _span;
@@ -4189,8 +4187,14 @@ export function _fvDrawStepConnections(resources) {
       const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(ij.res)}-${ij.step.id}"]`);
       const tRes = (OL.getCurrentProjectData().resources || []).find((r) => String(r.id) === String(ij.c.resId));
       const tStepId = ij.c.stepId || (tRes && (tRes.steps || [])[0] && tRes.steps[0].id);
-      const tEl = tStepId ? (canvas.querySelector(`[id="fv-step-${ij.c.resId}-${tStepId}"]`) || canvas.querySelector(`[id^="fv-step-${ij.c.resId}~"][id$="-${tStepId}"]`)) : null;
-      if (!fEl || !tEl) return;
+      let tEl = tStepId ? (canvas.querySelector(`[id="fv-step-${ij.c.resId}-${tStepId}"]`) || canvas.querySelector(`[id^="fv-step-${ij.c.resId}~"][id$="-${tStepId}"]`)) : null;
+      if (!fEl) return;
+      // the picked step may be hidden on the map (a trigger): the line then goes to the first drawn card of that copy below the source
+      if (!tEl) {
+        const _ft = parseFloat(fEl.style.top) || 0;
+        tEl = [...canvas.querySelectorAll(`[id^="fv-step-${ij.c.resId}~"]`)].filter((e) => e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0] || null;
+      }
+      if (!tEl) return;
       const fl = parseFloat(fEl.style.left) || 0, ft = parseFloat(fEl.style.top) || 0, fw = fEl.offsetWidth || 180, fh = fEl.offsetHeight || 80;
       const tl = parseFloat(tEl.style.left) || 0, tt = parseFloat(tEl.style.top) || 0, tw = tEl.offsetWidth || 180, th = tEl.offsetHeight || 80;
       if (tl >= fl + fw + 8) { const x1 = fl + fw, y1 = ft + fh / 2, x2 = tl, y2 = tt + th / 2, mx = Math.round(x1 + (x2 - x1) / 2); add(`M${x1} ${y1} H${mx} V${y2} H${x2}`, false); }
