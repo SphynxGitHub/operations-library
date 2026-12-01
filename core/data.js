@@ -7,6 +7,9 @@ import { realFetch, previewFetchGuard, isPreviewActive, notifyPreviewBlocked } f
 import { stampChangedResources } from './change-stamps.js';
 import { BLOB_FIELDS, splitBlobs } from './resource-blobs.js';
 import { merge3 } from './merge3.js';
+import { stampNewTasks } from './task-creator.js';
+
+const SESSION_START = new Date().toISOString();
 
 // ---- small value helpers used throughout the data layer ----
 export const val = (v) => (v === undefined || v === null) ? "" : v;
@@ -384,6 +387,18 @@ function persistNow() {
                 // Make sure this project's heavy resource fields (edit history, email bodies, form details) are loaded before saving, so
                 // an unloaded copy can never be written over what is stored. (Normally already done when the project was opened.)
                 try { await hydrateClientBlobs(activeId); } catch (e) { /* falls back to saving everything on the project row */ }
+
+                // Record who made any new task, by comparing with the copy last read from or saved to the database.
+                try {
+                    const base = rowBases.get(activeId);
+                    if (base) {
+                        const savedIds = new Set((JSON.parse(base).project_data?.clientTasks || []).map((t) => String(t?.id)));
+                        stampNewTasks(client.projectData?.clientTasks, savedIds, getCurrentUserName(), new Date().toISOString(), SESSION_START);
+                    }
+                } catch (creatorErr) {
+                    console.error('Could not record who created a new task:', creatorErr);
+                    showSyncErrorToast('A new task was saved without recording who created it.');
+                }
 
                 const clientCopy = JSON.parse(JSON.stringify(client));
                 if (clientCopy.projectData) {

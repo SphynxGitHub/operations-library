@@ -1,4 +1,5 @@
 import { esc, uid, state, db, updateAndSync, loadFullClient, switchClient, getBusinessScopedClients } from '../../core/data.js';
+import { creatorLabel } from '../../core/task-creator.js';
 import { nextAvailableDayKey, taskEstimatedHours, memberDayHours, dailyLoadHours, taskDaySlots, taskRemainingSlots, workdayGoneHours } from '../../core/scheduling.js';
 import { findRequestForTask } from '../../core/request-links.js';
 import { requestIdsForTask, taskAppliesToRequest, linksForTask, addLink, removeLink, removeResourceFromLink } from '../../core/task-links.js';
@@ -2708,6 +2709,8 @@ OL.renderInContextTaskModal = function(client, task) {
                         <div><strong class="muted">Total Logged Time:</strong> <span style="color:var(--accent); font-weight:bold;">${Number(task.loggedHours || 0).toFixed(2)}h</span></div>
                         <div><strong class="muted">Deliverable Category:</strong> ${esc(task.category || 'General')}</div>
                         <div><strong class="muted">Task ID:</strong> <span class="monospace">${esc(task.id)}</span></div>
+                        <div><strong class="muted">Task Created:</strong> ${task.createdAt && !isNaN(new Date(task.createdAt)) ? esc(new Date(task.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) : 'Not recorded'}</div>
+                        <div><strong class="muted">Created By:</strong> ${esc(creatorLabel(task))}</div>
                     </div>
 
                     ${OL.renderTaskTimeLogHTML ? OL.renderTaskTimeLogHTML(task) : ''}
