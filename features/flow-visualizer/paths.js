@@ -595,12 +595,17 @@ export function openNextPop(resId, stepId, ev) {
   const parts = res.type === 'Zap' ? mapSectionParts(res) : [];
   // only processes (multi-step Zaps and Workflows), not the assets (emails, forms, scheduling pages) that also have steps
   const procs = targetsFor(resId).filter((x) => { if (x.id === String(resId)) return false; const r = resById(x.id); return r && (r.type === 'Zap' || r.type === 'Workflow') && (r.steps || []).length >= 2; });
+  // the choices, kept as data so the search box can filter them
+  const choices = [];
+  const add = (g, v, t) => choices.push({ g, v, t: String(t).slice(0, 90) });
+  add('Add new', 'new:step', 'A new step after this one'); add('Add new', 'new:section', 'A new section after this one'); add('Add new', 'new:process', 'A new process (top)');
+  if (parts.length >= 2) parts.forEach((pt) => add('Sections of this process', 'sec:' + pt.startId, 'Section: ' + (pt.name || 'Start')));
+  live.forEach((x) => add('Steps of this process', 'step:' + x.id, `${(res.steps || []).indexOf(x) + 1}. ${x.name || 'Unnamed step'}`));
+  add('This step', 'loop:', 'This step again (loop)');
+  procs.forEach((x) => add('The top of another process', 'proc:' + x.id, `${x.name}${x.workflow ? '  ·  ' + x.workflow : ''}`));
+  const optHtml = (list, sel) => { let out = '', g = null; list.forEach((o) => { if (o.g !== g) { if (g !== null) out += '</optgroup>'; out += `<optgroup label="${esc(o.g)}">`; g = o.g; } out += `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`; }); return out + (g !== null ? '</optgroup>' : ''); };
+  const dest = optHtml(choices, 'new:step');
   const opt = (v, t) => `<option value="${esc(v)}">${esc(String(t).slice(0, 80))}</option>`;
-  let dest = `<optgroup label="Add new">${opt('new:step', 'A new step after this one')}${opt('new:section', 'A new section after this one')}${opt('new:process', 'A new process (top)')}</optgroup>`;
-  if (parts.length >= 2) dest += `<optgroup label="Sections of this process">${parts.map((pt) => opt('sec:' + pt.startId, 'Section: ' + (pt.name || 'Start'))).join('')}</optgroup>`;
-  if (live.length) dest += `<optgroup label="Steps of this process">${live.map((x, i) => opt('step:' + x.id, `${(res.steps || []).indexOf(x) + 1}. ${x.name || 'Unnamed step'}`)).join('')}</optgroup>`;
-  dest += `<option value="loop:">This step again (loop)</option>`;
-  if (procs.length) dest += `<optgroup label="The top of another process">${procs.map((x) => opt('proc:' + x.id, `${x.name}${x.workflow ? '  ·  ' + x.workflow : ''}`)).join('')}</optgroup>`;
   const trigs = TRIGGERS.filter((t) => !['segment', 'answer', 'custom'].includes(t.key));
   const when = trigs.map((t) => opt(t.key, t.key === 'always' ? 'Always (when this step is done)' : t.label)).join('') + opt('custom', 'A condition I describe...');
   const existing = pathsOf(resId, c.step).filter((x) => x.destRes || x.loop);
@@ -616,7 +621,7 @@ export function openNextPop(resId, stepId, ev) {
   pop.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">Where it goes next</div><div class="tiny muted" style="margin-bottom:4px;">${esc(String(c.step.name || 'This step').slice(0, 60))}</div>
     ${grpSel}
     ${exRows ? `<div class="tiny muted" style="margin:6px 0 2px;font-weight:600;">Already goes to</div>${exRows}<div id="${NP_ID}-mode" style="margin:10px 0 0;font-weight:700;">Add a parallel branch</div>` : ''}
-    <label style="${lab}">Go to</label><select id="${NP_ID}-dest" class="modal-input tiny" style="${inp}">${dest}</select>
+    <label style="${lab}">Go to</label><input id="${NP_ID}-find" type="search" class="modal-input tiny" style="${inp};margin-bottom:6px;" placeholder="Search steps, sections and processes..." autocomplete="off"><select id="${NP_ID}-dest" size="7" class="modal-input tiny" style="${inp}">${dest}</select>
     <div id="${NP_ID}-namewrap" style="display:none;"><label style="${lab}" id="${NP_ID}-namelab">Name</label><input id="${NP_ID}-name" type="text" class="modal-input tiny" style="${inp}" maxlength="80" placeholder="Name"></div>
     <label style="${lab}">When</label><select id="${NP_ID}-when" class="modal-input tiny" style="${inp}">${when}</select>
     <input id="${NP_ID}-text" type="text" class="modal-input tiny" style="${inp};display:none;margin-top:6px;" maxlength="120" placeholder="e.g. Household not found">
@@ -626,6 +631,12 @@ export function openNextPop(resId, stepId, ev) {
   const q = (k) => document.getElementById(`${NP_ID}-${k}`);
   const syncDest = () => { const v = q('dest').value; const isNew = v.startsWith('new:'); q('namewrap').style.display = isNew ? '' : 'none'; if (isNew) { q('namelab').textContent = v === 'new:step' ? 'Name of the new step' : v === 'new:section' ? 'Name of the new section' : 'Name of the new process'; } };
   q('dest').onchange = syncDest;
+  q('find').oninput = () => {
+    const w = q('find').value.trim().toLowerCase(); const keep = q('dest').value;
+    const list = w ? choices.filter((o) => (o.t + ' ' + o.g).toLowerCase().includes(w)) : choices;
+    q('dest').innerHTML = list.length ? optHtml(list, list.some((o) => o.v === keep) ? keep : list[0].v) : '<option value="" disabled selected>Nothing matches</option>';
+    syncDest();
+  };
   q('when').onchange = () => { q('text').style.display = q('when').value === 'custom' ? '' : 'none'; };
   q('x').onclick = closeNextPop;
   const forSel = q('for');
