@@ -4764,18 +4764,20 @@ export function _fvDrawStepConnections(resources) {
     });
   });
   group.appendChild(frag);
-  // Lines that arrive at the same point keep one arrowhead between them (two heads on one spot read as a double arrow)
+  // Lines that arrive at the same point keep one arrowhead between them (two heads on one spot read as a double arrow).
+  // The head goes to the line that runs furthest (it reaches the card), so no line pokes out past the arrowhead.
   {
-    const seen = new Map();
+    const groups = new Map();
     group.querySelectorAll('path[marker-end]').forEach((pa) => {
       const nums = (pa.getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g); if (!nums || nums.length < 2) return;
-      const k = Math.round(+nums[nums.length - 2] / 6) + ',' + Math.round(+nums[nums.length - 1] / 6) + ',' + pa.getAttribute('marker-end');
-      if (seen.has(k)) {
-        // the line that loses its head must stop where the headed one stops, not run on past the arrowhead
-        const hn = (seen.get(k).getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g); const d0 = pa.getAttribute('d') || '';
-        if (hn && hn.length >= 2) { const r = /(-?\d+(?:\.\d+)?)(\s*,?\s*)(-?\d+(?:\.\d+)?)(\s*)$/; if (r.test(d0)) pa.setAttribute('d', d0.replace(r, hn[hn.length - 2] + '$2' + hn[hn.length - 1] + '$4')); }
-        pa.removeAttribute('marker-end');
-      } else seen.set(k, pa);
+      const x = +nums[nums.length - 2], y = +nums[nums.length - 1];
+      const k = Math.round(x / 6) + ',' + Math.round(y / 6) + ',' + pa.getAttribute('marker-end');
+      (groups.get(k) || groups.set(k, []).get(k)).push({ pa, y });
+    });
+    groups.forEach((list) => {
+      if (list.length < 2) return;
+      let keep = list[0]; list.forEach((o) => { if (o.y > keep.y) keep = o; });
+      list.forEach((o) => { if (o !== keep) o.pa.removeAttribute('marker-end'); });
     });
   }
 };
