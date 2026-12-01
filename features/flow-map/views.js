@@ -29,7 +29,7 @@ export function dayText(d) {
 }
 
 // For one resource: { stepId: { day, wait } }. day is counted from the start of the route; wait is the longest wait into the step.
-export function stepDays(res, effOut) {
+export function stepDays(res, effOut, refSplit) {
   const steps = (res.steps || []).filter((s) => s && !s.isArchived);
   const info = new Map(steps.map((s) => [String(s.id), { day: 0, wait: 0 }]));
   for (let pass = 0; pass <= steps.length; pass++) {
@@ -38,8 +38,8 @@ export function stepDays(res, effOut) {
       const from = info.get(String(s.id));
       effOut(s, res).forEach((l) => {
         const ref = String(l.targetId);
-        const k = ref.indexOf('-');
-        if (ref.substring(0, k) !== String(res.id)) return;
+        const k = refSplit(ref);
+        if (k < 0 || ref.substring(0, k) !== String(res.id)) return;
         const to = info.get(ref.substring(k + 1));
         if (!to) return;
         const w = waitDays(l);
@@ -53,7 +53,7 @@ export function stepDays(res, effOut) {
 }
 
 export function createViews(deps) {
-  const { esc, ICON, CHIP, isSel, stepApp, ownersOf, effOut, stepsOf } = deps;
+  const { esc, ICON, CHIP, isSel, stepApp, ownersOf, effOut, stepsOf, refSplit } = deps;
 
   const dataAttrs = (route, st) => `data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"`;
 
@@ -86,7 +86,7 @@ export function createViews(deps) {
       if (!w.routes.length) return;
       const cells = new Map(cols.map((c) => [c.id, []]));
       w.routes.forEach((r) => {
-        const days = stepDays(r.res, effOut);
+        const days = stepDays(r.res, effOut, refSplit);
         const timed = [...days.values()].some((x) => x.day > 0);
         let cur = 'start'; let first = true;
         flatOf(r).forEach((st) => {

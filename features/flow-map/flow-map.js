@@ -192,7 +192,7 @@ const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:cent
 .fm2t-kid:last-child:after{border:0 none;}
 .fm2t-kid:last-child:before{border-right:2px solid ${TREE_LINE};border-radius:0 6px 0 0;}
 .fm2t-kid:first-child:after{border-radius:6px 0 0 0;}
-.fm2t-roots{display:flex;gap:16px;align-items:flex-start;}`;
+.fm2t-roots{display:flex;flex-direction:column;gap:18px;align-items:center;}`;
 const NODE_W = 220;
 
 function treeBody(route) {
@@ -248,7 +248,7 @@ function overview(model) {
 }
 
 let _views = null;
-const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps }));
+const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
 
 function mapHtml(model) {
   if (S.stage === '__overview') return overview(model);
@@ -319,9 +319,10 @@ function panelHtml(model) {
 
 // ---- paths on a route ---------------------------------------------------------------------------------------------------
 const effOutFn = (st, r) => OL()._fvGetEffectiveOut(st, r);
+const refSplitFn = (r) => OL()._refSplitIdx(r);
 
 function pathsPanel(route) {
-  const paths = pathsOf(route.res, effOutFn);
+  const paths = pathsOf(route.res, effOutFn, refSplitFn);
   if (!paths.length) return `<div style="font-size:11px;opacity:.7;">This route has no paths that split on a condition, so there is nothing to switch on or off.</div>`;
   const ticked = tickedPaths(paths, hiddenOf(route));
   const rowsHtml = paths.map((p) => {
@@ -350,7 +351,7 @@ function pathsPanel(route) {
     <div>${rowsHtml}</div>`;
 }
 
-function pathOf(route, key) { return pathsOf(route.res, effOutFn).find((p) => p.key === key) || null; }
+function pathOf(route, key) { return pathsOf(route.res, effOutFn, refSplitFn).find((p) => p.key === key) || null; }
 
 function routeOf(wfId, resId) {
   const d = project();
@@ -362,7 +363,7 @@ function routeOf(wfId, resId) {
 
 async function setPaths(wfId, resId, nextTicked) {
   const { wf, res } = routeOf(wfId, resId);
-  const paths = pathsOf(res, effOutFn);
+  const paths = pathsOf(res, effOutFn, refSplitFn);
   const hidden = hiddenForTicked(paths, nextTicked);
   const before = wf.routeHidden ? JSON.parse(JSON.stringify(wf.routeHidden)) : undefined;
   const map = { ...(wf.routeHidden || {}) };
@@ -578,7 +579,7 @@ function entryHtml() {
   const first = live[0];
   const btn = (id, title, sub) => `<button type="button" data-fm2="pick-entry" data-step="${esc(id)}" style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;"><span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${title}</span><span style="${CHIP}flex-shrink:0;">${esc(sub)}</span></button>`;
   const stepName = (id) => { const x = live.find((y) => String(y.id) === String(id)); return x ? (x.name || 'Untitled step') : ''; };
-  const paths = pathsOf(target, effOutFn);
+  const paths = pathsOf(target, effOutFn, refSplitFn);
   return `<div style="font-size:12px;opacity:.8;">Choose where the flow picks up in <b>${esc(target.name || 'Untitled resource')}</b>.</div>
     <button type="button" data-fm2="pick-back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Choose a different resource</button>
     ${first ? `<div style="display:flex;flex-direction:column;gap:6px;">${btn(first.id, 'The start of the resource', first.name || 'Untitled step')}</div>` : '<div style="font-size:12px;">This resource has no steps yet.</div>'}
@@ -661,7 +662,7 @@ function onClick(ev) {
     const { wf: wfId, res: resId, path: key } = el.dataset;
     return run(async () => {
       const { res } = routeOf(wfId, resId); const wf = routeOf(wfId, resId).wf;
-      const paths = pathsOf(res, effOutFn);
+      const paths = pathsOf(res, effOutFn, refSplitFn);
       const hidden = new Set(((wf.routeHidden || {})[String(res.id)] || []).map(String));
       await setPaths(wfId, resId, toggledTicks(paths, tickedPaths(paths, hidden), key, { all: kind === 'path-all' }));
     });

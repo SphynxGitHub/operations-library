@@ -15,7 +15,8 @@
 
 // effOut(step, res) -> links, as in the rest of the app. Returns the paths in reading order:
 // [{ key, parentId, targetId, name, depth, steps: Set<stepId>, ends: [stepId], nested: [key] }]
-export function pathsOf(res, effOut) {
+// refSplit(ref) -> where the resource id ends in a link target (ids can contain hyphens, so a plain split is wrong).
+export function pathsOf(res, effOut, refSplit) {
   const steps = (res.steps || []).filter((s) => s && !s.isArchived);
   const ids = new Set(steps.map((s) => String(s.id)));
   const rid = String(res.id);
@@ -24,8 +25,8 @@ export function pathsOf(res, effOut) {
   steps.forEach((s) => {
     const list = [];
     effOut(s, res).forEach((l) => {
-      const ref = String(l.targetId); const k = ref.indexOf('-');
-      if (ref.substring(0, k) !== rid) return;
+      const ref = String(l.targetId); const k = refSplit(ref);
+      if (k < 0 || ref.substring(0, k) !== rid) return;
       const to = ref.substring(k + 1);
       if (!ids.has(to) || to === String(s.id)) return;
       list.push({ to, rule: String(l.rule || '').trim(), conditional: !!(l.rule || l.type === 'condition' || (l.types || []).includes('condition')) });
