@@ -3878,6 +3878,42 @@ export function _fvRenderSteps(resources) {
     } catch (e) { console.warn('Fork centring skipped:', e); }
 
 
+    // a process started by a hand-off stands in the same column as the step that starts it, whatever the centring above did to that step
+    {
+      const _done = new Set();
+      allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
+        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
+        ((st.logic && st.logic.out) || []).forEach((l) => {
+          if (!l || !l._hookdir || !l.targetId) return;
+          const k = OL._refSplitIdx(String(l.targetId)); if (k < 1) return;
+          const rid = String(l.targetId).substring(0, k); if (rid === String(c.id)) return;
+          const _ft = parseFloat(fEl.style.top) || 0;
+          const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
+          if (!first) return;
+          const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
+          const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0; if (!dx) return;
+          const _mv = [];
+          canvas.querySelectorAll('.fv-step-card').forEach((e) => {
+            if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
+            _mv.push({ l: parseFloat(e.style.left) || 0, t: parseFloat(e.style.top) || 0 });
+            e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
+          });
+          // the "See ..." cards beside those steps move with them
+          canvas.querySelectorAll('.fv-jump-card').forEach((j) => {
+            const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
+            let own = null;
+            _mv.forEach((m) => { if (jl >= m.l + CARD_W - 4 && jl <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && jt >= m.t - 12 && (!own || m.t > own.t)) own = m; });
+            if (own) j.style.left = (jl + dx) + 'px';
+          });
+          // and so do the arrows drawn to them (positions were taken before the move)
+          const _inCol = (x, y) => _mv.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && y >= m.t - 12);
+          (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
+          (OL._fv._jumpChains || []).forEach((a) => { if (_inCol(a.x - SIDE_W / 2, a.y1) && !a._m) { a.x += dx; a._m = 1; } });
+          (OL._fv._jumpReturns || []).forEach((a) => { if (_inCol(a.x1 - SIDE_W / 2, a.y1) && !a._m) { a.x1 += dx; a._m = 1; } });
+        });
+      }));
+    }
+
     // Steps are one flow, not one column per process: a stack of cards (a lane) that would sit on another process's cards moves sideways into a
     // column that is free at its height, preferring the column of whatever sits straight above it, then the left-most free column.
     try {
@@ -3949,41 +3985,6 @@ export function _fvRenderSteps(resources) {
       if (host) host.style.marginLeft = Math.max(0, Math.round((wrapW - (maxX + PAD_X) * (OL._fv.zoom || 1)) / 2)) + 'px';
     }
 
-    // a process started by a hand-off stands in the same column as the step that starts it, whatever the centring above did to that step
-    {
-      const _done = new Set();
-      allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
-        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
-        ((st.logic && st.logic.out) || []).forEach((l) => {
-          if (!l || !l._hookdir || !l.targetId) return;
-          const k = OL._refSplitIdx(String(l.targetId)); if (k < 1) return;
-          const rid = String(l.targetId).substring(0, k); if (rid === String(c.id)) return;
-          const _ft = parseFloat(fEl.style.top) || 0;
-          const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
-          if (!first) return;
-          const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return; _done.add(pre);
-          const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0; if (!dx) return;
-          const _mv = [];
-          canvas.querySelectorAll('.fv-step-card').forEach((e) => {
-            if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
-            _mv.push({ l: parseFloat(e.style.left) || 0, t: parseFloat(e.style.top) || 0 });
-            e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
-          });
-          // the "See ..." cards beside those steps move with them
-          canvas.querySelectorAll('.fv-jump-card').forEach((j) => {
-            const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
-            let own = null;
-            _mv.forEach((m) => { if (jl >= m.l + CARD_W - 4 && jl <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && jt >= m.t - 12 && (!own || m.t > own.t)) own = m; });
-            if (own) j.style.left = (jl + dx) + 'px';
-          });
-          // and so do the arrows drawn to them (positions were taken before the move)
-          const _inCol = (x, y) => _mv.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && y >= m.t - 12);
-          (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
-          (OL._fv._jumpChains || []).forEach((a) => { if (_inCol(a.x - SIDE_W / 2, a.y1) && !a._m) { a.x += dx; a._m = 1; } });
-          (OL._fv._jumpReturns || []).forEach((a) => { if (_inCol(a.x1 - SIDE_W / 2, a.y1) && !a._m) { a.x1 += dx; a._m = 1; } });
-        });
-      }));
-    }
     OL._fvDrawStepConnections(allActiveResources);
   });
 };
