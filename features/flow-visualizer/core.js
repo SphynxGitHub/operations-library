@@ -6452,7 +6452,8 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         // a condition whose branch is the next section of this same Zap (listed right below) nests that whole section under the branch point
         const _nextSection = isCond && String(tRes.id) === String(res.id) && tRes.type === 'Zap' && window._fvListedKeys && window._fvListedKeys.has(`${tRes.id}-${tStep.id}`)
             ? mapSectionParts(tRes.steps ? tRes : res).find(pt => pt.ids.has(String(tStep.id)) && !pt.ids.has(String(step.id))) : null;
-        if (!_me && isCond && (_inThisSection || _nextSection)) {
+        // (in the flow's shape only a hand-off to a step this workflow does not list is shown nested here, as the step it starts)
+        if (_me ? (isCond && rule._hookdir && !window._fvTree.info.has(_tk) && String(tRes.id) !== String(res.id) && !tStep.alwaysRuns) : (isCond && (_inThisSection || _nextSection))) {
             hasNesting = true;
             const ruleText = rule.rule && rule.rule.trim() ? rule.rule.trim() : 'Conditional';
 
