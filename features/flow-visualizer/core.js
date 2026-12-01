@@ -4066,6 +4066,23 @@ export function _fvRenderSteps(resources) {
       if (host) host.style.marginLeft = Math.max(0, Math.round((wrapW - (maxX + PAD_X) * (OL._fv.zoom || 1)) / 2)) + 'px';
     }
 
+    // a copy drawn for a pick stands in the same column as the step that leads to it (the centring above may have moved that step)
+    {
+      const _done = new Set();
+      (OL._fv._inlineJumps || []).forEach((ij) => {
+        const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(ij.res)}-${ij.step.id}"]`); if (!fEl) return;
+        const _ft = parseFloat(fEl.style.top) || 0;
+        const first = [...canvas.querySelectorAll(`[id^="fv-step-${ij.c.resId}~"]`)].filter((e) => e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
+        if (!first) return;
+        const pre = first.id.slice(0, first.id.lastIndexOf('-') + 1); if (_done.has(pre)) return;
+        const l0 = parseFloat(first.style.left) || 0, dx = (parseFloat(fEl.style.left) || 0) - l0;
+        _done.add(pre); if (!dx) return;
+        canvas.querySelectorAll('.fv-step-card').forEach((e) => {
+          if (!e.id.startsWith(pre) || Math.abs((parseFloat(e.style.left) || 0) - l0) > 2) return;
+          e.style.left = ((parseFloat(e.style.left) || 0) + dx) + 'px';
+        });
+      });
+    }
     OL._fvDrawStepConnections(allActiveResources);
   });
 };
