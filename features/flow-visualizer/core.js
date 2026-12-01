@@ -2772,6 +2772,27 @@ export function _fvRenderSteps(resources) {
           wfRes.push(inst);
         } });
       });
+      // A hand-off to another section of the same Zap is drawn in place: that section is added to this workflow too (wherever else it is
+      // assigned), so the steps are shown here instead of being cut off with a tag.
+      for (let _pass = 0, _grew = true; _grew && _pass < 8; _pass++) {
+        _grew = false;
+        wfRes.slice().forEach(inst => {
+          if (!inst._inst) return;
+          const base = resources.find(r => String(r.id) === String(inst.id)); if (!base) return;
+          const parts = _secOf(base); if (parts.length < 2) return;
+          (inst.steps || []).forEach(st => {
+            if (st.hideOnMap && !OL._fv.showHiddenSteps) return;
+            ((st.logic && st.logic.out) || []).forEach(l => {
+              if (!l.targetId) return;
+              const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0 || String(l.targetId).substring(0, ix) !== String(base.id)) return;
+              const tid = String(l.targetId).substring(ix + 1);
+              const part = parts.find(pt => pt.ids.has(tid)); if (!part || part.ids.has(String(st.id))) return;
+              if (wfRes.some(x => String(x.id) === String(base.id) && String(x._secStart) === String(part.startId))) return;
+              wfRes.push(fvSectionInstance(base, part, parts.indexOf(part), wf.id)); _grew = true;
+            });
+          });
+        });
+      }
       if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.
