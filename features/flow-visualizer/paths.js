@@ -170,10 +170,10 @@ function addPath(resId, stepId) {
   commit(resId, stepId);
 }
 
-function removePath(resId, stepId, key, confirmed) {
+function removePath(resId, stepId, key) {
   const c = ctx(resId, stepId); if (!c) return;
   const p = pathByKey(resId, c.step, key); if (!p) return;
-  if (!confirmed && !confirm('Remove this path?')) return;
+  if (!confirm('Remove this path?')) return;
   if (p.src === 'out') { c.step.logic.out.splice(Number(key.slice(2)), 1); c.step.noAutoNext = true; }
   else rawRemoveJump(c.step, p.ref.id);
   commit(resId, stepId);
@@ -384,7 +384,7 @@ function destMenu(resId, step, p, mid) {
     if (mine) body += item('repeat', 'This step again (loop)', `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','__self__')`, { on: p.loop, q: 'this step again loop repeat' });
     else body += item('corner-up-right', 'Top of the process', `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','')`, { on: String(p.destRes) === pr.id && !p.destStep, q: `${res.name} top of the process` });
     // the sections of that process, by name: choosing one points the path at the section's first step
-    const _parts = res.type === 'Zap' ? mapSectionParts(res, true) : [];
+    const _parts = res.type === 'Zap' ? mapSectionParts(res) : [];
     if (_parts.length >= 2) {
       body += group(`Sections of ${(res.name || 'this process').slice(0, 40)}`);
       _parts.forEach((pt) => {
@@ -603,140 +603,12 @@ export function groupEditor(resId, step) {
   return `${chip}${pick}${note}<div class="tiny muted" style="margin-top:6px;">Steps with the same group name, in any process, are shown as one card on the map.</div>`;
 }
 
-
-// ---- the (+) under a card: pick or add where this step goes next, with its condition and timing -----------------------------------
-const NP_ID = 'fvp-next-pop';
-function closeNextPop() { const e = document.getElementById(NP_ID); if (e) e.remove(); document.removeEventListener('keydown', npKey, true); document.removeEventListener('mousedown', npOutside, true); }
-function npKey(e) { if (e.key === 'Escape') closeNextPop(); }
-function npOutside(e) { const p = document.getElementById(NP_ID); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('.fv-next-add'))) closeNextPop(); }
-export function openNextPop(resId, stepId, ev) {
-  const c = ctx(resId, stepId); if (!c) throw new Error('Step not found for the next-step menu');
-  closeNextPop();
-  const res = c.res;
-  const live = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(stepId));
-  const parts = res.type === 'Zap' ? mapSectionParts(res, true) : [];
-  // only processes (multi-step Zaps and Workflows), not the assets (emails, forms, scheduling pages) that also have steps
-  const procs = targetsFor(resId).filter((x) => { if (x.id === String(resId)) return false; const r = resById(x.id); return r && (r.type === 'Zap' || r.type === 'Workflow') && (r.steps || []).length >= 2; });
-  // the choices, kept as data so the search box can filter them
-  const choices = [];
-  const add = (g, v, t) => choices.push({ g, v, t: String(t) });
-  add('Add new', 'new:step', 'A new step after this one'); add('Add new', 'new:section', 'A new section after this one'); add('Add new', 'new:process', 'A new process (top)');
-  if (parts.length >= 2) parts.forEach((pt) => add('Sections of this process', 'sec:' + pt.startId, 'Section: ' + (pt.name || 'Start')));
-  live.forEach((x) => add('Steps of this process', 'step:' + x.id, `${(res.steps || []).indexOf(x) + 1}. ${x.name || 'Unnamed step'}`));
-  add('This step', 'loop:', 'This step again (loop)');
-  procs.forEach((x) => {
-    const pr = resById(x.id); const nm = String(x.name).replace(/\s*\(this process\)$/, '');
-    add('Other processes: top', 'proc:' + x.id, `${nm}${x.workflow ? '  ·  ' + x.workflow : ''}`);
-    const pp = pr && pr.type === 'Zap' ? mapSectionParts(pr, true) : [];
-    if (pp.length >= 2) pp.forEach((pt) => add('Other processes: sections', 'psec:' + x.id + '|' + pt.startId, `${nm} › Section: ${pt.name || 'Start'}`));
-    (pr.steps || []).forEach((st, i) => { if (st && !st.isArchived) add('Other processes: steps', 'pstep:' + x.id + '|' + st.id, `${nm} › ${i + 1}. ${st.name || 'Unnamed step'}`); });
-  });
-  const optHtml = (list, sel) => { let out = '', g = null; list.forEach((o) => { if (o.g !== g) { if (g !== null) out += '</optgroup>'; out += `<optgroup label="${esc(o.g)}">`; g = o.g; } out += `<option value="${esc(o.v)}" title="${esc(o.t)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`; }); return out + (g !== null ? '</optgroup>' : ''); };
-  const shown = (w) => (w ? choices.filter((o) => (o.t + ' ' + o.g).toLowerCase().includes(w)) : choices.filter((o) => o.g !== 'Other processes: steps'));   // the steps of every other process appear once you search
-  const dest = optHtml(shown(''), 'new:step');
-  const opt = (v, t) => `<option value="${esc(v)}">${esc(String(t).slice(0, 80))}</option>`;
-  const trigs = TRIGGERS.filter((t) => !['segment', 'answer', 'custom'].includes(t.key));
-  const when = trigs.map((t) => opt(t.key, t.key === 'always' ? 'Always (when this step is done)' : t.label)).join('') + opt('custom', 'A condition I describe...');
-  const existing = pathsOf(resId, c.step).filter((x) => x.destRes || x.loop);
-  const exRows = existing.map((x) => `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);" data-np-key="${esc(x.key)}"><div style="flex:1;min-width:0;"><div class="tiny muted">${esc(trigText(x.trig, c.step) || 'Always')}${waitText(x.wait.v, x.wait.u) ? ' · ' + esc(waitText(x.wait.v, x.wait.u)) : ''}</div><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;">${esc(destText(resId, stepId, x))}</div></div><button type="button" class="btn tiny soft" data-np-replace="${esc(x.key)}">Replace</button><button type="button" class="btn tiny soft" data-np-remove="${esc(x.key)}">Remove</button></div>`).join('');
-  // a combined card stands for several steps: say which one this menu is for
-  let grp = [];
-  try { const card = ev && ev.target && ev.target.closest && ev.target.closest('[data-np]'); if (card) grp = JSON.parse(card.getAttribute('data-np')) || []; } catch (e) { throw new Error('Could not read the steps of this group: ' + e.message); }
-  const grpSel = grp.length > 1 ? `<label style="display:block;margin:6px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);">This group has ${grp.length} steps. The menu is for</label><select id="${NP_ID}-for" class="modal-input tiny" style="width:100%;">${grp.map((g) => `<option value="${esc(g.r)}|${esc(g.s)}" ${String(g.s) === String(stepId) && String(g.r) === String(resId) ? 'selected' : ''}>${esc(g.p ? g.p + ' › ' : '')}${esc(g.n)}</option>`).join('')}</select>` : '';
-  const pop = document.createElement('div'); pop.id = NP_ID;
-  pop.style.cssText = 'position:fixed;z-index:10070;width:640px;max-width:94vw;padding:16px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.55);color:var(--text-main);font-size:12.5px;';
-  const lab = 'display:block;margin:10px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);';
-  const inp = 'width:100%;';
-  pop.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">Where it goes next</div><div class="tiny muted" style="margin-bottom:4px;">${esc(String(c.step.name || 'This step').slice(0, 60))}</div>
-    ${grpSel}
-    ${exRows ? `<div class="tiny muted" style="margin:6px 0 2px;font-weight:600;">Already goes to</div>${exRows}<div id="${NP_ID}-mode" style="margin:10px 0 0;font-weight:700;">Add a parallel branch</div>` : ''}
-    <label style="${lab}">Go to</label><input id="${NP_ID}-find" type="search" class="modal-input tiny" style="${inp};margin-bottom:6px;" placeholder="Search steps, sections and processes..." autocomplete="off"><select id="${NP_ID}-dest" size="7" class="modal-input tiny" style="${inp}">${dest}</select>
-    <div id="${NP_ID}-full" class="tiny" style="margin-top:6px;font-weight:600;word-break:break-word;min-height:16px;"></div>
-    <div id="${NP_ID}-namewrap" style="display:none;"><label style="${lab}" id="${NP_ID}-namelab">Name</label><input id="${NP_ID}-name" type="text" class="modal-input tiny" style="${inp}" maxlength="80" placeholder="Name"></div>
-    <label style="${lab}">When</label><select id="${NP_ID}-when" class="modal-input tiny" style="${inp}">${when}</select>
-    <input id="${NP_ID}-text" type="text" class="modal-input tiny" style="${inp};display:none;margin-top:6px;" maxlength="120" placeholder="e.g. Household not found">
-    <label style="${lab}">After (timing)</label><div style="display:flex;gap:6px;"><input id="${NP_ID}-n" type="number" min="0" class="modal-input tiny" style="width:80px;" placeholder="0"><select id="${NP_ID}-u" class="modal-input tiny" style="flex:1;">${UNITS.map((u) => `<option value="${u}" ${u === 'days' ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button type="button" class="btn tiny soft" id="${NP_ID}-x">Cancel</button><button type="button" class="btn tiny primary" id="${NP_ID}-ok">Add path</button></div>`;
-  document.body.appendChild(pop);
-  const q = (k) => document.getElementById(`${NP_ID}-${k}`);
-  const syncDest = () => { const v = q('dest').value; const so = q('dest').selectedOptions[0]; q('full').textContent = so ? so.textContent : ''; const isNew = v.startsWith('new:'); q('namewrap').style.display = isNew ? '' : 'none'; if (isNew) { q('namelab').textContent = v === 'new:step' ? 'Name of the new step' : v === 'new:section' ? 'Name of the new section' : 'Name of the new process'; } };
-  q('dest').onchange = syncDest;
-  q('find').oninput = () => {
-    const w = q('find').value.trim().toLowerCase(); const keep = q('dest').value;
-    const list = shown(w);
-    q('dest').innerHTML = list.length ? optHtml(list, list.some((o) => o.v === keep) ? keep : list[0].v) : '<option value="" disabled selected>Nothing matches</option>';
-    syncDest();
-  };
-  q('when').onchange = () => { q('text').style.display = q('when').value === 'custom' ? '' : 'none'; };
-  q('x').onclick = closeNextPop;
-  const forSel = q('for');
-  if (forSel) forSel.onchange = () => { const [r2, s2] = forSel.value.split('|'); const fake = { target: ev.target }; openNextPop(r2, s2, fake); };
-  let replaceKey = '';
-  pop.querySelectorAll('[data-np-replace]').forEach((b) => { b.onclick = () => {
-    replaceKey = b.getAttribute('data-np-replace'); const ex = existing.find((x) => x.key === replaceKey); if (!ex) throw new Error('Path not found');
-    const m = q('mode'); if (m) m.textContent = 'Replace this path'; q('ok').textContent = 'Replace path';
-    q('when').value = ex.trig.kind === 'custom' ? 'custom' : (trigs.some((t) => t.key === ex.trig.kind) ? ex.trig.kind : 'always'); q('when').onchange();
-    if (ex.trig.kind === 'custom') q('text').value = ex.trig.text || '';
-    q('n').value = Number(ex.wait.v) > 0 ? ex.wait.v : ''; if (UNITS.includes(ex.wait.u)) q('u').value = ex.wait.u;
-    pop.querySelectorAll('[data-np-key]').forEach((r) => { r.style.background = r.getAttribute('data-np-key') === replaceKey ? 'rgba(61,217,197,.12)' : ''; });
-  }; });
-  pop.querySelectorAll('[data-np-remove]').forEach((b) => { b.onclick = () => { const k = b.getAttribute('data-np-remove'); const ex = existing.find((x) => x.key === k); if (ex && confirm('Remove the path to ' + destText(resId, stepId, ex) + '?')) { removePath(resId, stepId, k, true); closeNextPop(); } }; });
-  q('ok').onclick = () => { try { applyNextPop(resId, stepId, { key: replaceKey, dest: q('dest').value, name: q('name').value, when: q('when').value, text: q('text').value, n: q('n').value, u: q('u').value }); closeNextPop(); } catch (err) { alert(err.message); throw err; } };
-  const r = (ev && ev.target && ev.target.getBoundingClientRect) ? ev.target.getBoundingClientRect() : { left: 200, bottom: 200 };
-  pop.style.left = Math.max(8, Math.min(window.innerWidth - 656, r.left - 250)) + 'px';
-  pop.style.top = Math.max(8, Math.min(window.innerHeight - 440, r.bottom + 8)) + 'px';
-  document.addEventListener('keydown', npKey, true); setTimeout(() => document.addEventListener('mousedown', npOutside, true), 0);
-  syncDest();
-}
-function applyNextPop(resId, stepId, o) {
-  const c = ctx(resId, stepId); if (!c) throw new Error('Step not found');
-  const pd = project();
-  let destRes = String(resId), destStep = '';
-  const name = String(o.name || '').trim();
-  if (o.dest.startsWith('new:')) {
-    if (!name) throw new Error('Give the new ' + o.dest.slice(4) + ' a name');
-    if (o.dest === 'new:process') {
-      const id = `local-${uid()}`; const sid = `s_${uid()}`;
-      const nr = { id, name, type: 'Workflow', category: 'Flows', archetype: 'Multi-Level', steps: [{ id: sid, name: 'Start', logic: { in: [], out: [] } }] };
-      if (!Array.isArray(pd.resources)) throw new Error('This project has no resource list to add the process to');
-      pd.resources.push(nr);
-      const wf = (pd.workflows || []).find((w) => (w.resourceIds || []).map(String).includes(String(resId)));
-      if (wf) wf.resourceIds.push(id);
-      destRes = id; destStep = '';
-    } else {
-      const ns = { id: `s_${uid()}`, name, logic: { in: [], out: [] } };
-      if (o.dest === 'new:section') ns.mapSection = name;
-      const i = (c.res.steps || []).indexOf(c.step);
-      c.res.steps.splice(i + 1, 0, ns);
-      destStep = ns.id;
-    }
-  } else if (o.dest.startsWith('sec:') || o.dest.startsWith('step:')) destStep = o.dest.slice(o.dest.indexOf(':') + 1);
-  else if (o.dest.startsWith('proc:')) { destRes = o.dest.slice(5); destStep = ''; }
-  else if (o.dest.startsWith('psec:') || o.dest.startsWith('pstep:')) { const [r2, s2] = o.dest.slice(o.dest.indexOf(':') + 1).split('|'); if (!r2 || !s2) throw new Error('That choice is missing its step'); destRes = r2; destStep = s2; }
-  else if (o.dest === 'loop:') destStep = '__self__';
-  else throw new Error('Choose where this step goes next');
-  const trig = o.when === 'custom' ? { kind: 'custom', text: String(o.text || '').trim().slice(0, 120) } : { kind: o.when || 'always' };
-  if (trig.kind === 'custom' && !trig.text) throw new Error('Describe the condition, or choose another');
-  const nv = Math.max(0, Math.floor(Number(o.n) || 0));
-  if (!c.step.logic) c.step.logic = { in: [], out: [] };
-  if (!Array.isArray(c.step.logic.out)) c.step.logic.out = [];
-  const dv = nv ? String(nv) : '', du = UNITS.includes(o.u) ? o.u : 'days';
-  let key = o.key;
-  if (!key) {
-    c.step.logic.out.push({ type: 'next', types: ['next'], rule: '', targetId: null, trig, loopLimit: '', delayValue: dv, delayUnit: du });
-    c.step.noAutoNext = true;
-    key = `o:${c.step.logic.out.length - 1}`;
-  }
-  edit(resId, stepId, key, (p) => { p.ref.trig = trig; p.ref.delayValue = dv; p.ref.delayUnit = du; });   // the condition and the timing on the path
-  setDest(resId, stepId, key, destRes, destStep);
-}
-
 Object.assign(window.OL = window.OL || {}, {
   fvGroupEditor: groupEditor, fvGroupSet: setGroup, fvGroupRename: renameGroup,
   fvPathsEditor: pathsEditor, fvPathSummary: pathSummary,
   fvPathAdd: addPath, fvPathRemove: removePath, fvPathTrigger: setTrigger, fvPathAsset: setAsset, fvPathSegment: setSegment,
   fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathMove: movePath, fvPathHide: hidePath, fvStepListUnder: setListUnder, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
-  fvNextPop: openNextPop, fvpToggle: toggleMenu, fvpFilter: filterMenu,
+  fvpToggle: toggleMenu, fvpFilter: filterMenu,
   fvSegmentsManage: segmentsModal, fvSegCreate: segCreate, fvSegRename: segRename, fvSegDelete: segDelete, fvSegDescribe: segDescribe,
   fvSegmentsOf: segList, fvSegmentUsage: segUsage,
 });
