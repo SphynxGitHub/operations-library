@@ -4203,6 +4203,7 @@ export function _fvDrawStepConnections(resources) {
           let _found = null;
           for (const _c of _cands) {
             let _cur = (_c.steps || []).find(x => String(x.id) === String(tStepId));
+            if (!_cur || !_cur.hideOnMap || OL._fv.showHiddenSteps) continue;   // only a step hidden on the map; a step in another section stays undrawn
             for (let _g = 0; _cur && _g < 6 && !elById.has(`fv-step-${fvDomKey(_c)}-${_cur.id}`); _g++) {
               const _o = ((_cur.logic && _cur.logic.out) || []).map(o => { const k = o && o.targetId ? OL._refSplitIdx(String(o.targetId)) : -1; return k > 0 && String(o.targetId).substring(0, k) === String(_c.id) ? String(o.targetId).substring(k + 1) : null; }).filter(Boolean)[0];
               const _i = _c.steps.indexOf(_cur);
