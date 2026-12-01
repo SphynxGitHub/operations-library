@@ -697,7 +697,7 @@ function sectionEnd(destRes, destStep) {
   const part = dr.type === 'Zap' ? mapSectionParts(dr) : [];
   const pt = part.find((x) => x.ids.has(String(destStep)));
   if (!pt) return { res: dr, step: (dr.steps || []).find((x) => x && String(x.id) === String(destStep)) };
-  const mine = (dr.steps || []).filter((x) => x && !x.isArchived && pt.ids.has(String(x.id)));
+  const mine = (dr.steps || []).filter((x) => x && !x.isArchived && !x.hideOnMap && pt.ids.has(String(x.id)));   // the last step you can see on the map
   return { res: dr, step: mine[mine.length - 1] };
 }
 function buildChain(callerRes, callerStep, firstRes, firstStep, thenList) {
