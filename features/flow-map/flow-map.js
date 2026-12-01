@@ -179,13 +179,13 @@ function workflowBlock(stage, w, view) {
 function overview(model) {
   const cards = model.stageList.map((sg) => {
     const routes = sg.workflows.reduce((n, w) => n + w.routes.length, 0);
-    return `<button type="button" data-fm2="stage" data-stage="${esc(sg.stage.id)}" style="${BTN}flex-direction:column;align-items:flex-start;padding:14px 16px;min-width:220px;max-width:280px;text-align:left;">
+    return `<button type="button" data-fm2="stage" data-stage="${esc(sg.stage.id)}" style="${BTN}flex-direction:column;align-items:flex-start;padding:14px 16px;width:100%;height:100%;box-sizing:border-box;justify-content:flex-start;text-align:left;">
       <span style="font-size:14px;font-weight:800;">${esc(sg.stage.name)}</span>
       <span style="font-size:11px;opacity:.75;">${sg.workflows.length} ${sg.workflows.length === 1 ? 'workflow' : 'workflows'}, ${routes} ${routes === 1 ? 'route' : 'routes'}</span>
       ${sg.workflows.map((w) => `<span style="font-size:11px;opacity:.9;">${esc(w.wf.name || 'Workflow')} (${w.routes.length})</span>`).join('')}
     </button>`;
   }).join('');
-  return `<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;">${cards || '<div style="font-size:12px;">No stages yet. Add them with Stages &amp; workflows on the current map.</div>'}</div>
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));grid-auto-rows:1fr;gap:14px;margin-top:14px;">${cards || '<div style="font-size:12px;">No stages yet. Add them with Stages &amp; workflows on the current map.</div>'}</div>
     <div style="margin-top:18px;font-size:12px;"><b>${model.unplaced.length}</b> ${model.unplaced.length === 1 ? 'resource is' : 'resources are'} not on the map yet.</div>`;
 }
 
