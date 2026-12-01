@@ -4193,10 +4193,20 @@ export function _fvDrawStepConnections(resources) {
             const pth = document.createElementNS(ns3, 'path');
             pth.setAttribute('d', `M${x} ${y0} V${y0 + 22}`); pth.setAttribute('fill', 'none'); pth.setAttribute('stroke', '#3dd9c5');
             pth.setAttribute('stroke-width', '1.6'); pth.setAttribute('stroke-dasharray', '4 3'); pth.style.pointerEvents = 'none'; g3.appendChild(pth);
+            // the tag wraps to the width of its card (so neighbours do not run into each other) and jumps to the section when clicked
             const tx3 = document.createElementNS(ns3, 'text');
             tx3.setAttribute('x', x + 5); tx3.setAttribute('y', y0 + 18); tx3.setAttribute('font-size', '10'); tx3.setAttribute('fill', '#0f9d8c');
-            tx3.textContent = label; tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
-            tx3.addEventListener('click', (ev) => { ev.stopPropagation(); OL._fv.onlyRes = String(tResId); OL.renderVisualizer(); });
+            const _words = label.split(' '); const _lines = []; let _cur = '';
+            _words.forEach(w => { if ((_cur + ' ' + w).trim().length > 28 && _cur) { _lines.push(_cur); _cur = w; } else { _cur = (_cur + ' ' + w).trim(); } });
+            if (_cur) _lines.push(_cur);
+            _lines.slice(0, 3).forEach((ln, li) => { const ts = document.createElementNS(ns3, 'tspan'); ts.setAttribute('x', x + 5); ts.setAttribute('dy', li ? '12' : '0'); ts.textContent = ln; tx3.appendChild(ts); });
+            tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
+            tx3.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              toEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+              const _o = toEl.style.outline, _t = toEl.style.transition; toEl.style.transition = 'outline-color .3s'; toEl.style.outline = '3px solid #3dd9c5';
+              setTimeout(() => { toEl.style.outline = _o; toEl.style.transition = _t; }, 1800);
+            });
             g3.appendChild(tx3);
             return;
           }
