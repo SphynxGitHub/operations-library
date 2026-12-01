@@ -4315,7 +4315,8 @@ export function _fvDrawStepConnections(resources) {
         }
 
         // a path that goes to another section of the same Zap: a short stub and a "continues in" tag instead of a line across the map
-        if ((String(tResId) === String(sourceRes.id) && _toKey !== _myKey) || (String(tResId) !== String(sourceRes.id) && (rectOf(toEl).top - rectOf(fromEl).bottom > 450 || rectOf(fromEl).top - rectOf(toEl).bottom > 200))) {
+        const _viaHand = !!(copiesOf.get(String(tResId)) || []).find(c => fvDomKey(c) === _toKey && c._hand);   // the copy was drawn for this very link: a real line, not a tag
+        if (!_viaHand && ((String(tResId) === String(sourceRes.id) && _toKey !== _myKey) || (String(tResId) !== String(sourceRes.id) && (rectOf(toEl).top - rectOf(fromEl).bottom > 450 || rectOf(fromEl).top - rectOf(toEl).bottom > 200)))) {
           const fr = rectOf(fromEl), tr = rectOf(toEl);   // (a hand-off to another Zap far below is a tag too: a line down the whole map crosses everything between)
           if (String(tResId) !== String(sourceRes.id) || Math.hypot(tr.left - fr.left, tr.top - fr.top) > 520 || ((OL._fv._nonTree || new Set()).has(fromEl.id + '>' + toEl.id) && Math.hypot(tr.left - fr.left, tr.top - fr.top) > 300)) {
             const tCopy = (copiesOf.get(String(tResId)) || []).find(c => fvDomKey(c) === _toKey);
