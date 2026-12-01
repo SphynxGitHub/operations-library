@@ -1,0 +1,358 @@
+// ================================================================================================
+// FILE: features/flow-map/plan.js
+//
+// WHAT IT DOES:   Plan mode for the new flow map. You type a process as an indented outline, live with a client, and the
+//                 plan is shown as cards: in order (Flow), by owner (Who does what) or by day (When). A saved plan is a
+//                 draft resource of type "Planned process" that is added to a workflow from the resource picker like any other.
+//
+//   One step per line.   Indent two spaces to nest.   A line starting with ? is a decision; the lines under it are its
+//                        branches (for example Yes and No), and the steps inside each branch are indented again.
+//   @Name  who does it   (@Name With Spaces@ when the name has spaces)
+//   #Name  a resource it uses (#Name With Spaces#). One that is not in the project is listed as still to build.
+//   *tag*  a data tag it collects or uses
+//   +2d    how long after the step before it (+2d, +1w)
+//
+// WHERE THE DATA GOES:  a resource { type: 'Planned process', isDraft: true, planText, planConfirmed, steps: [...] } in the
+//                 project's resources. The steps are ordinary steps, so the map and the list read them like any other.
+//
+// This file: parsePlan() and buildSteps() are pure (no page, no database); the rest is the screen.
+// ================================================================================================
+
+const DAYS = { d: 1, w: 7 };
+const rand = () => Math.random().toString(36).slice(2, 10);
+
+export const PLAN_TYPE = 'Planned process';
+
+export function emptyPlan() {
+  return { text: '', name: '', draftId: '', confirmed: {}, view: 'flow', msg: null, openAsk: '', deleteAsk: '', clearAsk: false };
+}
+
+// ---- parsing -------------------------------------------------------------------------------------------------------------
+// known: { lowercased resource name: real name } for the resources already in the project.
+export function parsePlan(text, confirmed = {}, known = {}) {
+  const rows = [], problems = [], stack = [];
+  let prevDepth = -1;
+  String(text || '').split('\n').forEach((line, li) => {
+    if (!line.trim()) return;
+    const lead = line.match(/^[ \t]*/)[0].replace(/\t/g, '  ').length;
+    let depth = Math.floor(lead / 2), clamped = false;
+    if (depth > prevDepth + 1) { depth = prevDepth + 1; clamped = true; }
+    prevDepth = depth;
+    let body = line.trim(), q = false;
+    if (body[0] === '?') { q = true; body = body.slice(1).trim(); }
+    // Text wrapped in #...#, @...@ or *...* stays in the step name and is also recorded.
+    const closed = [], closedWho = [], tagged = [], texts = [];
+    const hold = (inner) => { texts.push(inner.trim()); return '\u0001' + (texts.length - 1) + '\u0001'; };
+    body = body.replace(/(^|\s)#([^#]*[^#\s][^#]*)#(?=\s|$)/g, (all, l, inner) => { closed.push(inner.trim()); return l + hold(inner); });
+    body = body.replace(/(^|\s)@([^@]*[^@\s][^@]*)@(?=\s|$)/g, (all, l, inner) => { closedWho.push(inner.trim()); return l + hold(inner); }).replace(/\s+/g, ' ');
+    body = body.replace(/\*([^*]*[^*\s][^*]*)\*/g, (all, inner) => { tagged.push(inner.trim()); return hold(inner); }).replace(/\s+/g, ' ').trim();
+    const restore = (str) => str.replace(/\u0001(\d+)\u0001/g, (all, i) => texts[Number(i)]);
+    const parts = body.split(/\s(?=[@#+][^\s])/);
+    let name = parts[0], rest = parts.slice(1);
+    if (/^[@#+][^\s]/.test(name)) { rest = parts; name = ''; }
+    name = restore(name); rest = rest.map(restore);
+    const row = { line: li, depth, q, name: name.trim(), who: '', delay: null, delayText: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
+    closed.forEach((c) => row.resList.push({ t: c }));
+    closedWho.forEach((w) => { if (row.who) row.bad.push('more than one person'); else row.who = w; });
+    rest.forEach((x) => {
+      const t = x.slice(1).trim();
+      if (x[0] === '@') { if (row.who) row.bad.push('more than one person'); else row.who = t; }
+      else if (x[0] === '#') row.resList.push({ t });
+      else {
+        const m = t.match(/^(\d+)\s*([a-z]*)$/i);
+        const unit = m ? (m[2] || 'd').toLowerCase().replace(/^days?$/, 'd').replace(/^(w|wk|wks|weeks?)$/, 'w') : '';
+        if (row.delay !== null) row.bad.push('more than one delay');
+        else if (!m || !DAYS[unit]) row.bad.push('the delay "+' + t + '" (use +2d or +1w)');
+        else { row.delay = Number(m[1]) * DAYS[unit]; row.delayText = m[1] + (unit === 'w' ? ' wk' : ' d'); }
+      }
+    });
+    row.resList = row.resList.filter((x) => x.t).map((x) => { const k = known[x.t.toLowerCase()]; return k ? { t: k, needed: false } : { t: x.t, needed: true }; });
+    row.needed = row.resList.some((x) => x.needed);
+    while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
+    row.parent = stack.length ? stack[stack.length - 1] : null;
+    row.kids = [];
+    if (row.parent) row.parent.kids.push(row);
+    row.branch = !!(row.parent && row.parent.q);
+    row.key = row.name.toLowerCase();
+    row.ok = !!confirmed[row.key];
+    stack.push(row);
+    rows.push(row);
+  });
+  rows.forEach((r, i) => { r.n = i + 1; });
+  // running day: a branch starts on the day of its decision; what follows a decision starts after its longest branch
+  const walk = (list, start) => {
+    let day = start;
+    list.forEach((r) => {
+      const at = day + (r.delay || 0);
+      r.day = at;
+      if (r.q) day = Math.max(at, ...r.kids.map((k) => walk([k], at)));
+      else day = r.kids.length ? walk(r.kids, at) : at;
+    });
+    return day;
+  };
+  walk(rows.filter((r) => !r.parent), 0);
+  rows.forEach((r) => {
+    const label = '"' + (r.name || 'Line ' + (r.line + 1)) + '"';
+    if (!r.name) problems.push({ t: 'Line ' + (r.line + 1) + ' has no step name', kind: 'name', row: r });
+    if (r.clamped) problems.push({ t: label + ' is indented too far, so it is placed one level in', kind: 'indent', row: r });
+    r.bad.forEach((b) => problems.push({ t: label + ' has ' + b + ' that was not understood', kind: 'detail', row: r }));
+    if (r.q && r.kids.length < 2) problems.push({ t: label + ' is a decision with ' + (r.kids.length ? 'one branch' : 'no branches'), kind: 'branches', row: r });
+    if (r.branch && !r.kids.length) problems.push({ t: 'Branch ' + label + ' has no steps yet', kind: 'next', row: r });
+    if (!r.q && !r.branch && !r.who) problems.push({ t: label + ' has no owner', kind: 'owner', row: r });
+    if (!r.q && !r.branch && !r.ok) problems.push({ t: label + ' is not confirmed yet', kind: 'confirm', row: r });
+  });
+  return { rows, problems, needed: rows.filter((r) => r.needed) };
+}
+
+// ---- turning a plan into steps --------------------------------------------------------------------------------------------
+// Returns real steps with their links written out. A decision links to the first step of each branch, with the branch name
+// ("Yes", "No") as the condition. What follows a decision joins after every branch.
+export function buildSteps(parsed, resId, makeId = rand) {
+  const steps = [];
+  const mk = (r) => {
+    const s = {
+      id: `ps-${makeId()}`, name: r.q && r.name && !/\?$/.test(r.name) ? `${r.name}?` : (r.name || `Line ${r.line + 1}`),
+      appName: '', draft: true, kind: r.q ? 'decision' : 'step',
+      assignees: r.who ? [{ id: `plan-${r.who.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: r.who, type: 'role' }] : [],
+      logic: { in: [], out: [] }, links: [],
+      datapoints: r.tags.map((t) => ({ name: t })),
+      planConfirmed: !!r.ok, planDelayDays: r.delay, planDay: r.day, planResources: r.resList.map((x) => ({ name: x.t, needed: !!x.needed })),
+    };
+    steps.push(s);
+    return s;
+  };
+  const link = (from, to, rule) => {
+    from.logic.out.push({ targetId: `${resId}-${to.id}`, type: rule ? 'condition' : 'next', types: [rule ? 'condition' : 'next'], rule: rule || '' });
+  };
+  // build(rows, prev): prev is the list of { step, rule } that should lead into the first step here.
+  const build = (list, prev) => {
+    let tails = prev;
+    list.forEach((r) => {
+      const s = mk(r);
+      tails.forEach((t) => link(t.step, s, t.rule));
+      if (r.q) {
+        const ends = [];
+        r.kids.forEach((b) => {
+          const inner = build(b.kids, [{ step: s, rule: b.name || 'Branch' }]);
+          if (inner.length) inner.forEach((e) => ends.push(e)); else ends.push({ step: s, rule: b.name || 'Branch', empty: true });
+        });
+        tails = ends.filter((e) => !e.empty).length ? ends.filter((e) => !e.empty).map((e) => ({ step: e.step, rule: '' })) : [{ step: s, rule: '' }];
+      } else {
+        tails = r.kids.length ? build(r.kids, [{ step: s, rule: '' }]) : [{ step: s, rule: '' }];
+      }
+    });
+    return tails;
+  };
+  build(parsed.rows.filter((r) => !r.parent), []);
+  // the steps are in drawing order; links are all explicit, so no next step is implied after the last one
+  steps.forEach((s) => { s.noAutoNext = true; });
+  return steps;
+}
+
+// ---- saved drafts ----------------------------------------------------------------------------------------------------------
+export function knownResources(d, exceptId) {
+  const k = {};
+  (d.resources || []).forEach((r) => { if (r && r.name && !r.isArchived && String(r.id) !== String(exceptId)) k[String(r.name).toLowerCase()] = r.name; });
+  return k;
+}
+
+export function draftsOf(d) { return (d.resources || []).filter((r) => r && r.source === 'plan' && r.type === PLAN_TYPE); }
+export function placedCount(d, resId) { return (d.workflows || []).filter((w) => (w.resourceIds || []).some((id) => String(id) === String(resId))).length; }
+
+// Writes the typed plan to a draft resource: updates the open draft, or makes a new one (also for "save as a copy").
+// Throws with a plain message on any problem, and puts everything back if the save fails.
+export async function saveDraft(d, plan, { asNew, save }) {
+  const name = String(plan.name || '').trim();
+  if (!name) throw new Error('Not saved. Give the draft a name first.');
+  const parsed0 = parsePlan(plan.text, plan.confirmed, {});
+  if (!parsed0.rows.length) throw new Error('Not saved. Type at least one step first.');
+  const list = d.resources = d.resources || [];
+  const open = !asNew && plan.draftId ? list.find((r) => String(r.id) === String(plan.draftId)) : null;
+  if (!asNew && plan.draftId && !open) throw new Error('Not saved. The draft that was open no longer exists. Use "Save as a copy" to keep this one.');
+  if (list.some((r) => r && !r.isArchived && String(r.name || '').trim().toLowerCase() === name.toLowerCase() && (!open || String(r.id) !== String(open.id)))) throw new Error('Not saved. Another resource or draft already has that name.');
+  const id = open ? open.id : `plan-${rand()}`;
+  const parsed = parsePlan(plan.text, plan.confirmed, knownResources(d, id));
+  const steps = buildSteps(parsed, id);
+  const before = open ? JSON.parse(JSON.stringify(open)) : null;
+  if (open) {
+    Object.assign(open, { name, planText: plan.text, planConfirmed: { ...plan.confirmed }, steps });
+  } else {
+    list.push({ id, type: PLAN_TYPE, archetype: 'Multi-Step', name, source: 'plan', isDraft: true, status: 'Pending', isExpanded: true, visible: true,
+      planText: plan.text, planConfirmed: { ...plan.confirmed }, steps, createdDate: new Date().toISOString() });
+  }
+  try { await save(); } catch (e) {
+    if (before) { const cur = list.find((r) => String(r.id) === String(id)); if (cur) { Object.keys(cur).forEach((k) => delete cur[k]); Object.assign(cur, before); } }
+    else d.resources = list.filter((r) => String(r.id) !== String(id));
+    throw e;
+  }
+  return { id, name, updated: !!open };
+}
+
+export async function deleteDraft(d, id, save) {
+  const list = d.resources || [];
+  const r = list.find((x) => String(x.id) === String(id));
+  if (!r || r.source !== 'plan') throw new Error('Not deleted. That draft was not found.');
+  const n = placedCount(d, id);
+  if (n) throw new Error(`Not deleted. "${r.name}" is on the map in ${n} ${n === 1 ? 'place' : 'places'}. Remove it from the map first.`);
+  d.resources = list.filter((x) => String(x.id) !== String(id));
+  try { await save(); } catch (e) { d.resources = list; throw e; }
+  return r.name;
+}
+
+// ---- the screen ------------------------------------------------------------------------------------------------------------
+const EXAMPLE = 'Send intake form @Jen #Client intake form\nAdvisor reviews responses @Advisor +2d\n? Needs a second meeting\n  Yes\n    Book follow-up @Jen +1d\n  No\n    Send summary email @Advisor #Summary email\nClose out the file @Jen *File closed date*';
+
+export function createPlanUI(deps) {
+  const { esc, ICON, BTN, CHIP, project, save, redraw, getPlan } = deps;
+  const FIELD = 'width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;';
+  const parsedNow = () => { const p = getPlan(); const d = project(); return parsePlan(p.text, p.confirmed, knownResources(d, p.draftId)); };
+
+  function card(r) {
+    const bg = r.q ? 'rgba(245,184,0,0.14)' : r.branch ? 'rgba(127,127,127,0.10)' : 'rgba(127,127,127,0.05)';
+    const border = r.ok || r.q || r.branch ? '1px solid var(--line)' : '1px dashed var(--line)';
+    return `<div style="margin-left:${r.depth * 22}px;margin-top:6px;padding:8px 10px;border-radius:8px;border:${border};background:${bg};">
+      <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
+        <span style="opacity:.6;font-size:11px;min-width:18px;">${r.n}</span>
+        <span style="min-width:0;flex:1;overflow-wrap:anywhere;">${r.q ? '? ' : ''}${esc(r.name || '(no name yet)')}${r.branch ? ' (branch)' : ''}</span>
+        ${!r.q && !r.branch && r.name ? `<button type="button" data-fm2="plan-confirm" data-key="${esc(r.key)}" aria-pressed="${r.ok}" style="${BTN}padding:2px 8px;${r.ok ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${r.ok ? 'Confirmed' : 'Not confirmed'}</button>` : ''}
+      </div>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
+        ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
+        ${r.delay !== null ? `<span style="${CHIP}">after ${esc(r.delayText)}</span>` : ''}
+        <span style="${CHIP}">Day ${r.day}</span>
+        ${r.resList.map((x) => `<span style="${CHIP}${x.needed ? 'background:#ffe39a;color:#3d2700;' : ''}">${x.needed ? 'Needed: ' : ''}${esc(x.t)}</span>`).join('')}
+        ${r.tags.map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}
+      </div></div>`;
+  }
+
+  function previewHtml() {
+    const p = getPlan(); const parsed = parsedNow(); const rows = parsed.rows;
+    if (!rows.length) return `<div style="padding:18px;font-size:12px;opacity:.75;">Nothing typed yet. Type a step on each line, or use "Fill in an example".</div>`;
+    let body = '';
+    if (p.view === 'lanes') {
+      const owners = [];
+      rows.forEach((r) => { const w = r.who || 'No owner yet'; if (!owners.includes(w)) owners.push(w); });
+      body = owners.map((w) => `<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.8;">${esc(w)}</div>
+        ${rows.filter((r) => (r.who || 'No owner yet') === w && !r.branch).map((r) => card({ ...r, depth: 0 })).join('') || '<div style="font-size:12px;opacity:.6;">Nothing yet.</div>'}</div>`).join('');
+    } else if (p.view === 'time') {
+      const days = [...new Set(rows.filter((r) => !r.branch).map((r) => r.day))].sort((a, b) => a - b);
+      body = `<div style="display:flex;gap:12px;align-items:flex-start;width:max-content;">${days.map((dd) => `<div style="flex:0 0 240px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.8;">${dd === 0 ? 'Start' : 'Day ' + dd}</div>
+        ${rows.filter((r) => r.day === dd && !r.branch).map((r) => card({ ...r, depth: 0 })).join('')}</div>`).join('')}</div>`;
+    } else {
+      body = rows.map(card).join('');
+    }
+    const groups = [['owner', 'No owner'], ['branches', 'Decisions without enough branches'], ['next', 'Branches with no steps'], ['confirm', 'Not confirmed'], ['detail', 'Not understood'], ['indent', 'Indentation'], ['name', 'Missing names']]
+      .map(([k, t]) => ({ t, rows: parsed.problems.filter((x) => x.kind === k) })).filter((g) => g.rows.length);
+    const build = {};
+    parsed.needed.forEach((r) => r.resList.filter((x) => x.needed).forEach((x) => { (build[x.t.toLowerCase()] = build[x.t.toLowerCase()] || { t: x.t, steps: [] }).steps.push(r.name || 'Line ' + (r.line + 1)); }));
+    return `${body}
+      ${Object.keys(build).length ? `<div style="margin-top:16px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Still to build</div>${Object.values(build).map((b) => `<div style="font-size:12px;margin-top:4px;"><b>${esc(b.t)}</b> <span style="opacity:.75;">used in ${esc(b.steps.join(', '))}</span></div>`).join('')}</div>` : ''}
+      ${groups.length ? `<div style="margin-top:16px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Open items (${parsed.problems.length})</div>${groups.map((g) => `<div style="margin-top:8px;font-size:12px;font-weight:700;">${esc(g.t)}</div>${g.rows.map((x) => `<div style="font-size:12px;opacity:.85;">${esc(x.t)}</div>`).join('')}`).join('')}</div>` : ''}`;
+  }
+
+  function draftsHtml() {
+    const p = getPlan(); const d = project();
+    const list = draftsOf(d);
+    if (!list.length) return `<div style="font-size:12px;opacity:.7;">No saved drafts yet.</div>`;
+    return list.map((r) => {
+      const n = placedCount(d, r.id); const rows = parsePlan(r.planText, r.planConfirmed, {}).rows.length;
+      const asking = p.openAsk === r.id, deleting = p.deleteAsk === r.id;
+      return `<div style="display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;">
+        <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;overflow-wrap:anywhere;">${esc(r.name)}</div>
+          <div style="font-size:11px;opacity:.7;">${rows} ${rows === 1 ? 'line' : 'lines'}, ${n ? `on the map in ${n} ${n === 1 ? 'place' : 'places'}` : 'not on the map yet'}${p.draftId === r.id ? ', open now' : ''}</div></div>
+        <button type="button" data-fm2="plan-open" data-id="${esc(r.id)}" style="${BTN}">${asking ? 'Click again to replace what is typed' : 'Open'}</button>
+        <button type="button" data-fm2="plan-delete" data-id="${esc(r.id)}" style="${BTN}">${deleting ? 'Click again to delete' : 'Delete'}</button></div>`;
+    }).join('');
+  }
+
+  function screen() {
+    const p = getPlan();
+    const open = p.draftId ? draftsOf(project()).find((r) => String(r.id) === String(p.draftId)) : null;
+    const views = [['flow', 'Flow'], ['lanes', 'Who does what'], ['time', 'When']].map(([id, t]) => `<button type="button" data-fm2="plan-view" data-view="${id}" style="${BTN}${p.view === id ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${t}</button>`).join('');
+    return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);">
+        <button type="button" data-fm2="plan-exit" style="${BTN}">${ICON('arrow-left', 13)} Back to the map</button>
+        <input id="fm2-plan-name" type="text" value="${esc(p.name)}" placeholder="Name this plan" aria-label="Plan name" style="${FIELD}max-width:280px;">
+        <button type="button" data-fm2="plan-save" style="${BTN}">${open ? 'Update draft' : 'Save as draft'}</button>
+        ${open ? `<button type="button" data-fm2="plan-save-copy" style="${BTN}">Save as a copy</button>` : ''}
+        <span style="flex:1"></span>${views}</div>
+      ${p.msg ? `<div role="alert" style="margin:10px 18px 0;padding:10px 12px;border-radius:8px;font-size:12px;background:${p.msg.ok ? 'rgba(56,189,248,0.14)' : 'rgba(239,68,68,0.14)'};${p.msg.ok ? '' : 'color:#ef4444;'}">${esc(p.msg.text)}</div>` : ''}
+      <div style="flex:1;min-height:0;display:flex;gap:0;">
+        <div style="flex:0 0 42%;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow-y:auto;border-right:1px solid var(--line);">
+          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d</b> or <b>+1w</b> the wait after the step before. Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
+          <textarea id="fm2-plan-text" spellcheck="false" aria-label="Plan text" placeholder="Send intake form @Jen" style="${FIELD}min-height:240px;flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5;resize:vertical;">${esc(p.text)}</textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" data-fm2="plan-example" style="${BTN}">Fill in an example</button>
+            <button type="button" data-fm2="plan-clear" style="${BTN}">${p.clearAsk ? 'Click again to clear everything typed' : 'Clear this plan'}</button></div>
+          <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;margin-top:8px;">Saved drafts</div>
+          <div id="fm2-plan-drafts">${draftsHtml()}</div>
+        </div>
+        <div id="fm2-plan-preview" style="flex:1;min-width:0;padding:14px 18px;overflow:auto;">${previewHtml()}</div>
+      </div>`;
+  }
+
+  const say = (ok, text) => { getPlan().msg = { ok, text }; };
+  async function run(fn) { try { await fn(); } catch (e) { console.error('Plan:', e); say(false, e.message || String(e)); } redraw(); }
+
+  // returns true when the click was a plan action
+  function onClick(kind, el) {
+    const p = getPlan();
+    if (kind === 'plan-view') { p.view = el.dataset.view; redraw(); return true; }
+    if (kind === 'plan-confirm') { const k = el.dataset.key; if (!k) return true; if (p.confirmed[k]) delete p.confirmed[k]; else p.confirmed[k] = true; redraw(); return true; }
+    if (kind === 'plan-example') { p.text = EXAMPLE; redraw(); return true; }
+    if (kind === 'plan-clear') { if (!p.clearAsk) { p.clearAsk = true; redraw(); return true; } Object.assign(p, { text: '', confirmed: {}, clearAsk: false, msg: null, draftId: '', name: '' }); redraw(); return true; }
+    if (kind === 'plan-save' || kind === 'plan-save-copy') {
+      run(async () => { const r = await saveDraft(project(), p, { asNew: kind === 'plan-save-copy', save }); p.draftId = r.id; p.name = r.name; p.msg = { ok: true, text: `${r.updated ? 'Draft updated' : 'Saved as a draft'}: ${r.name}. Add it to a workflow with Add route, as type ${PLAN_TYPE}.` }; });
+      return true;
+    }
+    if (kind === 'plan-open') {
+      const r = draftsOf(project()).find((x) => String(x.id) === String(el.dataset.id));
+      if (!r) { say(false, 'That draft no longer exists.'); redraw(); return true; }
+      const dirty = !!p.text.trim() && !(p.draftId === r.id && p.text === r.planText);
+      if (dirty && p.openAsk !== r.id) { p.openAsk = r.id; p.deleteAsk = ''; redraw(); return true; }
+      Object.assign(p, { text: r.planText || '', confirmed: { ...(r.planConfirmed || {}) }, name: r.name, draftId: r.id, openAsk: '', msg: null });
+      redraw(); return true;
+    }
+    if (kind === 'plan-delete') {
+      const id = el.dataset.id;
+      if (p.deleteAsk !== id) { p.deleteAsk = id; p.openAsk = ''; redraw(); return true; }
+      run(async () => { const name = await deleteDraft(project(), id, save); p.deleteAsk = ''; if (p.draftId === id) p.draftId = ''; p.msg = { ok: true, text: `Deleted the draft ${name}.` }; });
+      return true;
+    }
+    return false;
+  }
+
+  // typing updates the text and the preview only, so the cursor stays where it is
+  function onInput(ev) {
+    const t = ev.target; const p = getPlan();
+    if (t.id === 'fm2-plan-text') {
+      p.text = t.value; p.clearAsk = false;
+      const box = document.getElementById('fm2-plan-preview'); if (box) box.innerHTML = previewHtml();
+      return true;
+    }
+    if (t.id === 'fm2-plan-name') { p.name = t.value; return true; }
+    return false;
+  }
+
+  // Tab indents, Shift+Tab outdents, Enter keeps the indent (and nests under a ? line)
+  function onKey(ev) {
+    const ta = ev.target;
+    if (!ta || ta.id !== 'fm2-plan-text') return false;
+    const v = ta.value, pos = ta.selectionStart, ls = v.lastIndexOf('\n', pos - 1) + 1;
+    const put = (value, at) => { ta.value = value; ta.selectionStart = ta.selectionEnd = at; ta.dispatchEvent(new Event('input', { bubbles: true })); };
+    if (ev.key === 'Tab') {
+      ev.preventDefault();
+      if (ev.shiftKey) { const m = v.slice(ls).match(/^ {1,2}/); if (m) put(v.slice(0, ls) + v.slice(ls + m[0].length), Math.max(ls, pos - m[0].length)); }
+      else put(v.slice(0, ls) + '  ' + v.slice(ls), pos + 2);
+      return true;
+    }
+    if (ev.key === 'Enter' && !ev.shiftKey && ta.selectionStart === ta.selectionEnd) {
+      ev.preventDefault();
+      const line = v.slice(ls, pos), indent = line.match(/^ */)[0] + (line.trim()[0] === '?' ? '  ' : '');
+      put(v.slice(0, pos) + '\n' + indent + v.slice(pos), pos + 1 + indent.length);
+      return true;
+    }
+    return false;
+  }
+
+  return { screen, onClick, onInput, onKey, previewHtml };
+}

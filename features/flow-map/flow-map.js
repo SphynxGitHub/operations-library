@@ -29,6 +29,7 @@
 
 import { esc } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
+import { createPlanUI, emptyPlan } from './plan.js';
 
 const OL = () => window.OL;
 const ICON = (n, s = 14) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;pointer-events:none;flex-shrink:0;"></i>`;
@@ -42,7 +43,9 @@ const S = {
   view: 'steps',         // 'steps' | 'list'
   sel: null,             // null | { wfId, resId, stepId|null }
   confirmRemove: null,   // 'wfId|resId' waiting for the second click
-  picker: null,          // null | { wfId, query } while the resource picker is open
+  picker: null,          // null | { mode, wfId, query } while the resource picker is open
+  mode: 'map',           // 'map' | 'plan'
+  plan: emptyPlan(),     // the plan being typed (kept while the map stays open)
   error: '',             // shown in a banner; never swallowed
   notice: '',
 };
@@ -260,13 +263,22 @@ function draw() {
   if (!root) return;
   let model;
   try { model = buildModel(project()); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
+  if (S.mode === 'plan') {
+    const ta = root.querySelector('#fm2-plan-text');
+    const had = ta && document.activeElement === ta; const a = had ? ta.selectionStart : 0, b = had ? ta.selectionEnd : 0;
+    root.innerHTML = planShell(planUI.screen());
+    if (had) { const t2 = root.querySelector('#fm2-plan-text'); if (t2) { t2.focus(); try { t2.setSelectionRange(a, b); } catch (e) { /* not a text field */ } } }
+    if (window.lucide) window.lucide.createIcons();
+    return;
+  }
   const mapScroll = root.querySelector('#fm2-map');
   const top = mapScroll ? mapScroll.scrollTop : 0;
   const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
   const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages'], ...model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name])]
     .map(([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`).join('');
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list']]
-    .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('');
+    .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
+    + `<button type="button" data-fm2="plan-enter" style="${BTN}margin-left:8px;">${ICON('pencil-line', 13)} Plan a process</button>`;
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
@@ -282,15 +294,27 @@ function draw() {
 // Scroll bars that stay visible, so it is clear the map can be scrolled across and down.
 const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map::-webkit-scrollbar-track{background:rgba(127,127,127,0.12)}#fm2-map::-webkit-scrollbar-thumb{background:rgba(127,127,127,0.55);border-radius:8px;border:3px solid transparent;background-clip:content-box}#fm2-map{scrollbar-width:auto;cursor:grab}`;
 
-function shell(mapInner, panelInner) {
-  return `<style>${SCROLL_CSS}</style><div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
+function headerHtml() {
+  return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
       ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><div style="font-size:11px;opacity:.7;">First version. The current map is unchanged.</div><span style="flex:1"></span>
-      <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>
+      <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>`;
+}
+
+function shell(mapInner, panelInner) {
+  return `<style>${SCROLL_CSS}</style>${headerHtml()}
     <div style="flex:1;min-height:0;display:flex;">
       <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
     </div>`;
 }
+
+function planShell(inner) {
+  return `<style>${SCROLL_CSS}</style>${headerHtml()}<div style="flex:1;min-height:0;display:flex;flex-direction:column;">${inner}</div>`;
+}
+
+const planUI = createPlanUI({
+  esc, ICON, BTN, CHIP, project, save: () => save(), redraw: () => draw(), getPlan: () => S.plan,
+});
 
 // ---- links to another resource ------------------------------------------------------------------------------------------
 function firstStep(res) { return (res.steps || []).find((x) => !x.isArchived) || null; }
@@ -486,6 +510,9 @@ function onClick(ev) {
   if (!el) return;
   const kind = el.dataset.fm2;
   if (kind === 'close') return closeFlowMap2();
+  if (kind === 'plan-enter') { S.mode = 'plan'; S.picker = null; S.sel = null; S.notice = ''; return draw(); }
+  if (kind === 'plan-exit') { S.mode = 'map'; return draw(); }
+  if (kind.startsWith('plan-') && planUI.onClick(kind, el)) return;
   if (kind === 'close-panel') { S.sel = null; S.confirmRemove = null; return draw(); }
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
@@ -520,6 +547,7 @@ function onClick(ev) {
 }
 
 function onInput(ev) {
+  if (S.mode === 'plan') { planUI.onInput(ev); return; }
   const t = ev.target;
   if (!S.picker || !t || t.id !== 'fm2-pick-q') return;
   S.picker.query = t.value;
@@ -538,6 +566,7 @@ function onChange(ev) {
 }
 
 function onKey(ev) {
+  if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
   if (ev.key === 'Escape') { if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
@@ -603,7 +632,7 @@ export function openFlowMap2() {
   const sb = document.querySelector('.sidebar');
   if (sb && typeof window.ResizeObserver === 'function') { ro = new window.ResizeObserver(onResize); ro.observe(sb); }   // the sidebar collapses and expands
   _watch = { onResize, ro };
-  S.open = true; S.error = ''; S.notice = ''; S.picker = null;
+  S.open = true; S.error = ''; S.notice = ''; S.picker = null; S.mode = 'map';
   draw();
 }
 
