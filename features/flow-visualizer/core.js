@@ -2845,6 +2845,7 @@ export function _fvRenderSteps(resources) {
             });
           }));
           const sig = [...need.entries()].map(([k, v]) => k + ':' + [...v.ids].sort().join(',')).sort().join('|');
+          (window._fvHandDbg = window._fvHandDbg || []).push({ wf: wf.name, pass: _pass, keys: [...need.keys()], wfRes: wfRes.map(x => String(x.id) + (x._secStart ? '~' + x._secStart : '')).slice(0, 12) });
           if (sig === _sig) break;
           _sig = sig;
           for (let i = wfRes.length - 1; i >= 0; i--) if (wfRes[i]._hand) wfRes.splice(i, 1);
