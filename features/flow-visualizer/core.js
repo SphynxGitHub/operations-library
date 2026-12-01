@@ -7047,21 +7047,26 @@ export function fvRenderUnplaced(host, resources, query) {
   if (!list.length) { host.innerHTML = '<div class="tiny muted" style="padding:12px;">Every resource is on the map.</div>'; return; }
   const drag = (el, payload, wholeRes) => { el.draggable = true; el.addEventListener('dragstart', (e) => { e.stopPropagation(); if (wholeRes) { e.dataTransfer.setData('text/plain', wholeRes); } else e.dataTransfer.setData('application/fv-part', JSON.stringify(payload)); e.dataTransfer.effectAllowed = 'move'; }); };
   host.innerHTML = '';
+  const open = (OL._fv._unplacedOpen = OL._fv._unplacedOpen || new Set());
   list.forEach((r) => {
-    const parts = mapSectionParts(r);
-    const box = document.createElement('div'); box.style.cssText = 'border-bottom:1px solid var(--line);padding:6px 8px;';
-    const head = document.createElement('div'); head.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:11px;font-weight:700;';
-    head.innerHTML = `<i data-lucide="grip-vertical" style="width:12px;height:12px;opacity:.6;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name || 'Resource')}</span>`;
-    drag(head, null, String(r.id)); box.appendChild(head);
-    const body = document.createElement('div'); body.style.cssText = 'margin:4px 0 0 18px;';
-    const row = (label, payload, extra) => { const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:10.5px;padding:2px 0;' + (extra || ''); d.innerHTML = `<i data-lucide="grip-vertical" style="width:11px;height:11px;opacity:.5;flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span>`; drag(d, payload); return d; };
-    if (parts.length > 1) parts.forEach((pt, i) => {
-      const sec = row((pt.marked ? pt.name : 'Opening section') + (placedSec(r, pt) ? ' (placed)' : ''), { kind: 'section', resId: String(r.id), id: String(pt.startId) }, 'font-weight:600;');
-      body.appendChild(sec);
-      pt.members.forEach((st) => { const sr = row(st.name || 'Step', { kind: 'step', resId: String(r.id), id: String(st.id) }, 'margin-left:14px;color:var(--text-dim);'); body.appendChild(sr); });
-    });
-    else (r.steps || []).forEach((st) => body.appendChild(row(st.name || 'Step', { kind: 'step', resId: String(r.id), id: String(st.id) })));
-    box.appendChild(body); host.appendChild(box);
+    const parts = mapSectionParts(r); const id = String(r.id);
+    const isOpen = open.has(id) || !!q;
+    const box = document.createElement('div'); box.style.cssText = 'border-bottom:1px solid rgba(255,255,255,0.12);padding:8px 10px;';
+    const head = document.createElement('div'); head.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:12.5px;font-weight:700;color:#f1f5f9;';
+    head.innerHTML = `<span data-tg style="cursor:pointer;display:inline-flex;padding:2px;" title="Show sections and steps"><i data-lucide="${isOpen ? 'chevron-down' : 'chevron-right'}" style="width:14px;height:14px;color:#cbd5e1;"></i></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.name || '')}">${esc(r.name || 'Resource')}</span><span style="font-size:10.5px;font-weight:600;color:#94a3b8;">${(r.steps || []).length}</span>`;
+    head.querySelector('[data-tg]').addEventListener('click', (e) => { e.stopPropagation(); if (open.has(id)) open.delete(id); else open.add(id); fvRenderUnplaced(host, resources, query); });
+    drag(head, null, id); box.appendChild(head);
+    if (isOpen) {
+      const body = document.createElement('div'); body.style.cssText = 'margin:6px 0 2px 20px;';
+      const row = (label, payload, extra) => { const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:12px;line-height:1.35;padding:3px 0;color:#e2e8f0;' + (extra || ''); d.innerHTML = `<i data-lucide="grip-vertical" style="width:12px;height:12px;color:#94a3b8;flex-shrink:0;"></i><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(label)}">${esc(label)}</span>`; drag(d, payload); return d; };
+      if (parts.length > 1) parts.forEach((pt) => {
+        body.appendChild(row((pt.marked ? pt.name : 'Opening section') + (placedSec(r, pt) ? ' (placed)' : ''), { kind: 'section', resId: id, id: String(pt.startId) }, 'font-weight:700;color:#5eead4;margin-top:4px;'));
+        pt.members.forEach((st) => body.appendChild(row(st.name || 'Step', { kind: 'step', resId: id, id: String(st.id) }, 'margin-left:14px;')));
+      });
+      else (r.steps || []).forEach((st) => body.appendChild(row(st.name || 'Step', { kind: 'step', resId: id, id: String(st.id) })));
+      box.appendChild(body);
+    }
+    host.appendChild(box);
   });
   if (window.lucide) lucide.createIcons();
 }
