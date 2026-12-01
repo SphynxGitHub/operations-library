@@ -174,7 +174,7 @@ function removePath(resId, stepId, key, confirmed) {
   const c = ctx(resId, stepId); if (!c) return;
   const p = pathByKey(resId, c.step, key); if (!p) return;
   if (!confirmed && !confirm('Remove this path?')) return;
-  if (p.src === 'out') { c.step.logic.out.splice(Number(key.slice(2)), 1); c.step.noAutoNext = true; }
+  if (p.src === 'out') { if (p.ref._launch && p.ref.targetId) purgeChain(chainTag(resId, stepId, p.ref.targetId)); c.step.logic.out.splice(Number(key.slice(2)), 1); c.step.noAutoNext = true; }
   else rawRemoveJump(c.step, p.ref.id);
   commit(resId, stepId);
 }
@@ -630,6 +630,7 @@ export function openNextPop(resId, stepId, ev) {
     ${grpSel}
     ${exRows ? `<div class="tiny muted" style="margin:6px 0 2px;font-weight:600;">Already goes to</div>${exRows}<div id="${NP_ID}-mode" style="margin:10px 0 0;font-weight:700;">Add a parallel branch</div>` : ''}
     <label style="${lab}">Go to</label><input id="${NP_ID}-find" type="search" class="modal-input tiny" style="${inp};margin-bottom:6px;" placeholder="Search steps, sections and processes..." autocomplete="off"><select id="${NP_ID}-dest" size="7" class="modal-input tiny" style="${inp}">${dest}</select>
+    <div id="${NP_ID}-thenwrap" style="display:none;margin-top:8px;"><div class="tiny muted" style="font-weight:600;margin-bottom:4px;">Then run, in this order</div><div id="${NP_ID}-then"></div><button type="button" class="btn tiny soft" id="${NP_ID}-thenadd">Add another section after it</button></div>
     <div id="${NP_ID}-full" class="tiny" style="margin-top:6px;font-weight:600;word-break:break-word;min-height:16px;"></div>
     <div id="${NP_ID}-namewrap" style="display:none;"><label style="${lab}" id="${NP_ID}-namelab">Name</label><input id="${NP_ID}-name" type="text" class="modal-input tiny" style="${inp}" maxlength="80" placeholder="Name"></div>
     <label style="${lab}">When</label><select id="${NP_ID}-when" class="modal-input tiny" style="${inp}">${when}</select>
@@ -639,12 +640,23 @@ export function openNextPop(resId, stepId, ev) {
   document.body.appendChild(pop);
   const q = (k) => document.getElementById(`${NP_ID}-${k}`);
   const syncDest = () => { const v = q('dest').value; const so = q('dest').selectedOptions[0]; q('full').textContent = so ? so.textContent : ''; const isNew = v.startsWith('new:'); q('namewrap').style.display = isNew ? '' : 'none'; if (isNew) { q('namelab').textContent = v === 'new:step' ? 'Name of the new step' : v === 'new:section' ? 'Name of the new section' : 'Name of the new process'; } };
-  q('dest').onchange = syncDest;
+  const secChoices = choices.filter((o) => o.v.startsWith('psec:'));
+  const thenRows = () => [...q('then').children];
+  const thenSync = () => { const v = q('dest').value; q('thenwrap').style.display = (v.startsWith('psec:') || v.startsWith('pstep:')) ? '' : 'none'; };
+  const thenAdd = () => {
+    if (!secChoices.length) throw new Error('No other process has sections to chain');
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:4px;';
+    row.innerHTML = `<select class="modal-input tiny" style="flex:1;min-width:0;">${optHtml(secChoices, secChoices[0].v)}</select><button type="button" class="btn tiny soft" data-mv="-1" title="Earlier">${icon('arrow-up', 12)}</button><button type="button" class="btn tiny soft" data-mv="1" title="Later">${icon('arrow-down', 12)}</button><button type="button" class="btn tiny soft" data-mv="0" title="Remove">${icon('x', 12)}</button>`;
+    row.querySelectorAll('[data-mv]').forEach((b) => { b.onclick = () => { const d = Number(b.getAttribute('data-mv')); if (d === 0) { row.remove(); return; } const sib = d < 0 ? row.previousElementSibling : row.nextElementSibling; if (!sib) return; if (d < 0) q('then').insertBefore(row, sib); else q('then').insertBefore(sib, row); }; });
+    q('then').appendChild(row);
+  };
+  q('thenadd').onclick = () => { try { thenAdd(); } catch (err) { alert(err.message); throw err; } };
+  q('dest').onchange = () => { syncDest(); thenSync(); };
   q('find').oninput = () => {
     const w = q('find').value.trim().toLowerCase(); const keep = q('dest').value;
     const list = shown(w);
     q('dest').innerHTML = list.length ? optHtml(list, list.some((o) => o.v === keep) ? keep : list[0].v) : '<option value="" disabled selected>Nothing matches</option>';
-    syncDest();
+    syncDest(); thenSync();
   };
   q('when').onchange = () => { q('text').style.display = q('when').value === 'custom' ? '' : 'none'; };
   q('x').onclick = closeNextPop;
@@ -660,14 +672,51 @@ export function openNextPop(resId, stepId, ev) {
     pop.querySelectorAll('[data-np-key]').forEach((r) => { r.style.background = r.getAttribute('data-np-key') === replaceKey ? 'rgba(61,217,197,.12)' : ''; });
   }; });
   pop.querySelectorAll('[data-np-remove]').forEach((b) => { b.onclick = () => { const k = b.getAttribute('data-np-remove'); const ex = existing.find((x) => x.key === k); if (ex && confirm('Remove the path to ' + destText(resId, stepId, ex) + '?')) { removePath(resId, stepId, k, true); closeNextPop(); } }; });
-  q('ok').onclick = () => { try { applyNextPop(resId, stepId, { key: replaceKey, dest: q('dest').value, name: q('name').value, when: q('when').value, text: q('text').value, n: q('n').value, u: q('u').value }); closeNextPop(); } catch (err) { alert(err.message); throw err; } };
+  q('ok').onclick = () => { try { applyNextPop(resId, stepId, { key: replaceKey, dest: q('dest').value, then: q('thenwrap').style.display === 'none' ? [] : thenRows().map((r) => r.querySelector('select').value), name: q('name').value, when: q('when').value, text: q('text').value, n: q('n').value, u: q('u').value }); closeNextPop(); } catch (err) { alert(err.message); throw err; } };
   const r = (ev && ev.target && ev.target.getBoundingClientRect) ? ev.target.getBoundingClientRect() : { left: 200, bottom: 200 };
   pop.style.left = Math.max(8, Math.min(window.innerWidth - 656, r.left - 250)) + 'px';
   pop.style.top = Math.max(8, Math.min(window.innerHeight - 440, r.bottom + 8)) + 'px';
   document.addEventListener('keydown', npKey, true); setTimeout(() => document.addEventListener('mousedown', npOutside, true), 0);
-  syncDest();
+  syncDest(); thenSync();
 }
 
+// Several sections run in order on one path: the last step of each section hands off to the first step of the next.
+// Those hand-offs are tagged with the path they belong to, so replacing or removing that path removes them too.
+const chainTag = (resId, stepId, firstTarget) => `${resId}-${stepId}>${firstTarget}`;
+function purgeChain(tag) {
+  const pd = project(); if (!Array.isArray(pd.resources)) throw new Error('This project has no resource list');
+  pd.resources.forEach((r) => (r.steps || []).forEach((st) => {
+    const out = st && st.logic && st.logic.out; if (!Array.isArray(out)) return;
+    const gone = out.filter((l) => l && l._chain === tag); if (!gone.length) return;
+    st.logic.out = out.filter((l) => !(l && l._chain === tag));
+    if (gone.some((l) => l._chainNoAuto)) delete st.noAutoNext;
+  }));
+}
+function sectionEnd(destRes, destStep) {
+  const dr = resById(destRes); if (!dr) throw new Error('A section in the chain was not found');
+  const part = dr.type === 'Zap' ? mapSectionParts(dr) : [];
+  const pt = part.find((x) => x.ids.has(String(destStep)));
+  if (!pt) return { res: dr, step: (dr.steps || []).find((x) => x && String(x.id) === String(destStep)) };
+  const mine = (dr.steps || []).filter((x) => x && !x.isArchived && pt.ids.has(String(x.id)));
+  return { res: dr, step: mine[mine.length - 1] };
+}
+function buildChain(callerRes, callerStep, firstRes, firstStep, thenList) {
+  const tag = chainTag(callerRes, callerStep, `${firstRes}-${firstStep}`);
+  let prev = sectionEnd(firstRes, firstStep);
+  thenList.forEach((d) => {
+    const [r2, s2] = String(d).slice(String(d).indexOf(':') + 1).split('|');
+    if (!r2 || !s2) throw new Error('A section in the chain is missing its step');
+    if (!prev.step) throw new Error('A section in the chain has no steps to continue from');
+    if (String(prev.res.id) === String(r2) && String(prev.step.id) === String(s2)) throw new Error('A section cannot follow itself');
+    if (!prev.step.logic) prev.step.logic = { in: [], out: [] };
+    if (!Array.isArray(prev.step.logic.out)) prev.step.logic.out = [];
+    const l = { type: 'next', types: ['next'], rule: '', targetId: `${r2}-${s2}`, trig: { kind: 'always' }, loopLimit: '', delayValue: '', delayUnit: 'days', _launch: true, _chain: tag, _chainNoAuto: !prev.step.noAutoNext };
+    syncOut(l, prev.res.id, prev.step);
+    prev.step.logic.out.push(l); prev.step.noAutoNext = true;
+    showSectionHere(callerRes, r2, s2);
+    prev = sectionEnd(r2, s2);
+  });
+}
 // Show the section that holds `destStep` (of process `destRes`) in the workflow the calling process is drawn in.
 function showSectionHere(callerId, destRes, destStep) {
   const pd = project(); const dr = resById(destRes); if (!dr) throw new Error('The process this path goes to was not found');
@@ -714,6 +763,8 @@ function applyNextPop(resId, stepId, o) {
   else if (o.dest.startsWith('psec:') || o.dest.startsWith('pstep:')) { const [r2, s2] = o.dest.slice(o.dest.indexOf(':') + 1).split('|'); if (!r2 || !s2) throw new Error('That choice is missing its step'); destRes = r2; destStep = s2; }
   else if (o.dest === 'loop:') destStep = '__self__';
   else throw new Error('Choose where this step goes next');
+  const thenList = (Array.isArray(o.then) ? o.then : []).filter(Boolean);
+  thenList.forEach((d) => { if (!String(d).startsWith('psec:') && !String(d).startsWith('pstep:')) throw new Error('Each section in the order must be a section of another process'); });
   const trig = o.when === 'custom' ? { kind: 'custom', text: String(o.text || '').trim().slice(0, 120) } : { kind: o.when || 'always' };
   if (trig.kind === 'custom' && !trig.text) throw new Error('Describe the condition, or choose another');
   const nv = Math.max(0, Math.floor(Number(o.n) || 0));
@@ -726,14 +777,17 @@ function applyNextPop(resId, stepId, o) {
   if ((o.dest.startsWith('psec:') || o.dest.startsWith('pstep:')) && String(destRes) !== String(resId) && destStep) {
     if (key) {
       const old = pathByKey(resId, c.step, key); if (!old) throw new Error('The path to replace was not found');
+      if (old.src === 'out' && old.ref._launch && old.ref.targetId) purgeChain(chainTag(resId, stepId, old.ref.targetId));
       if (old.src === 'out') c.step.logic.out.splice(Number(key.slice(2)), 1); else rawRemoveJump(c.step, old.ref.id);
     }
     const l = { type: 'next', types: ['next'], rule: '', targetId: `${destRes}-${destStep}`, trig, loopLimit: '', delayValue: dv, delayUnit: du, _launch: true };
     syncOut(l, resId, c.step); c.step.logic.out.push(l); c.step.noAutoNext = true;
     showSectionHere(resId, destRes, destStep);
+    if (thenList.length) buildChain(resId, stepId, destRes, destStep, thenList);
     commit(resId, stepId);
     return;
   }
+  if (thenList.length) throw new Error('Running sections in order needs the first one to be a section or step of another process');
   if (!key) {
     c.step.logic.out.push({ type: 'next', types: ['next'], rule: '', targetId: null, trig, loopLimit: '', delayValue: dv, delayUnit: du });
     c.step.noAutoNext = true;
