@@ -2833,10 +2833,12 @@ export function _fvRenderSteps(resources) {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
-              if (rid === String(inst.id)) return;
+              const _same = rid === String(inst.id);   // a path to another section of the same Zap draws a copy of that section here (one level: a copy does not pull more copies)
+              if (_same && (inst._hand || !inst._secStart)) return;
               const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length) return;
               const parts = _secOf(r2); const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
               if (parts.length >= 2 && !part) return;
+              if (_same && (!part || String(part.startId) === String(inst._secStart))) return;
               if (wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;   // already drawn in this workflow
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
               const key = rid + ':' + (part ? part.startId : 'all');
