@@ -17,7 +17,7 @@ export function gridSearchBox(key, redraw, placeholder) {
 
 OL.gridSearch = function (key, value, redraw) {
     queries[key] = String(value || '');
-    const fn = window[redraw];
+    const fn = typeof window[redraw] === 'function' ? window[redraw] : OL[redraw];
     if (typeof fn !== 'function') throw new Error('Cannot redraw ' + key + ': ' + redraw + ' is not available');
     fn();
     const el = document.getElementById('grid-search-' + key);
