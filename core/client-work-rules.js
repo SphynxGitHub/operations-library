@@ -945,6 +945,26 @@ function snapDueDates(client, before, ctx) {
 }
 function withWorkingDays(client, ctx, fn) { const before = dueSnapshot(client); const out = fn(); snapDueDates(client, before, ctx); return out; }
 
+// One-time clean-up: tasks the system dated itself (rules, blueprints, automations, follow-ups) that sit on a Sunday move to the next
+// working day, Monday or later if the assignee is off then. A task a person dated by hand is left alone. Each client is done once.
+const AUTO_CREATORS = new Set(['automation', 'blueprint', 'client-followup', 'client-review', 'close-out', 'conclusion', 'drafting-followup', 'flow-map', 'followup', 'lead-rules', 'maintenance', 'meeting-summary', 'onboarding', 'request-ask', 'request-window', 'suggested-asks', 'test-scenarios', 'testing', 'waiting-prompt']);
+export function moveSundayAutoTasks(client, ctx) {
+    if (!client || !client.projectData) throw new Error('moveSundayAutoTasks needs a project');
+    if (client.projectData.sundayAutoFixDone) return 0;
+    let moved = 0;
+    (client.projectData.clientTasks || []).forEach((t) => {
+        if (!t || isBlank(t.dueDate) || !AUTO_CREATORS.has(String(t.createdBy || ''))) return;
+        if (isTaskClosed(t, closedList(ctx))) return;
+        const from = day(t.dueDate);
+        if (parse(from).getUTCDay() !== 0) return;
+        const to = nextAvailableDayKey(t, addDays(from, 1));
+        (t.dueDateLog = t.dueDateLog || []).push({ at: ctx.now, event: 'moved off Sunday', dueDate: to, from });
+        t.dueDate = to; moved++;
+    });
+    client.projectData.sundayAutoFixDone = ctx.now;
+    return moved;
+}
+
 function ensureBlockedStatus() {
     // An org that saved its own status list needs the new status added to it; the built-in list already has it.
     const list = state.master?.taskStatuses;
@@ -1023,14 +1043,14 @@ export async function sweepClientWorkRules() {
         for (const client of Object.values(state.clients || {})) {
             if (!client || client._metaOnly || !client.projectData || client.meta?.status === 'Partner') continue;
             out.checked++;
-            const snap = () => JSON.stringify([client.projectData.clientTasks, client.projectData.maintenanceSetup, client.projectData.hoursAlerts, client.projectData.followUpSnoozeUntil, (client.projectData.scopingSheets || []).map((sh) => sh?.roundApprovals)]);
+            const snap = () => JSON.stringify([client.projectData.sundayAutoFixDone, client.projectData.clientTasks, client.projectData.maintenanceSetup, client.projectData.hoursAlerts, client.projectData.followUpSnoozeUntil, (client.projectData.scopingSheets || []).map((sh) => sh?.roundApprovals)]);
             const before = snap();
             try {
                 // Ongoing Maintenance: read the plan periods so the two reminders before a period ends exist even
                 // if nobody opens Maintenance & Hours (loadMaintenanceData makes them).
                 // Also read the hours (meetings included) for maintenance and prepaid coaching clients: that is what the 80 / 90 / 95 / 100% hours reminders are worked out from.
                 if (hasTimeLogTab(client) && typeof window.OL?.loadMaintenanceData === 'function') await window.OL.loadMaintenanceData(client.id);
-                { const ctx = contextNow(); withWorkingDays(client, ctx, () => runClientWorkRules(client, ctx)); }
+                { const ctx = contextNow(); moveSundayAutoTasks(client, ctx); withWorkingDays(client, ctx, () => runClientWorkRules(client, ctx)); }
             } catch (e) { console.warn('Work rules sweep failed for', client.id, e); continue; }
             if (snap() !== before) {
                 out.changed++;
