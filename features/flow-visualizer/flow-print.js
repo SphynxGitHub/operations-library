@@ -217,7 +217,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* flags on the cards print as the numbers of the list at the end */
 /* the flag is a <button>, and every other button is hidden for print, so it has to be switched back on */
 .fv-flag { display: inline-flex !important; background: #fff !important; border: 1.2px solid #334155 !important; box-shadow: none !important; padding: 1px 5px !important; }
-.fv-flag-add { display: none !important; }
+.fv-flag-add, .fv-next-add { display: none !important; }
 .fv-flag-no { font-size: 10px; font-weight: 800; color: #0f172a !important; }
 .fv-flag-no.k-Q { color: #1e3a8a !important; } .fv-flag-no.k-A { color: #0f766e !important; } .fv-flag-no.k-N { color: #475569 !important; }
 /* the list that ends the printout: normal flow, so it can run onto as many pages as it needs */
