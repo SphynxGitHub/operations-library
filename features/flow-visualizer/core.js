@@ -2842,7 +2842,9 @@ export function _fvRenderSteps(resources) {
               const key = rid + ':' + (part ? part.startId : 'all');
               const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
               if (!slot.starts.includes(tid)) slot.starts.push(tid);
-              const q = [tid];
+              // a line that lands on the first step of a map section brings the whole section in; any other step brings its run up to where the paths split
+              if (part && String(part.startId) === tid) part.ids.forEach(x => slot.ids.add(String(x)));
+              const q = (part && String(part.startId) === tid) ? [] : [tid];
               while (q.length) {
                 const x = q.shift(); if (slot.ids.has(x) || (part && !part.ids.has(x))) continue; slot.ids.add(x);
                 const sx = byId.get(x); const i = r2.steps.indexOf(sx);
