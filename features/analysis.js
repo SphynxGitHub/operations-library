@@ -6,7 +6,6 @@
 // against) and there was no clean function-level boundary between them
 // in the original file.
 
-import { gridSearchBox, gridMatches } from './grid-search.js';
 import { state, esc, getActiveClient, persist } from '../core/data.js';
 
 export function renderAnalysisModule(isVaultMode = false) {
@@ -30,8 +29,6 @@ export function renderAnalysisModule(isVaultMode = false) {
         : masterTemplates.filter(t => client?.sharedMasterIds?.includes(t.id));
 
     const localAnalyses = (!isActuallyVault && client) ? (client.projectData.localAnalyses || []) : [];
-    const shownMaster = templatesToDisplay.filter(a => gridMatches('analysis', a.name, a.category, a.description));
-    const shownLocal = localAnalyses.filter(a => gridMatches('analysis', a.name, a.category, a.description));
 
     container.innerHTML = `
         <div class="section-header" style="display:flex; align-items:center; gap:12px;">
@@ -63,11 +60,10 @@ export function renderAnalysisModule(isVaultMode = false) {
             </div>
         </div>
 
-        ${gridSearchBox('analysis', 'renderAnalysisModule', 'Search analyses...')}
         <div class="cards-grid">
-            ${shownMaster.map(anly => renderAnalysisCard(anly, true)).join('')}
-            ${!isActuallyVault ? shownLocal.map(anly => renderAnalysisCard(anly, false)).join('') : ''}
-            ${(shownMaster.length === 0 && shownLocal.length === 0) ? '<div class="empty-hint">No analyses found.</div>' : ''}
+            ${templatesToDisplay.map(anly => renderAnalysisCard(anly, true)).join('')}
+            ${!isActuallyVault ? localAnalyses.map(anly => renderAnalysisCard(anly, false)).join('') : ''}
+            ${(templatesToDisplay.length === 0 && localAnalyses.length === 0) ? '<div class="empty-hint">No analyses found.</div>' : ''}
         </div>
 
         <div id="activeAnalysisMatrix" class="matrix-container" style="margin-top: 40px;"></div>

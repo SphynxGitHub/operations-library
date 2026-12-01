@@ -24,7 +24,6 @@ import { shortRule } from './rule-short.js';
 import { state, esc, val, uid, getActiveClient, persist } from '../../core/data.js';
 import { isLaneResource, layoutLanes, isLaneLayout, stackColumns, mapSectionParts } from '../zap-layout.js';
 import { buildListTree, nestsKid, inLine } from './list-tree.js';
-import { planAutoPlace } from './auto-place.js';
 import { layoutDraft, routeDraftLink, edgesOf } from '../../core/frameout.js';
 const isDraftLayoutResource = (res) => !!(res && res.isDraft && res.source === 'frameout' && (res.steps || []).length);
 import { chooseCols, printFlowDiagram as _printFlowDiagram } from '../flow-print.js?v=20261107e';
@@ -526,10 +525,8 @@ export function _fvGetEffectiveOut(step, res) {
         const ts = tr && (tr.steps || []).find(x => String(x.id) === sid);
         return ts && ts.alwaysRuns ? { ...l, type: 'next', types: ['next'], rule: '' } : l;
     };
-    const _hid = new Set((Array.isArray(step.hideLinks) ? step.hideLinks : []).map(String));   // lines a person chose not to draw (kept on the step, so a re-import keeps them)
-    const explicit = (step.logic?.out || []).filter(l => l.targetId && !_hid.has(String(l.targetId))).map(_plain);
+    const explicit = (step.logic?.out || []).filter(l => l.targetId).map(_plain);
     if (explicit.length > 0) return explicit;
-    if (_hid.size && (step.logic?.out || []).some(l => l.targetId)) return [];   // every line of this step is hidden: no implied next step either
     if (step.noAutoNext) return [];   // outputs were removed on purpose; no implied "next step"
     const steps = res.steps || [];
     const idx = steps.indexOf(step);
@@ -863,16 +860,12 @@ function fvRestoreScroll() {
         const done = () => { el._fvRestoring = false; };
         const stop = () => { stopped = true; done(); };
         ['wheel', 'pointerdown', 'keydown', 'touchstart'].forEach(ev => el.addEventListener(ev, stop, { once: true, passive: true }));
-        // The map's full height arrives late on a big project (cards are measured and placed after the first draw), and a scroll position
-        // beyond the height so far is clamped to the top. So the position is re-applied until the map is tall enough to hold it, then
-        // for half a second more; it gives up after about 9 seconds. Until then nothing is saved over it.
-        let tries = 0, reachedAt = 0;
-        const iv = setInterval(() => {
-            if (stopped || !document.body.contains(el)) { clearInterval(iv); done(); return; }
-            el.scrollTop = pos.top; el.scrollLeft = pos.left;
-            if (el.scrollHeight - el.clientHeight >= pos.top - 1) { if (!reachedAt) reachedAt = Date.now(); else if (Date.now() - reachedAt > 500) { clearInterval(iv); done(); } }
-            if (++tries > 60) { clearInterval(iv); done(); }
-        }, 150);
+        const apply = () => { if (!stopped && document.body.contains(el)) { el.scrollTop = pos.top; el.scrollLeft = pos.left; } };
+        apply();
+        requestAnimationFrame(apply);
+        setTimeout(apply, 120);
+        setTimeout(apply, 400);
+        setTimeout(done, 650);
     });
 }
 
@@ -1187,10 +1180,6 @@ export function renderVisualizer() {
                      const id=event.dataTransfer.getData('application/fv-resource'); 
                      if(id) OL._fvUnmapResource(id);">
         
-            <div class="fv-wb-icon ${OL._fv._wbTab==='unplaced' ?'active':''}"
-                  onclick="OL._fvToggleWb('unplaced')" title="Unplaced">
-              <i data-lucide="inbox"></i>
-            </div>
             <div class="fv-wb-icon ${OL._fv._wbTab==='flows' ?'active':''}"
                   onclick="OL._fvToggleWb('flows')" title="Flows">
               <i data-lucide="workflow"></i>
@@ -1890,7 +1879,6 @@ export async function _fvDropAtIndex(e, targetStageId, targetWfId, targetIndex) 
 export function _fvRailDrop(e, targetType, targetId, targetParentId) {
     e.preventDefault();
     e.stopPropagation();
-    { const part = e.dataTransfer.getData('application/fv-part'); if (part) return fvDropPart(part, targetType === 'workflow' ? targetId : ''); }
 
     const type     = e.dataTransfer.getData('fv-rail-type');
     const dragId   = e.dataTransfer.getData('fv-rail-id');
@@ -1951,44 +1939,9 @@ export function _fvLaneDragLeave(e) {
     }
 };
 
-// A section or a single step dragged from the side panel onto a workflow. A single step becomes a one-step section (it and the step(s)
-// after it are marked as section starts, so the section stops after it) and is then placed exactly like any other section.
-export function fvDropPart(payload, wfId) {
-  const p = typeof payload === 'string' ? JSON.parse(payload) : payload;
-  if (!p || !p.resId || !p.id || (p.kind !== 'section' && p.kind !== 'step')) throw new Error('Drop did not carry a section or step');
-  if (!wfId) throw new Error('Drop a section or step onto a workflow, not onto a stage');
-  OL.updateAndSync(() => {
-    const d = OL.getCurrentProjectData();
-    const live = (d.resources || d.localResources || []).find((r) => String(r.id) === String(p.resId));
-    if (!live) throw new Error('Resource not found for the drop');
-    if (!(d.workflows || []).some((w) => String(w.id) === String(wfId))) throw new Error('Workflow not found for the drop');
-    const all = live.steps || [];
-    const st = all.find((x) => String(x.id) === String(p.id));
-    if (!st) throw new Error('Step not found for the drop');
-    if (p.kind === 'step') {
-      const ids = new Set(all.map((x) => String(x.id)));
-      const nameOf = (x) => String(x.name || x.label || 'Step').trim() || 'Step';
-      const i = all.indexOf(st);
-      const outs = ((st.logic && st.logic.out) || []).map((l) => { const ix = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return ix >= 0 && String(l.targetId).substring(0, ix) === String(live.id) ? String(l.targetId).substring(ix + 1) : null; }).filter((t) => t && ids.has(t) && t !== String(st.id));
-      const next = outs.length ? outs : (!st.noAutoNext && all[i + 1] ? [String(all[i + 1].id)] : []);
-      if (!(typeof st.mapSection === 'string' && st.mapSection.trim())) st.mapSection = nameOf(st);
-      next.forEach((t) => { const ns = all.find((x) => String(x.id) === t); if (ns && !(typeof ns.mapSection === 'string' && ns.mapSection.trim())) ns.mapSection = nameOf(ns); });
-    }
-    const key = String(p.id);
-    const c = (live.sectionWf || {})[key];
-    const list = (Array.isArray(c) ? c : (c ? [c] : [])).map(String);
-    if (!list.includes(String(wfId))) list.push(String(wfId));
-    live.sectionWf = Object.assign({}, live.sectionWf || {});
-    live.sectionWf[key] = list.length === 1 ? list[0] : list;
-  });
-  OL.persist();
-  OL.renderVisualizer();
-}
-
 export function _fvLaneDrop(event, stageId, wfId) {
     event.preventDefault();
     event.stopPropagation();
-    { const part = event.dataTransfer.getData('application/fv-part'); if (part) { document.querySelectorAll('.fv-swimlane').forEach(el => { el.style.background = ''; el.style.outline = ''; }); return fvDropPart(part, wfId && wfId !== 'null' ? wfId : ''); } }
 
     // Clear highlights
     document.querySelectorAll('.fv-swimlane').forEach(el => {
@@ -2811,7 +2764,7 @@ export function _fvRenderSteps(resources) {
       });
       resources.forEach(r => {
         const parts = _secOf(r); if (!parts.length) return;
-        const home = _homeOf(r); if (home === String(wf.id)) return;
+        const home = _homeOf(r); if (!home || home === String(wf.id)) return;
         parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, home); if (hs.includes(String(wf.id)) && (r.sectionWf || {})[String(pt.startId)]) {
           const inst = fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : ''); const hw = wfAll.find(x => String(x.id) === home);
           if (hw) inst.name = `${inst.name} (from ${hw.name || 'another workflow'})`;     // so a section moved here says where it came from
@@ -2819,51 +2772,6 @@ export function _fvRenderSteps(resources) {
           wfRes.push(inst);
         } });
       });
-      // A step that launches another resource shows the part of that resource it starts, in place, instead of a "launches ..." tag: the steps
-      // reachable from the launched step, and for a resource split into map sections only that section (a hand-off from one section to
-      // another section of the same Zap keeps its tag, so the sections you placed elsewhere stay where you put them).
-      {
-        const _showH = !!OL._fv.showHiddenSteps; let _sig = '';
-        for (let _pass = 0; _pass < 8; _pass++) {
-          const need = new Map();
-          wfRes.forEach(inst => (inst.steps || []).forEach(st => {
-            if (st.hideOnMap && !_showH) return;
-            // a "See ..." card that points at a step or a section draws it here too; one that points at the top of a process stays a tag
-            const _jl = (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).filter(j => j && j.resId && j.stepId && String(j.resId) !== String(inst.id)).map(j => ({ targetId: `${j.resId}-${j.stepId}` }));
-            (((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId))))).concat(_jl).forEach(l => {
-              if (!l.targetId) return;
-              const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
-              const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
-              if (rid === String(inst.id)) return;
-              const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length) return;
-              const parts = _secOf(r2); const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
-              if (parts.length >= 2 && !part) return;
-              if (wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;   // already drawn in this workflow
-              const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
-              const key = rid + ':' + (part ? part.startId : 'all');
-              const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
-              if (!slot.starts.includes(tid)) slot.starts.push(tid);
-              const q = [tid];
-              while (q.length) {
-                const x = q.shift(); if (slot.ids.has(x) || (part && !part.ids.has(x))) continue; slot.ids.add(x);
-                const sx = byId.get(x); const i = r2.steps.indexOf(sx);
-                const outs = ((sx.logic && sx.logic.out) || []).map(o => { const k2 = o && o.targetId ? OL._refSplitIdx(String(o.targetId)) : -1; return k2 >= 0 && String(o.targetId).substring(0, k2) === rid ? String(o.targetId).substring(k2 + 1) : null; }).filter(t => t && byId.has(t) && t !== x);
-                (outs.length ? outs : (!sx.noAutoNext && r2.steps[i + 1] ? [String(r2.steps[i + 1].id)] : [])).forEach(t => q.push(t));
-              }
-            });
-          }));
-          const sig = [...need.entries()].map(([k, v]) => k + ':' + [...v.ids].sort().join(',')).sort().join('|');
-          if (sig === _sig) break;
-          _sig = sig;
-          for (let i = wfRes.length - 1; i >= 0; i--) if (wfRes[i]._hand) wfRes.splice(i, 1);
-          need.forEach((v) => {
-            const inst = fvSectionInstance(v.r2, { startId: v.part ? v.part.startId : v.starts[0], marked: !!(v.part && v.part.marked), name: v.part ? v.part.name : '', ids: v.ids }, 'h' + (v.part ? v.part.startId : v.starts[0]), wf.id);
-            Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
-            Object.defineProperty(inst, '_handWf', { value: String(wf.id), enumerable: true });
-            wfRes.push(inst);
-          });
-        }
-      }
       if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.
@@ -3383,7 +3291,6 @@ export function _fvRenderSteps(resources) {
               div.innerHTML = `
                 
                 ${typeof OL.fvFlagHtml === 'function' ? OL.fvFlagHtml(step, res) : ''}
-                <button type="button" class="fv-next-add" title="Where this step goes next: a step, a section or another process" aria-label="Where this step goes next" onclick="event.stopPropagation(); OL.fvNextPop('${res.id}','${step.id}', event)">+</button>
                 <div class="fv-step-card-accent" style="background:${tc.color};"></div>
                 ${typeof OL.fvJumpRowsIn === 'function' ? OL.fvJumpRowsIn(step, res) : ''}
                 <div class="fv-step-card-body" onclick="event.stopPropagation();OL._fvSelectStep('${res.id}','${step.id}','${res._inst || ''}')">
@@ -3442,9 +3349,7 @@ export function _fvRenderSteps(resources) {
           consolEl.id = `fv-consol-${String(groupName).replace(/\W+/g,'-')}`;
           consolEl.style.cssText = `left:${cardX}px;top:${cardY}px;width:${cardW}px;`;
           const isExpanded = OL._fv.expandedGroups.has(groupName);
-          consolEl.dataset.np = JSON.stringify(members.map(m => ({ r: String(m.res.id), s: String(m.step.id), n: String(m.step.name || 'Unnamed step').slice(0, 60), p: String(m.res.name || '').slice(0, 40) })));   // the steps the (+) can act on
           consolEl.innerHTML = `
-            <button type="button" class="fv-next-add" title="Where this group goes next" aria-label="Where this group goes next" onclick="event.stopPropagation(); OL.fvNextPop('${titleM.res.id}','${titleM.step.id}', event)">+</button>
             <div class="fv-step-card-accent" style="background:${consolTc.color};"></div>
             <div class="fv-step-card-body fv-consol-header" data-group="${esc(groupName)}"
                  onclick="OL._fvToggleConsolidated(this)" style="cursor:pointer;">
@@ -3542,9 +3447,9 @@ export function _fvRenderSteps(resources) {
     stageMeta.forEach(({ wfMetaList }) => wfMetaList.forEach(({ seqMeta }) => (seqMeta || []).forEach((item) => (item.sectionCards || []).forEach((sc) => {
       let cards = typeof OL.fvJumpCardsOf === 'function' ? OL.fvJumpCardsOf(sc.step, sc.res) : [];
       // One workflow open: a process called from here that is drawn in this workflow shows its steps, so no callout; a line goes to it instead
-      if (cards.length && (_fWf || cards.some(c => c.stepId))) {
-        const drawn = new Set(allActiveResources.filter(r => _fWf || r._hand).map(r => String(r.id)));   // with no workflow open, only a copy drawn for a link counts
-        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && (_fWf || c.stepId) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
+      if (_fWf && cards.length) {
+        const drawn = new Set(allActiveResources.map(r => String(r.id)));
+        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
       }
       if (!cards.length) return;
       const cardH = hOfRaw(sc.el);
@@ -4079,30 +3984,6 @@ export function _fvSetStepGroup(resId, stepId, groupName) {
 };
 
 // Draw connections between step cards
-// A step's links in the order the flow reaches them: when one link's target leads on to another link's target, it comes first (so the tags
-// under a card read in the order things happen).
-const _fvReachMemo = new Map();
-function fvReaches(fromKey, toKey) {
-  const ck = `${fromKey}>${toKey}`; if (_fvReachMemo.has(ck)) return _fvReachMemo.get(ck);
-  const data = OL.getCurrentProjectData(); const resById = new Map((data.resources || []).map(r => [String(r.id), r]));
-  const seen = new Set([fromKey]); const q = [fromKey]; let hit = false;
-  while (q.length && !hit && seen.size < 600) {
-    const cur = q.shift(); const i = OL._refSplitIdx(cur); if (i < 0) continue;
-    const r = resById.get(cur.substring(0, i)); const st = r && (r.steps || []).find(x => String(x.id) === cur.substring(i + 1)); if (!st) continue;
-    for (const l of (st.logic && st.logic.out) || []) { if (!l.targetId) continue; const t = String(l.targetId); if (t === toKey) { hit = true; break; } if (!seen.has(t)) { seen.add(t); q.push(t); } }
-  }
-  _fvReachMemo.set(ck, hit); return hit;
-}
-function fvUpstreamFirst(outs) {
-  _fvReachMemo.clear();
-  const list = outs.slice();
-  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    if (list[i].targetId && list[j].targetId && fvReaches(String(list[j].targetId), String(list[i].targetId)) === false && fvReaches(String(list[i].targetId), String(list[j].targetId))) { /* already in order */ }
-    else if (list[i].targetId && list[j].targetId && fvReaches(String(list[j].targetId), String(list[i].targetId)) && !fvReaches(String(list[i].targetId), String(list[j].targetId))) { const t = list[i]; list[i] = list[j]; list[j] = t; }
-  }
-  return list;
-}
-
 export function _fvDrawStepConnections(resources) {
   OL._fv._pairsDrawn = new Set();
   const svg    = document.getElementById('fv-svg-layer');
@@ -4254,7 +4135,7 @@ export function _fvDrawStepConnections(resources) {
           }));
         }
       }
-      fvUpstreamFirst(OL._fvGetEffectiveOut(sourceStep, sourceRes)).forEach(outRule => {
+      OL._fvGetEffectiveOut(sourceStep, sourceRes).forEach(outRule => {
         if (!outRule.targetId) return;
 
         // Skip implicit synthetic fallbacks — real links drawn below
@@ -4273,16 +4154,6 @@ export function _fvDrawStepConnections(resources) {
           if (_myCopies.length > 1 && _myCopies.some(c => tw.has(copyWf(c))) && !tw.has(copyWf(sourceRes))) return;   // another copy of this resource leads there
           const tc2 = (copiesOf.get(String(tResId)) || []).find(c => copyWf(c) === copyWf(sourceRes));
           if (tc2) _toKey = fvDomKey(tc2);
-        }
-        {   // a launched section drawn in place under this step: the line goes to that copy, the nearest one when several workflows draw it
-          const _all = (copiesOf.get(String(tResId)) || []).filter(c => elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
-          const _hc = _all.some(c => c._hand) ? _all : [];   // only when a launched copy exists: then the nearest copy of any kind (one you placed here counts too)
-          const _fe = elById.get(`fv-step-${_myKey}-${sourceStep.id}`);
-          if (_hc.length && _fe) {
-            const f0 = rectOf(_fe); let best = null, bd = Infinity;
-            _hc.forEach(c => { const r0 = rectOf(elById.get(`fv-step-${fvDomKey(c)}-${tStepId}`)); const dd = Math.hypot(r0.left - f0.left, r0.top - f0.top); if (dd < bd) { bd = dd; best = c; } });
-            if (best) _toKey = fvDomKey(best);
-          }
         }
         if (!elById.has(`fv-step-${_toKey}-${tStepId}`)) {      // the step is in another section of that Zap: find the copy that shows it
           const hit = (copiesOf.get(String(tResId)) || []).find(c => elById.has(`fv-step-${fvDomKey(c)}-${tStepId}`));
@@ -4316,35 +4187,16 @@ export function _fvDrawStepConnections(resources) {
           const fr = rectOf(fromEl), tr = rectOf(toEl);   // (a hand-off to another Zap far below is a tag too: a line down the whole map crosses everything between)
           if (String(tResId) !== String(sourceRes.id) || Math.hypot(tr.left - fr.left, tr.top - fr.top) > 520 || ((OL._fv._nonTree || new Set()).has(fromEl.id + '>' + toEl.id) && Math.hypot(tr.left - fr.left, tr.top - fr.top) > 300)) {
             const tCopy = (copiesOf.get(String(tResId)) || []).find(c => fvDomKey(c) === _toKey);
-            const _tRes0 = (copiesOf.get(String(tResId)) || [])[0];
-            const _secPart = _tRes0 && _tRes0.type === 'Zap' ? mapSectionParts(_tRes0.steps ? _tRes0 : sourceRes).find(pt => pt.ids.has(String(tStepId))) : null;
-            let label = (String(tResId) === String(sourceRes.id) ? 'part of ' : 'launches ') + String((tCopy && tCopy.name) || 'another section').replace(/\s*\(from .*\)$/, '');
-            if (_secPart && _secPart.marked && !label.includes(_secPart.name)) label += ` \u2014 ${_secPart.name}`;   // says which section, so tags to different sections of one Zap are not identical
-            label = label.slice(0, 80);
-            fromEl._stubLabels = fromEl._stubLabels || new Set();
-            if (fromEl._stubLabels.has(label)) return;   // the same hand-off is drawn once
-            fromEl._stubLabels.add(label);
+            const label = (String(tResId) === String(sourceRes.id) ? 'part of ' : 'launches ') + String((tCopy && tCopy.name) || 'another section').replace(/\s*\(from .*\)$/, '').slice(0, 34);
             const g3 = document.getElementById('fv-lines'), ns3 = 'http://www.w3.org/2000/svg';
             const x = fr.left - cRect.left + fr.width / 2 + ((_busRank.get(tStepId) || 0) * 14), y0 = fr.bottom - cRect.top;
-            const _off = fromEl._stubY || 0;   // a second tag under the same card goes below the first, not on top of it
             const pth = document.createElementNS(ns3, 'path');
-            pth.setAttribute('d', `M${x} ${y0 + _off} V${y0 + _off + 22}`); pth.setAttribute('fill', 'none'); pth.setAttribute('stroke', '#3dd9c5');
+            pth.setAttribute('d', `M${x} ${y0} V${y0 + 22}`); pth.setAttribute('fill', 'none'); pth.setAttribute('stroke', '#3dd9c5');
             pth.setAttribute('stroke-width', '1.6'); pth.setAttribute('stroke-dasharray', '4 3'); pth.style.pointerEvents = 'none'; g3.appendChild(pth);
-            // the tag wraps to the width of its card (so neighbours do not run into each other) and jumps to the section when clicked
             const tx3 = document.createElementNS(ns3, 'text');
-            tx3.setAttribute('x', x + 5); tx3.setAttribute('y', y0 + _off + 18); tx3.setAttribute('font-size', '10'); tx3.setAttribute('fill', '#0f9d8c');
-            const _words = label.split(' '); const _lines = []; let _cur = '';
-            _words.forEach(w => { if ((_cur + ' ' + w).trim().length > 28 && _cur) { _lines.push(_cur); _cur = w; } else { _cur = (_cur + ' ' + w).trim(); } });
-            if (_cur) _lines.push(_cur);
-            fromEl._stubY = _off + Math.min(_lines.length, 3) * 12 + 16;
-            _lines.slice(0, 3).forEach((ln, li) => { const ts = document.createElementNS(ns3, 'tspan'); ts.setAttribute('x', x + 5); ts.setAttribute('dy', li ? '12' : '0'); ts.textContent = ln; tx3.appendChild(ts); });
-            tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
-            tx3.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              toEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-              const _o = toEl.style.outline, _t = toEl.style.transition; toEl.style.transition = 'outline-color .3s'; toEl.style.outline = '3px solid #3dd9c5';
-              setTimeout(() => { toEl.style.outline = _o; toEl.style.transition = _t; }, 1800);
-            });
+            tx3.setAttribute('x', x + 5); tx3.setAttribute('y', y0 + 18); tx3.setAttribute('font-size', '10'); tx3.setAttribute('fill', '#0f9d8c');
+            tx3.textContent = label; tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
+            tx3.addEventListener('click', (ev) => { ev.stopPropagation(); OL._fv.onlyRes = String(tResId); OL.renderVisualizer(); });
             g3.appendChild(tx3);
             return;
           }
@@ -5018,21 +4870,6 @@ export function _fvPopulateWb(tab, resources) {
     const localGuides  = client?.projectData?.localHowTo || [];
     const datapoints   = (OL.dataPool ? OL.dataPool() : []).length ? OL.dataPool() : (state.master?.datapoints || []);
 
-    if (tab === 'unplaced') {
-        content.innerHTML = `
-            <div style="padding:8px;display:flex;flex-direction:column;gap:6px;">
-                <input type="text" id="fv-wb-search-unplaced" placeholder="Search..." value="${esc(OL._fv._unplacedQ || '')}"
-                       oninput="OL._fv._unplacedQ=this.value;OL._fvPopulateWb('unplaced', OL.getCurrentProjectData().resources || [])"
-                       style="width:100%;padding:6px 8px;border:1px solid rgba(255,255,255,0.1);border-radius:6px;background:rgba(0,0,0,0.2);color:#fff;font-size:11px;outline:none;box-sizing:border-box;font-family:inherit;">
-                <button type="button" class="btn tiny" onclick="OL.fvAutoPlaceAll()">Auto-place by links</button>
-                ${state.ui.autoPlaceMsg ? `<div class="tiny muted">${esc(state.ui.autoPlaceMsg)}</div>` : ''}
-            </div>
-            <div id="fv-wb-items-unplaced"></div>`;
-        fvRenderUnplaced(document.getElementById('fv-wb-items-unplaced'), (resources || []).filter(r => !r.isDeleted && !r.isLocked), OL._fv._unplacedQ || '');
-        if (window.lucide) lucide.createIcons();
-        return;
-    }
-
     let allItems = [];
 
     if (tab === 'flows') {
@@ -5367,18 +5204,6 @@ export function fvJumpToPlacement(resId, wfId) {
   setTimeout(() => { el.style.boxShadow = ''; }, 1600);
 }
 
-// The (+) under a card: open the step's panel at "Where it goes next", where the next step, section or process is chosen or replaced
-export function fvNextPaths(resId, stepId, inst) {
-  _fvSelectStep(resId, stepId, inst || '');
-  let tries = 0;
-  const go = () => {
-    const panel = document.getElementById('v2-inspector-panel');
-    const hd = panel && [...panel.querySelectorAll('.fvi-sub')].find((e) => /where it goes next/i.test(e.textContent));
-    if (hd) { hd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-    if (++tries < 12) setTimeout(go, 150); else throw new Error('The paths section did not open for this step');
-  };
-  setTimeout(go, 150);
-}
 export function _fvSelectStep(resId, stepId, inst) {
   document.querySelectorAll('.fv-step-card.selected').forEach(el => el.classList.remove('selected'));
   const card = document.getElementById(`fv-step-${resId}${inst ? '~' + inst : ''}-${stepId}`);
@@ -5458,7 +5283,7 @@ export function _fvBuildListShell(stages, resources) {
             });
             resources.forEach(r => {
                 const parts = _secOfL(r); if (!parts.length) return;
-                const home = _homeOfL(r); if (home === String(wf.id)) return;
+                const home = _homeOfL(r); if (!home || home === String(wf.id)) return;
                 parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, home); if (hs.includes(String(wf.id)) && (r.sectionWf || {})[String(pt.startId)]) {
                     const inst = fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : '');
                     if (!wfResources.some(x => fvDomKey(x) === fvDomKey(inst))) wfResources.push(inst);
@@ -6124,25 +5949,6 @@ function placementsInner(resId) {
     <select class="modal-input tiny" onchange="if(this.value) OL.placementPlace('${res.id}', this.value)">${opt('', '— Choose where it goes —', true)}${placeOpts}</select>`}
     ${list.length ? `<button type="button" class="btn tiny" style="margin-top:2px;" onclick="OL.placementAdd('${res.id}')">+ Add another placement</button>` : ''}
     ${multi ? `<div class="small muted" style="margin-top:6px;font-size:10.5px;">Shown on the map in each workflow, with its label. Each workflow holds it once.</div>` : ''}`;
-}
-// Place every resource that is not on the map yet next to the resources it is connected to (hand-off links, webhooks, references)
-export function fvAutoPlaceAll() {
-  const data = plcData();
-  const resources = data.resources || [];
-  if (!resources.length) throw new Error('There are no resources to place');
-  const { plan, left } = planAutoPlace({ resources, placementsOf: getPlacements, refSplit: (x) => OL._refSplitIdx(x) });
-  plan.forEach((p) => {
-    const res = resources.find((r) => String(r.id) === String(p.resId));
-    if (!res) throw new Error('Resource ' + p.resId + ' not found while placing');
-    setPlacements(p.resId, [{ workflowId: p.workflowId, stageId: p.stageId, label: '', when: null }]);
-    if (!(res.placements || []).length) throw new Error('Could not place ' + (res.name || p.resId));
-  });
-  state.ui.autoPlaceMsg = plan.length ? `Placed ${plan.length} resource${plan.length === 1 ? '' : 's'} by their links. ${left.length} could not be placed automatically.` : `Nothing new to place by links. ${left.length} resource${left.length === 1 ? ' has' : 's have'} no connection to a placed resource.`;
-  return OL.persist().then(() => {
-    if (typeof OL.autoAlignNodes === 'function') OL.autoAlignNodes();
-    if (window.location.hash.includes('visualizer')) OL.renderVisualizer();
-    if (typeof OL.renderWorkbenchItemsOnly === 'function') OL.renderWorkbenchItemsOnly();
-  });
 }
 export function placementPlace(resId, value) {
   plcEdit(resId, (list) => { list.length = 0; list.push({ id: plcId(), workflowId: '', stageId: '', label: '', when: null }); });
@@ -7029,7 +6835,6 @@ export function getStepIcon(step) {
 
 export function renderWorkbenchTabs() {
     const tabs = [
-        { id: 'unplaced', label: 'Unplaced', icon: 'inbox', color: '#f97316' },
         { id: 'flows', label: 'Flows', icon: 'workflow', color: 'var(--accent)' },
         { id: 'assets', label: 'Assets', icon: 'database', color: '#38bdf8' },
         { id: 'guides', label: 'Guides', icon: 'book-open', color: '#fbbf24' },
@@ -7061,8 +6866,6 @@ export function renderWorkbenchTabs() {
                   autocomplete="off"
                   style="width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--line); color: white; padding: 6px 10px; border-radius: 4px; font-size: 11px;">
                 
-                <button type="button" class="btn tiny" onclick="OL.fvAutoPlaceAll()"><i data-lucide="wand-2" style="width:12px;height:12px;"></i> Auto-place unplaced resources</button>
-                ${state.ui.autoPlaceMsg ? `<div class="tiny muted">${esc(state.ui.autoPlaceMsg)}</div>` : ''}
                 <div id="sidebar-sub-filter-container">
                     ${state.ui.activeWorkbenchTab === 'assets' ? OL.renderSidebarTypeFilter() : ''}
                 </div>
@@ -7113,40 +6916,6 @@ export function renderSidebarTypeFilter() {
     `;
 };
 
-// Side panel list of everything that is not on the map yet: each resource, its sections and its steps, each draggable onto a workflow
-export function fvRenderUnplaced(host, resources, query) {
-  const q = String(query || '').trim().toLowerCase();
-  const wfAll = OL.getWorkflows() || [];
-  const placedSec = (r, pt) => { const w = (r.sectionWf || {})[String(pt.startId)]; return !!(Array.isArray(w) ? w.length : w); };
-  const list = resources.filter((r) => !r.archived && (r.steps || []).length && getPlacements(r).length === 0)
-    .filter((r) => !q || String(r.name || '').toLowerCase().includes(q) || (r.steps || []).some((st) => String(st.name || '').toLowerCase().includes(q)));
-  if (!list.length) { host.innerHTML = '<div class="tiny muted" style="padding:12px;">Every resource is on the map.</div>'; return; }
-  const drag = (el, payload, wholeRes) => { el.draggable = true; el.addEventListener('dragstart', (e) => { e.stopPropagation(); if (wholeRes) { e.dataTransfer.setData('text/plain', wholeRes); } else e.dataTransfer.setData('application/fv-part', JSON.stringify(payload)); e.dataTransfer.effectAllowed = 'move'; }); };
-  host.innerHTML = '';
-  const open = (OL._fv._unplacedOpen = OL._fv._unplacedOpen || new Set());
-  list.forEach((r) => {
-    const parts = mapSectionParts(r); const id = String(r.id);
-    const isOpen = open.has(id) || !!q;
-    const box = document.createElement('div'); box.style.cssText = 'border-bottom:1px solid rgba(255,255,255,0.12);padding:8px 10px;';
-    const head = document.createElement('div'); head.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:12.5px;font-weight:700;color:#f1f5f9;';
-    head.innerHTML = `<span data-tg style="cursor:pointer;display:inline-flex;padding:2px;" title="Show sections and steps"><i data-lucide="${isOpen ? 'chevron-down' : 'chevron-right'}" style="width:14px;height:14px;color:#cbd5e1;"></i></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.name || '')}">${esc(r.name || 'Resource')}</span><span style="font-size:10.5px;font-weight:600;color:#94a3b8;">${(r.steps || []).length}</span>`;
-    head.querySelector('[data-tg]').addEventListener('click', (e) => { e.stopPropagation(); if (open.has(id)) open.delete(id); else open.add(id); fvRenderUnplaced(host, resources, query); });
-    drag(head, null, id); box.appendChild(head);
-    if (isOpen) {
-      const body = document.createElement('div'); body.style.cssText = 'margin:6px 0 2px 20px;';
-      const row = (label, payload, extra) => { const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:12px;line-height:1.35;padding:3px 0;color:#e2e8f0;' + (extra || ''); d.innerHTML = `<i data-lucide="grip-vertical" style="width:12px;height:12px;color:#94a3b8;flex-shrink:0;"></i><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(label)}">${esc(label)}</span>`; drag(d, payload); return d; };
-      if (parts.length > 1) parts.forEach((pt) => {
-        body.appendChild(row((pt.marked ? pt.name : 'Opening section') + (placedSec(r, pt) ? ' (placed)' : ''), { kind: 'section', resId: id, id: String(pt.startId) }, 'font-weight:700;color:#5eead4;margin-top:4px;'));
-        pt.members.forEach((st) => body.appendChild(row(st.name || 'Step', { kind: 'step', resId: id, id: String(st.id) }, 'margin-left:14px;')));
-      });
-      else (r.steps || []).forEach((st) => body.appendChild(row(st.name || 'Step', { kind: 'step', resId: id, id: String(st.id) })));
-      box.appendChild(body);
-    }
-    host.appendChild(box);
-  });
-  if (window.lucide) lucide.createIcons();
-}
-
 export function renderWorkbenchItemsOnly() {
     const workbenchContents = document.getElementById('workbench-contents');
     if (!workbenchContents) return;
@@ -7165,7 +6934,6 @@ export function renderWorkbenchItemsOnly() {
         });
     });
 
-    if (activeTab === 'unplaced') { workbenchContents.innerHTML = ''; fvRenderUnplaced(workbenchContents, resources, query); return; }
     let items = [];
     if (activeTab === 'flows') {
         items = resources.filter(r => ['Workflow', 'Zap', 'Email Campaign'].includes(r.type) && !r.coords);
@@ -9080,17 +8848,12 @@ export function _buildInspectorContent(resId, stepTarget, mode, panel, content, 
                     ${step.mapSection ? (() => {
                         const _st = OL.getCurrentProjectData().stages || [];
                         const _wfs = OL.getWorkflows() || [];
-                        const _c0 = (res.sectionWf || {})[String(step.id)] || '';
-                        const _cur = (Array.isArray(_c0) ? _c0 : (_c0 ? [_c0] : [])).map(String);
-                        const _opts = (sel) => `<option value="">${sel === null ? 'Choose where it goes' : 'With the rest of this Zap'}</option>` + _wfs.map(w => { const sg = _st.find(x => String(x.id) === String(w.stageId)); return `<option value="${esc(String(w.id))}" ${String(w.id) === String(sel) ? 'selected' : ''}>${esc((sg ? sg.name + ' › ' : '') + (w.name || 'Workflow'))}</option>`; }).join('');
-                        const _rows = (_cur.length ? _cur : ['']).map((w, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
-                            <select class="modal-input tiny" style="flex:1;min-width:0;" onchange="OL.fvSectionPlace('${resId}','${step.id}',${i},this.value)">${_opts(w)}</select>
-                            ${_cur.length ? `<button type="button" class="btn tiny" title="Remove this placement" onclick="OL.fvSectionPlace('${resId}','${step.id}',${i},'')">×</button>` : ''}
-                        </div>`).join('');
-                        return `<label class="section-label" style="margin-top:8px;">SHOW THIS SECTION IN</label>${_rows}
-                        ${_cur.length ? `<div id="fv-secplace-new-${step.id}" style="display:none;margin-bottom:6px;"><select class="modal-input tiny" style="width:100%;" onchange="OL.fvSectionPlace('${resId}','${step.id}',-1,this.value)">${_opts(null)}</select></div>
-                        <button type="button" class="btn tiny" onclick="document.getElementById('fv-secplace-new-${step.id}').style.display='block';this.style.display='none';">+ Add another placement</button>
-                        <div class="small muted" style="margin-top:6px;font-size:10.5px;">Shown on the map in each workflow. Each workflow holds it once.</div>` : ''}`; })() : ''}
+                        const _cur = (res.sectionWf || {})[String(step.id)] || '';
+                        return `<label class="section-label" style="margin-top:8px;">SHOW THIS SECTION IN</label>
+                        <select class="modal-input tiny" onchange="OL.fvSetSectionWorkflow('${resId}','${step.id}',this.value)">
+                            <option value="">With the rest of this Zap</option>
+                            ${_wfs.map(w => { const sg = _st.find(x => String(x.id) === String(w.stageId)); return `<option value="${esc(String(w.id))}" ${String(w.id) === String(_cur) ? 'selected' : ''}>${esc((sg ? sg.name + ' › ' : '') + (w.name || 'Workflow'))}</option>`; }).join('')}
+                        </select>`; })() : ''}
                     <button class="btn tiny" style="margin-top:6px;" onclick="OL.fvSuggestSections('${resId}')">Suggest sections for this Zap</button>
                 </div>` : ''}
                 <div class="inspector-section">
@@ -9416,26 +9179,6 @@ export function fvSuggestSections(resId) {
 }
 
 // Choose the workflow (and so the stage) a map section is shown in. Only the map changes: the Zap and its steps stay as they are.
-export function fvSectionPlace(resId, stepId, idx, wfId) {
-  if (!Number.isInteger(idx)) throw new Error('Section placement needs a position');
-  OL.updateAndSync(() => {
-    const d = OL.getCurrentProjectData();
-    const live = (d.resources || d.localResources || []).find((r) => String(r.id) === String(resId));
-    if (!live) throw new Error('Zap not found for the section');
-    const c = (live.sectionWf || {})[String(stepId)];
-    const list = (Array.isArray(c) ? c : (c ? [c] : [])).map(String);
-    if (idx === -1) { if (wfId) list.push(String(wfId)); }
-    else if (idx < 0 || idx > list.length) throw new Error('Placement ' + idx + ' does not exist');
-    else if (wfId) list[idx] = String(wfId); else list.splice(idx, 1);
-    const uniq = list.filter((w, i) => list.indexOf(w) === i);
-    live.sectionWf = Object.assign({}, live.sectionWf || {});
-    if (!uniq.length) delete live.sectionWf[String(stepId)];
-    else live.sectionWf[String(stepId)] = uniq.length === 1 ? uniq[0] : uniq;
-    if (!Object.keys(live.sectionWf).length) delete live.sectionWf;
-  });
-  refreshFlowMap(resId, stepId);
-}
-
 export function fvSetSectionWorkflow(resId, stepId, wfId) {
   const data = OL.getCurrentProjectData();
   const res = (data.resources || data.localResources || []).find((r) => String(r.id) === String(resId));
@@ -11271,7 +11014,7 @@ Object.assign(window.OL, {
     _fvToggleWb, _fvPopulateWb, _fvHookNote, _fvHookNoteText,
     _fvRenderWbItems, _fvFilterWb, _fvWbDragStart, _fvSetupRailScroll,
     _fvUnmapResource, _fvHandleCanvasClick, closeInspectorPanel, _fvSelectStep,
-    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, fvAutoPlaceAll, fvNextPaths, fvDropPart, fvRenderUnplaced, placementWhenText, getPlacements,
+    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, placementWhenText, getPlacements,
     _fvToggleStepsPanel, _fvRenderListStep, fvSearch, fvNextMatch,
     fvPrevMatch, fvActivateMatch, fvClearSearch, fvToggleConnections,
     _fvSetupZoom, fvZoom, handleSidebarSearch, getStepIcon,
@@ -11284,7 +11027,7 @@ Object.assign(window.OL, {
     updateQuickAddPreview, showSlashMenu, insertCommand, handleQuickAddKeys,
     updateStepPreview, showSubMenu, selectMultiLink, selectTargetResource,
     selectMultiAssignee, exitSubMenu, completeSubMenuValue, selectMenuOption,
-    commitQuickStep, updateStepName, deleteStep, toggleSteps, fvSuggestSections, fvSetSectionWorkflow, fvSectionPlace,
+    commitQuickStep, updateStepName, deleteStep, toggleSteps, fvSuggestSections, fvSetSectionWorkflow,
     splitCardAtStep, highlightFamily, toggleScopingStatus, getAppByFunction,
     getResourceIcon, openInspector, _buildInspectorContent, executeStepMove,
     _fvToggleLogicType, _fvOpenTargetPicker, renderStepResources, updateAtomicStep,

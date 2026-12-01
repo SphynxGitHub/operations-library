@@ -6,7 +6,6 @@
 // checklist, image, and resource-link blocks), and How-To's overlap
 // points with apps, resources, tasks, and scoping requirements.
 
-import { gridSearchBox, gridMatches } from './grid-search.js';
 import { state, esc, getActiveClient, persist } from '../core/data.js';
 import { evaluateCondition, renderConditionEditor } from '../core/field-schema.js';
 
@@ -31,7 +30,6 @@ export function renderHowToLibrary() {
         ? masterLibrary 
         : [...masterLibrary.filter(ht => isGuideVisibleInProject(ht, client)), ...localLibrary];
 
-    const shownGuides = visibleGuides.filter(ht => gridMatches('howto', ht.name, ht.category, ht.description));
     container.innerHTML = `
         <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important;">
             <i data-lucide="library" style="width: 28px; height: 24px; color: var(--accent);"></i>
@@ -62,8 +60,7 @@ export function renderHowToLibrary() {
                 ` : ''}
             </div>
         </div>
-        ${gridSearchBox('howto', 'renderHowToLibrary', 'Search guides by name or category...')}
-        ${shownGuides.length === 0 ? '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>' : renderHowToGroupedByCategory(visibleGuides, client, isVaultView)}
+        ${visibleGuides.length === 0 ? '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>' : renderHowToGroupedByCategory(visibleGuides, client, isVaultView)}
     `;
 
     // 🚀 THE REPAINT

@@ -4,7 +4,6 @@
 // from a client's own projectData.clientTasks.
 
 import { esc, uid, state, updateAndSync } from '../core/data.js';
-import { nextAvailableDayKey } from '../core/scheduling.js';
 
 OL.renderMasterTaskBlueprints = function() {
     const main = document.getElementById("mainContent");
@@ -247,11 +246,10 @@ OL.buildTaskFromBlueprint = function(blueprint, client, ctx) {
     if (dueInDays !== undefined && dueInDays !== null && dueInDays !== '') {
         const d = new Date();
         d.setDate(d.getDate() + Number(dueInDays));
-        dueDate = OL.localDateStr(d);   // the local calendar day: toISOString() is the UTC day, a day ahead in the evening
+        dueDate = d.toISOString().slice(0, 10);
     }
 
     const assignee = blueprint.defaultAssignee || 'Sphynx Task';
-    if (dueDate) dueDate = nextAvailableDayKey({ assignee }, dueDate);   // never on a day the assignee is off
     const title = fill(blueprint.title) || 'Task';
 
     return {
