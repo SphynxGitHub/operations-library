@@ -3875,7 +3875,9 @@ export function _fvRenderSteps(resources) {
           });
         });
       }));
+    OL._fv._probe = (tag) => { const e = canvas.querySelector('[id*="~sec0~wf-"][id$="z325881006"]'); (OL._fv._pr = OL._fv._pr || []).push(tag + ':' + (e ? e.style.top : '-')); };
     } catch (e) { console.warn('Fork centring skipped:', e); }
+    OL._fv._probe('p0');
 
 
     // a process started by a hand-off stands in the same column as the step that starts it, whatever the centring above did to that step
@@ -3942,6 +3944,7 @@ export function _fvRenderSteps(resources) {
         });
       }
     } catch (e) { console.warn('Column packing skipped:', e); }
+    OL._fv._probe('p1');
 
     // Cards of different processes that share a column (a hand-off stacked under its caller, paths side by side) must not sit on one another:
     // push the lower one, and the rest of its column, down until it clears.
@@ -3963,7 +3966,9 @@ export function _fvRenderSteps(resources) {
         }
       }
     } catch (e) { console.warn('Overlap clearing skipped:', e); }
+    OL._fv._probe('p2');
 
+    OL._fv._probe('p3');
     // The passes above move step cards (centring, free columns, overlaps): the small cards beside them, and their lines, move with them
     sideFollow.forEach((m) => {
       const dx = (parseFloat(m.el.style.left) || 0) - m.cl, dy = (parseFloat(m.el.style.top) || 0) - m.ct;
