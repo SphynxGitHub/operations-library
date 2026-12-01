@@ -276,8 +276,9 @@ export function jumpToRef(fromResId, fromStepId, jumpId) {
   const t = resById(j.resId);
   if (!t) { toast('That process was removed.'); return; }
   const landStep = j.stepId && stepOf(t, j.stepId) ? j.stepId : null;
+  const fromFilter = OL()._fv.stageFilter || '';   // the view the jump started from, so Back can return to it
   const go = () => {
-    stack().push({ resId: String(fromResId), stepId: String(fromStepId), label: step.name || 'the step', layout: OL()._fv.layout });
+    stack().push({ resId: String(fromResId), stepId: String(fromStepId), label: step.name || 'the step', layout: OL()._fv.layout, filter: fromFilter });
     if (!reveal(t.id, landStep)) { stack().pop(); toast(`"${t.name}" is not showing. Clear the stage filter, or check that it has steps.`); return; }
     showBackPill();
   };
@@ -314,6 +315,16 @@ export function jumpToStep(resId, stepId, fromResId, fromStepId) {
 export function back() {
   const e = stack().pop();
   if (!e) { hideBackPill(); return; }
+  if (e.filter !== undefined && String(e.filter || '') !== String(OL()._fv.stageFilter || '')) {   // the jump changed the view: go back to that view first, then to the step
+    OL()._fv.stageFilter = e.filter; OL().renderVisualizer();
+    let tries = 0;
+    const wait = setInterval(() => {
+      tries++;
+      if (e.stepId ? stepEl(e.resId, e.stepId) : headEl(e.resId)) { clearInterval(wait); reveal(e.resId, e.stepId || null); showBackPill(); }
+      else if (tries > 60) { clearInterval(wait); toast('Could not return to where you were.'); }
+    }, 400);
+    return;
+  }
   if (e.layout && e.layout !== OL()._fv.layout) { OL()._fv.layout = e.layout; sessionStorage.setItem('fv_layout', e.layout); OL().renderVisualizer(); setTimeout(() => { reveal(e.resId, e.stepId || null); showBackPill(); }, 350); return; }
   if (!reveal(e.resId, e.stepId || null)) toast('That place is not showing right now.');
   showBackPill();
