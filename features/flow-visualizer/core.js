@@ -2633,7 +2633,7 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
   const begin = (n) => { seen.add(n.el); q.push(n); };
   roots0.forEach(begin);
   for (;;) {
-    while (q.length) { const n = q.shift(); n.tgts.slice()   /* in the order the step's paths are listed, so the same step reads the same way in every view */.forEach((t) => { const c = nodes.get(t); if (seen.has(t)) { OL._fv._nonTree.add(n.el.id + '>' + t.id); return; } seen.add(t); c.parent = n; n.kids.push(c); q.push(c); }); }
+    while (q.length) { const n = q.shift(); n.tgts.slice().sort((a, b) => lf(a) - lf(b) || tp(a) - tp(b)).forEach((t) => { const c = nodes.get(t); if (seen.has(t)) { OL._fv._nonTree.add(n.el.id + '>' + t.id); return; } seen.add(t); c.parent = n; n.kids.push(c); q.push(c); }); }
     const rest = all.find((n) => !seen.has(n.el)); if (!rest) break; begin(rest);
   }
   const roots = all.filter((n) => !n.parent);
