@@ -3949,7 +3949,7 @@ export function _fvRenderSteps(resources) {
 
     // a process started by a hand-off stands in the same column as the step that starts it, whatever the centring above did to that step
     {
-      const _done = new Set(); OL._fv._yDone = new Set();
+      const _done = new Set();
       allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
         const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
         ((st.logic && st.logic.out) || []).forEach((l) => {
@@ -3987,8 +3987,7 @@ export function _fvRenderSteps(resources) {
           // the section starts just under the step that starts it, however far down the shared rows put it; the rest of that Zap in this workflow moves with it
           const _fb = fEl.offsetHeight || 100;
           const _dy = ((parseFloat(fEl.style.top) || 0) + _fb + 70) - (parseFloat(first.style.top) || 0);
-          const _yk = rid + '|' + ((first.id.match(/~(wf-[^~-]*)/) || [])[1] || '');
-          if (_dy < -20 && _dy > -1500 && !(OL._fv._yDone = OL._fv._yDone || new Set()).has(_yk) && (OL._fv._yDone.add(_yk), true)) {
+          if (_dy < -20) {
             const _sfx = (first.id.match(/~(wf-[^~-]*)/) || [])[1] || '';
             const _t0 = parseFloat(first.style.top) || 0;
             const _all = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}~`) && (!_sfx || e.id.includes('~' + _sfx)) && (parseFloat(e.style.top) || 0) >= _t0 - 4);
