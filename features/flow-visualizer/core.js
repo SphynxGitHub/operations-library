@@ -2715,6 +2715,7 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
     });
     blockTop = y + 20;
   });
+  OL._fv._tr = (OL._fv._tr || []).concat(moves.filter((m) => /133068958/.test(m.n.el.id)).map((m) => m.n.el.id.slice(-9) + ' w=' + m.n.w + ' side=' + m.n.side + ' left=' + Math.round(m.left) + ' top=' + Math.round(m.top)));
   const titles = Array.from(scope.querySelectorAll('.fv-map-section-title'));
   moves.forEach(({ n, left, top }) => {
     const ol = lf(n.el), ot = tp(n.el), dx = left - ol, dy = top - ot;
