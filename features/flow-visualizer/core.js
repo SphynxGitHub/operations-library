@@ -4132,8 +4132,8 @@ export function _fvDrawStepConnections(resources) {
   // callout to callout (a step with several), and, with one workflow open, a line from the calling step to the process it calls
   {
     const g2 = document.getElementById('fv-lines'); const ns2 = 'http://www.w3.org/2000/svg';
-    const add = (d, dashed) => { const p = document.createElementNS(ns2, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#3dd9c5'); p.setAttribute('stroke-width', '1.6'); if (dashed) p.setAttribute('stroke-dasharray', '5 4'); p.setAttribute('stroke-linejoin', 'round'); p.setAttribute('marker-end', 'url(#fv-arr)'); p.style.pointerEvents = 'none'; g2.appendChild(p); };
-    (OL._fv._jumpChains || []).forEach((a) => add(`M${a.x} ${a.y1} V${a.y2}`, true));
+    const add = (d, dashed, noHead) => { const p = document.createElementNS(ns2, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#3dd9c5'); p.setAttribute('stroke-width', '1.6'); if (dashed) p.setAttribute('stroke-dasharray', '5 4'); p.setAttribute('stroke-linejoin', 'round'); if (!noHead) p.setAttribute('marker-end', 'url(#fv-arr)'); p.style.pointerEvents = 'none'; g2.appendChild(p); };
+    (OL._fv._jumpChains || []).forEach((a) => add(`M${a.x} ${a.y1} V${a.y2}`, true, true));   // (the dashed line joining stacked See cards has no arrowhead)
     (OL._fv._inlineJumps || []).forEach((ij) => {
       const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(ij.res)}-${ij.step.id}"]`);
       const tRes = (OL.getCurrentProjectData().resources || []).find((r) => String(r.id) === String(ij.c.resId));
