@@ -3970,6 +3970,11 @@ export function _fvRenderSteps(resources) {
             _mv.forEach((m) => { if (jl >= m.l + CARD_W - 4 && jl <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && jt >= m.t - 12 && (!own || m.t > own.t)) own = m; });
             if (own) j.style.left = (jl + dx) + 'px';
           });
+          // and so do the arrows drawn to them (positions were taken before the move)
+          const _inCol = (x, y) => _mv.some((m) => x >= m.l + CARD_W - 4 && x <= m.l + CARD_W + SIDE_W + SIDE_GAP + 40 && y >= m.t - 12);
+          (OL._fv._jumpArrows || []).forEach((a) => { if (_inCol(a.x1, a.y1) && !a._m) { a.x1 += dx; a.x2 += dx; a._m = 1; } });
+          (OL._fv._jumpChains || []).forEach((a) => { if (_inCol(a.x - SIDE_W / 2, a.y1) && !a._m) { a.x += dx; a._m = 1; } });
+          (OL._fv._jumpReturns || []).forEach((a) => { if (_inCol(a.x1 - SIDE_W / 2, a.y1) && !a._m) { a.x1 += dx; a._m = 1; } });
         });
       }));
     }
