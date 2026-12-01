@@ -2617,6 +2617,20 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
     te = cardOf(te); if (!te || te === fe) return;
     const n = mk(fe); if (!n.tgts.includes(te)) n.tgts.push(te);
   });
+  // A step that launches a process that is not drawn in this view still weighs what that process would add, so the branch holding it is judged the same size here as where it is drawn
+  resList.forEach((sres) => (sres.steps || []).forEach((sst) => {
+    const n = nodes.get(cardOf(byId.get(`fv-step-${fvDomKey(sres)}-${sst.id}`))); if (!n || typeof OL.fvJumpsOf !== 'function') return;
+    OL.fvJumpsOf(sst).forEach((j) => {
+      if (!j || !j.resId || String(j.resId) === String(sres.id)) return;
+      const tr = (OL.getCurrentProjectData().resources || []).find((r) => String(r.id) === String(j.resId)); if (!tr) return;
+      const drawnHere = Array.from(byId.keys()).some((id) => id.startsWith(`fv-step-${j.resId}`) && (!j.stepId || id.endsWith(`-${j.stepId}`)));
+      if (drawnHere) return;
+      const seenIds = new Set(); const qq = [j.stepId || ((tr.steps || [])[0] || {}).id];
+      while (qq.length) { const id = String(qq.shift()); if (seenIds.has(id)) continue; const st2 = (tr.steps || []).find((x) => String(x.id) === id); if (!st2) continue; seenIds.add(id);
+        OL._fvGetEffectiveOut(st2, tr).forEach((o) => { if (!o.targetId || o._implicit) return; const k = OL._refSplitIdx(String(o.targetId)); if (k === -1 || String(o.targetId).substring(0, k) !== String(tr.id)) return; qq.push(o.targetId.substring(k + 1)); }); }
+      n.extra = (n.extra || 0) + seenIds.size;
+    });
+  }));
   nodes.forEach((n) => n.tgts.forEach((t) => { if (!nodes.has(t)) mk(t); }));
   // small cards beside a step travel with it
   const jc = Array.from(scope.querySelectorAll('.fv-jump-card'));
@@ -2675,7 +2689,7 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
     shelves.forEach((sh) => {
       const xs = sh.kids.map((e) => e.x);
       // two branches: the bigger one (the trunk) runs straight down under the step and the small one stacks beside it
-      const _size = (m) => 1 + m.kids.reduce((t, c2) => t + _size(c2), 0);
+      const _size = (m) => 1 + (m.extra || 0) + m.kids.reduce((t, c2) => t + _size(c2), 0);
       const _trunk = n.kids.length === 2 ? (_size(n.kids[0]) >= _size(n.kids[1]) ? n.kids[0] : n.kids[1]) : null;
       const _te = _trunk && sh.kids.find((e) => e.k === _trunk);
       const mid = _te ? _te.x : (Math.min(...xs) + Math.max(...xs)) / 2;
