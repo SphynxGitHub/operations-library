@@ -69,9 +69,12 @@ export function collapseGroups(res, names) {
 // Which steps belong to which MAP SECTION of a Zap. A step with step.mapSection (a name) starts a section; it takes everything that follows
 // it until the next marked step. What is left over (the steps before the first mark) is the opening section. Returns [] when the Zap has no marks,
 // else [{ name, startId, marked, ids: Set, members: [step] }] in order (the opening section first).
-export function mapSectionParts(res) {
+// An automatic section (step.autoSection) is only a section on the MAP once you place it somewhere (res.sectionWf): until then its Zap stays one
+// piece, as before. A section you marked by hand always splits. mapSectionParts(res, true) lists every section, placed or not (menus, side panel).
+export const fvIsActiveMark = (res, st) => !!(st && typeof st.mapSection === 'string' && st.mapSection.trim() && (!st.autoSection || (res && res.sectionWf && res.sectionWf[String(st.id)])));
+export function mapSectionParts(res, every) {
   const all = (res && res.steps) || [];
-  const isMark = (st) => st && typeof st.mapSection === 'string' && st.mapSection.trim();
+  const isMark = every ? ((st) => st && typeof st.mapSection === 'string' && st.mapSection.trim()) : ((st) => fvIsActiveMark(res, st));
   if (!all.some(isMark)) return [];
   const ids = all.map((st) => String(st.id)); const byId0 = new Map(all.map((st) => [String(st.id), st]));
   const succ = (st, i) => {
@@ -129,7 +132,7 @@ export function layoutLanes(res, opts = {}) {
   // itself, and the lines between its steps, are untouched.
   if (!opts._sec) {
     const all = res.steps || [];
-    const isMark = (st) => st && typeof st.mapSection === 'string' && st.mapSection.trim();
+    const isMark = (st) => fvIsActiveMark(res, st);
     if (all.some(isMark)) {
       const ids = all.map((st) => String(st.id)); const byId0 = new Map(all.map((st) => [String(st.id), st]));
       const succ = (st, i) => {

@@ -384,7 +384,7 @@ function destMenu(resId, step, p, mid) {
     if (mine) body += item('repeat', 'This step again (loop)', `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','__self__')`, { on: p.loop, q: 'this step again loop repeat' });
     else body += item('corner-up-right', 'Top of the process', `OL.fvPathDest('${r}','${s}','${k}','${esc(pr.id)}','')`, { on: String(p.destRes) === pr.id && !p.destStep, q: `${res.name} top of the process` });
     // the sections of that process, by name: choosing one points the path at the section's first step
-    const _parts = res.type === 'Zap' ? mapSectionParts(res) : [];
+    const _parts = res.type === 'Zap' ? mapSectionParts(res, true) : [];
     if (_parts.length >= 2) {
       body += group(`Sections of ${(res.name || 'this process').slice(0, 40)}`);
       _parts.forEach((pt) => {
@@ -614,7 +614,7 @@ export function openNextPop(resId, stepId, ev) {
   closeNextPop();
   const res = c.res;
   const live = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(stepId));
-  const parts = res.type === 'Zap' ? mapSectionParts(res) : [];
+  const parts = res.type === 'Zap' ? mapSectionParts(res, true) : [];
   // only processes (multi-step Zaps and Workflows), not the assets (emails, forms, scheduling pages) that also have steps
   const procs = targetsFor(resId).filter((x) => { if (x.id === String(resId)) return false; const r = resById(x.id); return r && (r.type === 'Zap' || r.type === 'Workflow') && (r.steps || []).length >= 2; });
   // the choices, kept as data so the search box can filter them
@@ -627,7 +627,7 @@ export function openNextPop(resId, stepId, ev) {
   procs.forEach((x) => {
     const pr = resById(x.id); const nm = String(x.name).replace(/\s*\(this process\)$/, '');
     add('Other processes: top', 'proc:' + x.id, `${nm}${x.workflow ? '  ·  ' + x.workflow : ''}`);
-    const pp = pr && pr.type === 'Zap' ? mapSectionParts(pr) : [];
+    const pp = pr && pr.type === 'Zap' ? mapSectionParts(pr, true) : [];
     if (pp.length >= 2) pp.forEach((pt) => add('Other processes: sections', 'psec:' + x.id + '|' + pt.startId, `${nm} › Section: ${pt.name || 'Start'}`));
     (pr.steps || []).forEach((st, i) => { if (st && !st.isArchived) add('Other processes: steps', 'pstep:' + x.id + '|' + st.id, `${nm} › ${i + 1}. ${st.name || 'Unnamed step'}`); });
   });
