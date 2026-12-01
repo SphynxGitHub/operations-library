@@ -4257,7 +4257,7 @@ export function _fvDrawStepConnections(resources) {
           const fr = rectOf(fromEl), tr = rectOf(toEl);   // (a hand-off to another Zap far below is a tag too: a line down the whole map crosses everything between)
           if (String(tResId) !== String(sourceRes.id) || Math.hypot(tr.left - fr.left, tr.top - fr.top) > 520 || ((OL._fv._nonTree || new Set()).has(fromEl.id + '>' + toEl.id) && Math.hypot(tr.left - fr.left, tr.top - fr.top) > 300)) {
             const tCopy = (copiesOf.get(String(tResId)) || []).find(c => fvDomKey(c) === _toKey);
-            const label = (String(tResId) === String(sourceRes.id) ? 'part of ' : 'launches ') + String((tCopy && tCopy.name) || 'another section').replace(/\s*\(from .*\)$/, '').slice(0, 34);
+            const label = (String(tResId) === String(sourceRes.id) ? 'part of ' : 'launches ') + String((tCopy && tCopy.name) || 'another section').replace(/\s*\(from .*\)$/, '').slice(0, 90);
             const g3 = document.getElementById('fv-lines'), ns3 = 'http://www.w3.org/2000/svg';
             const x = fr.left - cRect.left + fr.width / 2 + ((_busRank.get(tStepId) || 0) * 14), y0 = fr.bottom - cRect.top;
             const pth = document.createElementNS(ns3, 'path');
@@ -4265,7 +4265,15 @@ export function _fvDrawStepConnections(resources) {
             pth.setAttribute('stroke-width', '1.6'); pth.setAttribute('stroke-dasharray', '4 3'); pth.style.pointerEvents = 'none'; g3.appendChild(pth);
             const tx3 = document.createElementNS(ns3, 'text');
             tx3.setAttribute('x', x + 5); tx3.setAttribute('y', y0 + 18); tx3.setAttribute('font-size', '10'); tx3.setAttribute('fill', '#0f9d8c');
-            tx3.textContent = label; tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
+            {   // the tag wraps inside the width of its own column (about 26 characters a line, three lines at most), so tags under neighbouring cards never run into each other
+              const words = label.split(/\s+/), lines = []; let cur = '';
+              words.forEach((w) => { if (cur && (cur + ' ' + w).length > 26) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; });
+              if (cur) lines.push(cur);
+              const shownL = lines.slice(0, 3); if (lines.length > 3) shownL[2] = shownL[2].slice(0, 24).replace(/\s+\S*$/, '') + '...';
+              shownL.forEach((ln, i) => { const ts = document.createElementNS(ns3, 'tspan'); ts.setAttribute('x', x + 5); if (i) ts.setAttribute('dy', '12'); ts.textContent = ln; tx3.appendChild(ts); });
+              const full = document.createElementNS(ns3, 'title'); full.textContent = label; tx3.appendChild(full);
+            }
+            tx3.style.pointerEvents = 'all'; tx3.style.cursor = 'pointer'; tx3.setAttribute('text-decoration', 'underline');
             tx3.addEventListener('click', (ev) => { ev.stopPropagation(); OL._fv.onlyRes = String(tResId); OL.renderVisualizer(); });
             g3.appendChild(tx3);
             return;
