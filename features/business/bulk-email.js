@@ -102,21 +102,31 @@ OL.bulkEmailAction = async function(action) {
     if (action === 'delete' && !confirm(`Delete ${sel.length} email${sel.length === 1 ? '' : 's'}? They'll be moved to Trash in Gmail too. Other messages in their conversations aren't affected.`)) return;
 
     const ids = sel.map(([id]) => id);
+    let toGmail = true;
+    if (action === 'archive') {
+        const answer = await OL.askArchiveInGmail(ids);
+        if (!answer) return;
+        toGmail = answer === 'yes';
+    }
+    const failed = [];   // Gmail requests that never got a response
     const headers = { 'Content-Type': 'application/json', ...(await OL.getAuthHeaders()) };
 
     if (action === 'archive' || action === 'unarchive') {
         const archived = action === 'archive';
-        await db.from('gmail_messages').update({ archived }).in('id', ids);
+        const { error } = await db.from('gmail_messages').update(toGmail ? { archived } : { archived, archived_in_gmail: false }).in('id', ids);
+        if (error) { alert(`Could not ${archived ? 'archive' : 'move to inbox'}: ${error.message}`); return; }
         const fn = archived ? 'archive-gmail-message' : 'unarchive-gmail-message';
-        await Promise.all(sel.map(([id]) => fetch(`${SUPA}/${fn}`, { method: 'POST', headers, body: JSON.stringify({ id }) })
-            .then(r => OL.handleGmailActionResponse?.(r, archived ? 'Archived' : 'Restored')).catch(() => {})));
+        if (toGmail) await Promise.all(sel.map(([id]) => fetch(`${SUPA}/${fn}`, { method: 'POST', headers, body: JSON.stringify(archived ? { id, mode: 'thread' } : { id }) })
+            .then(r => OL.handleGmailActionResponse?.(r, archived ? 'Archived' : 'Restored')).catch(err => failed.push(err.message))));
     }
 
     if (action === 'delete') {
         await Promise.all(sel.map(([id]) => fetch(`${SUPA}/delete-gmail-message`, { method: 'POST', headers, body: JSON.stringify({ id }) })
-            .then(r => OL.handleGmailActionResponse?.(r, 'Deleted')).catch(() => {})));
-        await db.from('gmail_messages').delete().in('id', ids);
+            .then(r => OL.handleGmailActionResponse?.(r, 'Deleted')).catch(err => failed.push(err.message))));
+        const { error } = await db.from('gmail_messages').delete().in('id', ids);
+        if (error) { alert('Could not delete: ' + error.message); return; }
     }
+    if (failed.length) alert(`Done here, but Gmail could not be reached for ${failed.length} email${failed.length === 1 ? '' : 's'}: ${failed[0]}`);
     await afterBulk();
 };
 

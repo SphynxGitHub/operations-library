@@ -4,9 +4,9 @@
 // WHAT IT DOES:   Archives one email in the real Gmail account by removing its Inbox
 //                 label, and marks the stored copy as archived in Gmail.
 //
-// CALLED BY:      The Archive button on an email in Communications, the "Archive this
-//                 email?" prompt, and the thread follow-up suggestions. The app sends
-//                 { id } with no mode, so every one of these is message-level.
+// CALLED BY:      The Archive button on an email in Communications, bulk archive and the
+//                 "Archive this email?" prompt, only after the person answers Yes to
+//                 "archive in Gmail too?". They send mode "thread".
 //
 // WHO CAN CALL:   A signed-in Sphynx admin or team member (the app sends the login
 //                 token). Anyone else gets 401 or 403 and nothing happens.
@@ -14,15 +14,10 @@
 // READS/CHANGES:  Gmail: removes the INBOX label. Database: sets archived_in_gmail =
 //                 true on the gmail_messages row.
 //
-// MODES:          mode "message" (default, what the app uses): removes INBOX from this
-//                 one message only. Gmail keeps a conversation in the inbox while any of
-//                 its messages still has the INBOX label, so the conversation only
-//                 leaves the Gmail inbox when this was the last message carrying it.
-//                 mode "thread_if_latest" (NOT used by the app today): looks at the whole
-//                 conversation in Gmail. If this email is the most recent message in it
-//                 (drafts, trash and spam ignored), the WHOLE thread is archived in Gmail.
-//                 If a newer message exists, Gmail is left untouched and the response
-//                 says { skipped: "not_latest" }.
+// MODES:          mode "thread" (what the Yes answer sends): removes INBOX from the whole
+//                 conversation.
+//                 mode "message" (default when no mode is sent): removes INBOX from this
+//                 one message only.
 //
 // NEEDS:          _shared/google-token.ts (the stored Google connection),
 //                 _shared/auth.ts, _shared/gmail-errors.ts. Needs Google's
@@ -76,13 +71,10 @@ serve(async (req) => {
     const accessToken = await getFreshGoogleAccessToken(supabase);
     const gmailHeaders = { Authorization: `Bearer ${accessToken}` };
 
-    // Default is message-level: only this email loses its INBOX label.
-    // "thread_if_latest": archive the whole conversation, but ONLY when this
-    // email is the newest message in it. Gmail is the source of truth for
-    // that, not the app's copy (the app may not have every message).
+    // Default is message-level. "thread" archives the whole conversation.
     let useThread = false;
     let threadId: string | null = null;
-    if (mode === "thread_if_latest") {
+    if (mode === "thread") {
       const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=minimal`, { headers: gmailHeaders });
       if (msgRes.status === 401) {
         return new Response(JSON.stringify({ error: "reauth_required", message: "Google rejected the refreshed token. Please reconnect the account." }), { status: 401, headers: corsHeaders });
@@ -92,28 +84,8 @@ serve(async (req) => {
       }
       if (!msgRes.ok) throw new Error(`Gmail message lookup failed: ${await msgRes.text()}`);
       threadId = (await msgRes.json()).threadId || null;
-
-      if (threadId) {
-        const thrRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${threadId}?format=minimal`, { headers: gmailHeaders });
-        if (thrRes.status === 401) {
-          return new Response(JSON.stringify({ error: "reauth_required", message: "Google rejected the refreshed token. Please reconnect the account." }), { status: 401, headers: corsHeaders });
-        }
-        if (!thrRes.ok) throw new Error(`Gmail thread lookup failed: ${await thrRes.text()}`);
-        const thread = await thrRes.json();
-        // Drafts, trashed and spam messages don't count as "a newer email".
-        const real = (thread.messages || []).filter((m: any) => {
-          const labels: string[] = m.labelIds || [];
-          return !labels.includes("DRAFT") && !labels.includes("TRASH") && !labels.includes("SPAM");
-        });
-        const latest = real.reduce((a: any, b: any) =>
-          (!a || Number(b.internalDate || 0) >= Number(a.internalDate || 0)) ? b : a, null);
-
-        if (latest && latest.id !== id) {
-          // A newer message exists: leave Gmail exactly as it is.
-          return new Response(JSON.stringify({ success: true, skipped: "not_latest" }), { status: 200, headers: corsHeaders });
-        }
-        useThread = true;
-      }
+      if (!threadId) throw new Error("Gmail did not return a conversation for this message");
+      useThread = true;
     }
     const target = useThread ? `threads/${threadId}` : `messages/${id}`;
 
@@ -145,7 +117,8 @@ serve(async (req) => {
     // Only this row is marked here. The Gmail -> app reconciliation in
     // get-gmail-messages also only archives a thread's most recent message,
     // so older messages in this thread stay unarchived in the app.
-    await supabase.from("gmail_messages").update({ archived_in_gmail: true }).eq("id", id);
+    const { error: markError } = await supabase.from("gmail_messages").update({ archived_in_gmail: true }).eq("id", id);
+    if (markError) throw new Error(`Archived in Gmail, but the stored email could not be updated: ${markError.message}`);
 
     return new Response(JSON.stringify({ success: true, scope: useThread ? "thread" : "message" }), { status: 200, headers: corsHeaders });
 

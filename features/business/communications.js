@@ -914,16 +914,55 @@ OL._gmailThreadIdFor = async function(id) {
     return data?.thread_id || null;
 };
 
-// opts.wholeThread (default true, the Archive button): the whole
-// conversation. Linking passes false so ONLY the linked email is archived —
-// other messages in the thread are never touched automatically; you get a
-// suggestion instead (OL.promptThreadFollowUp).
-// Archive / restore / delete act on THIS message only — never the rest of
-// its conversation (here or in Gmail). Other messages in the thread are
-// only ever suggested, never changed.
+// In the app, archive / restore / delete act on THIS message only. Restore and
+// delete do the same in Gmail. Archive asks first: Yes archives the whole
+// conversation in Gmail, No leaves Gmail untouched.
+// Resolves to 'yes', 'no', or null (cancelled: nothing should be archived).
+OL.askArchiveInGmail = function(ids) {
+    return new Promise(resolve => {
+        const cache = state.master?.communications?.threads || [];
+        // A hint only, from the emails currently loaded in the app.
+        const hasNewer = ids.length === 1 && (() => {
+            const m = cache.find(x => x.id === ids[0]);
+            return !!m?.thread_id && cache.some(x => x.thread_id === m.thread_id && new Date(x.date) > new Date(m.date));
+        })();
+        document.getElementById('archive-gmail-ask')?.remove();
+        const wrap = document.createElement('div');
+        wrap.id = 'archive-gmail-ask';
+        wrap.style.cssText = 'position:fixed; inset:0; z-index:600; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; padding:16px;';
+        wrap.innerHTML = `
+            <div style="width:min(900px, 100%); background:var(--panel-dark, #111); border:1px solid var(--accent); border-radius:10px; padding:20px;">
+                <div class="bold" style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                    <i data-lucide="archive" style="width:16px;height:16px;color:var(--accent);"></i> Archive in Gmail too?
+                </div>
+                ${hasNewer ? '<div class="small bold" style="margin-bottom:6px;">This conversation has a newer message.</div>' : ''}
+                <div class="tiny muted" style="margin-bottom:16px;">Yes removes the whole conversation${ids.length === 1 ? '' : ' of each selected email'} from your Gmail inbox. No leaves Gmail as it is. Either way, only ${ids.length === 1 ? 'this email is' : `the ${ids.length} selected emails are`} archived in Operations Library.</div>
+                <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                    <button class="btn tiny ghost" data-answer="">Cancel</button>
+                    <button class="btn tiny soft" data-answer="no">No</button>
+                    <button class="btn tiny primary" data-answer="yes">Yes</button>
+                </div>
+            </div>`;
+        wrap.addEventListener('click', e => {
+            const btn = e.target.closest('[data-answer]');
+            if (!btn) return;
+            e.stopPropagation();
+            wrap.remove();
+            resolve(btn.dataset.answer || null);
+        });
+        document.body.appendChild(wrap);
+        window.lucide?.createIcons();
+    });
+};
+
 OL.archiveGmailMessage = async function(id, alsoInGmail = true, opts = {}) {
-    const threadId = null; // message-level only
-    const { error } = await db.from('gmail_messages').update({ archived: true }).eq('id', id);
+    if (alsoInGmail) {
+        const answer = await OL.askArchiveInGmail([id]);
+        if (!answer) return;
+        alsoInGmail = answer === 'yes';
+    }
+    // When Gmail is left alone, archived_in_gmail must be false or the next sync would "restore" the email.
+    const { error } = await db.from('gmail_messages').update(alsoInGmail ? { archived: true } : { archived: true, archived_in_gmail: false }).eq('id', id);
     if (error) { alert('Failed to archive: ' + error.message); return; }
 
     if (alsoInGmail) {
@@ -933,9 +972,9 @@ OL.archiveGmailMessage = async function(id, alsoInGmail = true, opts = {}) {
         fetch("https://kexnnpwjerrnsmifauuo.supabase.co/functions/v1/archive-gmail-message", {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...authHeaders },
-            body: JSON.stringify({ id, threadId })
+            body: JSON.stringify({ id, mode: 'thread' })
         }).then(res => OL.handleGmailActionResponse(res, 'Archived'))
-          .catch(err => console.warn('Could not archive in Gmail (still archived in-app):', err));
+          .catch(err => alert('Archived here, but not in Gmail: ' + err.message));
     }
 
     OL._dashboardEmailsCache = null;
@@ -961,7 +1000,7 @@ OL.unarchiveGmailMessage = async function(id, alsoInGmail = true) {
             headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({ id, threadId })
         }).then(res => OL.handleGmailActionResponse(res, 'Restored'))
-          .catch(err => console.warn('Could not restore in Gmail (still restored in-app):', err));
+          .catch(err => alert('Restored here, but not in Gmail: ' + err.message));
     }
 
     OL.closeModal();
@@ -988,7 +1027,7 @@ OL.deleteGmailMessage = async function(id, alsoInGmail = true) {
             headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({ id, threadId })
         }).then(res => OL.handleGmailActionResponse(res, 'Deleted'))
-          .catch(err => console.warn('Could not delete in Gmail (still deleted in-app):', err));
+          .catch(err => alert('Deleted here, but not in Gmail: ' + err.message));
     }
 
     const { error } = await db.from('gmail_messages').delete().eq('id', id);
@@ -2578,7 +2617,7 @@ OL.promptArchiveEmail = async function(messageId, reason) {
                 <i data-lucide="archive" style="width:16px;height:16px;color:var(--accent);"></i> Archive this email?
             </div>
             <div class="small" style="line-height:1.5; margin-bottom:6px;">${esc(why)}</div>
-            <div class="tiny muted" style="margin-bottom:16px;">${m.subject ? `<strong>${esc(m.subject)}</strong><br>` : ''}It will be archived here and in Gmail. Other messages in the conversation aren't touched.</div>
+            <div class="tiny muted" style="margin-bottom:16px;">${m.subject ? `<strong>${esc(m.subject)}</strong><br>` : ''}It will be archived here, and you will be asked about Gmail next. Other messages aren't archived in Operations Library.</div>
             <div style="display:flex; justify-content:flex-end; gap:8px;">
                 <button class="btn small soft" onclick="OL.answerArchivePrompt(false)">Not now</button>
                 <button class="btn small primary" style="font-weight:bold;" onclick="OL.answerArchivePrompt(true)">Archive</button>
@@ -3214,7 +3253,7 @@ OL.handleGmailActionResponse = async function(res, verb) {
         }
         return;
     }
-    console.warn('Could not update Gmail (still done in-app): ' + (result.message || ('HTTP ' + res.status)));
+    alert(verb + ' here, but not in Gmail: ' + (result.message || result.error || ('HTTP ' + res.status)));
 };
 window.OL.handleGmailActionResponse = OL.handleGmailActionResponse;
 
@@ -4098,7 +4137,9 @@ OL.applyThreadFollowUp = async function(link, archive) {
     if (error) { alert('Could not update the other messages: ' + error.message); return; }
     if (archive) {
         const headers = { 'Content-Type': 'application/json', ...(await OL.getAuthHeaders()) };
-        f.ids.forEach(id => fetch('https://kexnnpwjerrnsmifauuo.supabase.co/functions/v1/archive-gmail-message', { method: 'POST', headers, body: JSON.stringify({ id }) }).catch(() => {}));
+        f.ids.forEach(id => fetch('https://kexnnpwjerrnsmifauuo.supabase.co/functions/v1/archive-gmail-message', { method: 'POST', headers, body: JSON.stringify({ id }) })
+            .then(res => OL.handleGmailActionResponse(res, 'Archived'))
+            .catch(err => alert('Archived here, but not in Gmail: ' + err.message)));
     }
     OL._threadFollowUp = null;
     await OL.loadGmailFeed();
