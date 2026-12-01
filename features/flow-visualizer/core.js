@@ -2814,8 +2814,8 @@ export function _fvRenderSteps(resources) {
         } });
       });
       // A step that launches another resource shows the part of that resource it starts, in place, instead of a "launches ..." tag: the steps
-      // reachable from the launched step. A resource already in this workflow, or one split into map sections (whose sections are placed on
-      // purpose, in the workflow you chose), is left alone: those keep their tag.
+      // reachable from the launched step, and for a resource split into map sections only that section (a hand-off from one section to
+      // another section of the same Zap keeps its tag, so the sections you placed elsewhere stay where you put them).
       {
         const _showH = !!OL._fv.showHiddenSteps; let _sig = '';
         for (let _pass = 0; _pass < 8; _pass++) {
@@ -2827,16 +2827,19 @@ export function _fvRenderSteps(resources) {
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
               if (rid === String(inst.id)) return;
-              if (wfRes.some(x => !x._hand && String(x.id) === rid)) return;
-              const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length || _secOf(r2).length >= 2) return;
+              const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length) return;
+              const parts = _secOf(r2); const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
+              if (parts.length >= 2 && !part) return;
+              if (wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;   // already drawn in this workflow
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
-              const slot = need.get(rid) || { r2, starts: [], ids: new Set() }; need.set(rid, slot);
+              const key = rid + ':' + (part ? part.startId : 'all');
+              const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
               if (!slot.starts.includes(tid)) slot.starts.push(tid);
               const q = [tid];
               while (q.length) {
-                const x = q.shift(); if (slot.ids.has(x)) continue; slot.ids.add(x);
+                const x = q.shift(); if (slot.ids.has(x) || (part && !part.ids.has(x))) continue; slot.ids.add(x);
                 const sx = byId.get(x); const i = r2.steps.indexOf(sx);
-                const outs = ((sx.logic && sx.logic.out) || []).map(o => (o && o.targetId && OL._refSplitIdx(String(o.targetId)) >= 0 && String(o.targetId).substring(0, OL._refSplitIdx(String(o.targetId))) === rid) ? String(o.targetId).substring(OL._refSplitIdx(String(o.targetId)) + 1) : null).filter(t => t && byId.has(t) && t !== x);
+                const outs = ((sx.logic && sx.logic.out) || []).map(o => { const k2 = o && o.targetId ? OL._refSplitIdx(String(o.targetId)) : -1; return k2 >= 0 && String(o.targetId).substring(0, k2) === rid ? String(o.targetId).substring(k2 + 1) : null; }).filter(t => t && byId.has(t) && t !== x);
                 (outs.length ? outs : (!sx.noAutoNext && r2.steps[i + 1] ? [String(r2.steps[i + 1].id)] : [])).forEach(t => q.push(t));
               }
             });
@@ -2845,8 +2848,8 @@ export function _fvRenderSteps(resources) {
           if (sig === _sig) break;
           _sig = sig;
           for (let i = wfRes.length - 1; i >= 0; i--) if (wfRes[i]._hand) wfRes.splice(i, 1);
-          need.forEach((v, rid) => {
-            const inst = fvSectionInstance(v.r2, { startId: v.starts[0], marked: false, name: '', ids: v.ids }, 'h' + v.starts[0], wf.id);
+          need.forEach((v) => {
+            const inst = fvSectionInstance(v.r2, { startId: v.part ? v.part.startId : v.starts[0], marked: !!(v.part && v.part.marked), name: v.part ? v.part.name : '', ids: v.ids }, 'h' + (v.part ? v.part.startId : v.starts[0]), wf.id);
             Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
             wfRes.push(inst);
           });
