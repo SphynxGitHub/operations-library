@@ -4021,6 +4021,15 @@ export function _fvRenderSteps(resources) {
       j.style.left = nl + 'px'; j.style.top = nt + 'px';
     });
 
+    // the short line joining two stacked "See ..." cards runs down the middle of the card above it
+    {
+      const jcs = Array.from(canvas.querySelectorAll('.fv-jump-card')).filter((e) => e.offsetWidth);
+      (OL._fv._jumpChains || []).forEach((a) => {
+        const up = jcs.find((e) => Math.abs((parseFloat(e.style.top) || 0) + e.offsetHeight - a.y1) < 8 && Math.abs((parseFloat(e.style.left) || 0) + e.offsetWidth / 2 - a.x) < 400);
+        if (up) a.x = (parseFloat(up.style.left) || 0) + up.offsetWidth / 2;
+      });
+    }
+
     const allCards = Array.from(canvas.querySelectorAll('.fv-step-card, .fv-jump-card'));
     const maxX = allCards.reduce((m, el) => Math.max(m, (parseFloat(el.style.left)||0) + (parseFloat(el.style.width)||CARD_W)), 800);
     const maxY = allCards.reduce((m, el) => Math.max(m, (parseFloat(el.style.top)||0) + (el.classList.contains('fv-jump-card') ? (parseFloat(el.style.height) || 0) : hOf(el)) + 60), 600);
