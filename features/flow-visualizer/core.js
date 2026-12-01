@@ -3998,7 +3998,9 @@ export function _fvRenderSteps(resources) {
           if (!free(ln.l, ln.w, ln.top, ln.bot)) {
             const above = placed.filter((q) => q.bot <= ln.top + 1).sort((x, y) => y.bot - x.bot)[0];
             const tries = (above ? [above.l] : []).concat(lefts);
-            const to = tries.find((c) => free(c, ln.w, ln.top, ln.bot));
+            let to = tries.find((c) => free(c, ln.w, ln.top, ln.bot));
+            // a lane that has nowhere free, and is blocked by a merged stack, goes into a new column to the right instead of being threaded through the stack
+            if (to === undefined && placed.some((q) => q.els.some((e) => String(e.id).startsWith('fv-consol-')) && ln.l < q.l + q.w - 2 && q.l < ln.l + ln.w - 2 && ln.top < q.bot + 24 && q.top < ln.bot + 24)) to = Math.max(...placed.map((q) => q.l + q.w)) + 48;
             if (to !== undefined && to !== ln.l) {
               const d = to - ln.l;
               ln.els.forEach((el) => { el.style.left = ((parseFloat(el.style.left) || 0) + d) + 'px'; });
