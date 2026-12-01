@@ -145,7 +145,7 @@ function stepRow(route, f) {
     <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
       ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
     </div>
-    ${(() => { const cl = crossLinks(route.res, f.step); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')).join(', ')}</span></div>` : ''; })()}
+    ${(() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
     ${(app || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${app ? `<span style="${CHIP}">${esc(app)}</span>` : ''}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
 }
@@ -229,8 +229,6 @@ function panelHtml(model) {
   const st = (res.steps || []).find((x) => String(x.id) === String(S.sel.stepId));
   if (!st) return `<div style="padding:18px;font-size:12px;color:#ef4444;">That step no longer exists.</div>`;
   const fromZap = !!st.zap;   // Zapier-owned settings stay read-only
-  const tree = routeTree(res, true); const node = tree.info.get(`${res.id}-${st.id}`);
-  const nexts = node ? node.edges.map((e) => { const t = tree.info.get(e.key); return `${e.rule ? `${esc(e.rule)}: ` : ''}${esc(t ? (t.step.name || 'Untitled step') : e.key)}`; }) : [];
   const FIELD = 'width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text-main);font:inherit;font-size:12px;';
   return `<div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
     ${crumb(st.name || '')}
@@ -242,9 +240,16 @@ function panelHtml(model) {
     <label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input id="fm2-milestone" type="checkbox" ${st.milestone ? 'checked' : ''}> Milestone (shown on the Timeline)</label>
     <input id="fm2-milestone-name" type="text" value="${esc(st.milestoneName || '')}" placeholder="Milestone name (optional)" style="${FIELD}">
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
-    ${nexts.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">What happens next</div>${nexts.map((n) => `<div style="font-size:12px;">${n}</div>`).join('')}` : ''}
-    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Continues to another resource</div>
-    ${crossLinks(res, st).map((c) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">${esc(c.res ? (c.res.name || 'Untitled resource') : 'A resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span><button type="button" data-fm2="remove-link" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('') || '<div style="font-size:12px;opacity:.7;">None yet.</div>'}
+    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">What happens next</div>
+    ${outLinks(res, st).map((l) => {
+      const label = l.cross ? `${esc(l.res ? (l.res.name || 'Untitled resource') : 'A resource that no longer exists')}${l.step ? ` &rsaquo; ${esc(l.step.name || 'Untitled step')}` : ''}` : esc(l.step ? (l.step.name || 'Untitled step') : l.targetId);
+      const locked = fromZap && !l.cross;   // path conditions on a Zap step belong to Zapier
+      return `<div style="display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line);border-radius:8px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
+          ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
+        <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
+      </div>`;
+    }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
@@ -290,6 +295,19 @@ function shell(mapInner, panelInner) {
 // ---- links to another resource ------------------------------------------------------------------------------------------
 function firstStep(res) { return (res.steps || []).find((x) => !x.isArchived) || null; }
 
+// Every link out of this step, in order: [{ targetId, rule, cross, res, step }]
+function outLinks(res, st) {
+  const d = project();
+  return OL()._fvGetEffectiveOut(st, res).map((l) => {
+    const ref = String(l.targetId);
+    const k = OL()._refSplitIdx(ref);
+    const rid = ref.substring(0, k), sid = ref.substring(k + 1);
+    const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
+    const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
+    return { targetId: ref, rule: l.rule || '', cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+  });
+}
+
 // Links from this step that leave its resource: [{ targetId, res, step }]
 function crossLinks(res, st) {
   const d = project();
@@ -329,6 +347,26 @@ async function addLink(resId, stepId, targetResId, wfId) {
   st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '' }]) };
   if (!(wf.resourceIds || []).some((id) => String(id) === String(target.id))) wf.resourceIds = (wf.resourceIds || []).concat(target.id);
   try { await save(); } catch (e) { st.logic = beforeOut; st.noAutoNext = beforeNoAuto; wf.resourceIds = beforeIds; throw e; }
+}
+
+// Sets or clears the condition on one link. Writes out the step's links first, since a plain next step is only implied.
+async function setLinkRule(resId, stepId, targetId, rule) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save the condition: that step was not found.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null;
+  const beforeNoAuto = st.noAutoNext;
+  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === String(targetId));
+  if (!link) throw new Error('Could not save the condition: that link was not found on this step.');
+  const text = String(rule || '').trim();
+  out.forEach((l) => { delete l._implicit; });
+  link.rule = text;
+  link.type = text ? 'condition' : 'next';
+  link.types = text ? ['condition'] : ['next'];
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
 
 async function removeLink(resId, stepId, targetId) {
@@ -493,6 +531,7 @@ function onChange(ev) {
   const t = ev.target;
   if (!S.sel || S.sel.stepId == null) return;
   const { resId, stepId } = S.sel;
+  if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
   if (t.id === 'fm2-milestone') return run(() => setStepField(resId, stepId, 'milestone', !!t.checked));
   if (t.id === 'fm2-milestone-name') return run(() => setStepField(resId, stepId, 'milestoneName', t.value.trim()));
