@@ -6,7 +6,7 @@
 //
 // CALLED BY:      The Archive button on an email in Communications, bulk archive and the
 //                 "Archive this email?" prompt, only after the person picks
-//                 "Archive Thread (in App+Gmail)". They send mode "thread".
+//                 "Archive Thread (in Gmail)". They send mode "thread".
 //
 // WHO CAN CALL:   A signed-in Sphynx admin or team member (the app sends the login
 //                 token). Anyone else gets 401 or 403 and nothing happens.
@@ -114,15 +114,11 @@ serve(async (req) => {
       throw new Error(`Gmail modify failed: ${errText}`);
     }
 
-    // Mark the email that was clicked.
+    // Only this row is marked here. The Gmail -> app reconciliation in
+    // get-gmail-messages also only archives a thread's most recent message,
+    // so older messages in this thread stay unarchived in the app.
     const { error: markError } = await supabase.from("gmail_messages").update({ archived_in_gmail: true }).eq("id", id);
     if (markError) throw new Error(`Archived in Gmail, but the stored email could not be updated: ${markError.message}`);
-    // The whole conversation left the Gmail inbox, so every stored email of it that is archived in
-    // the app is marked too. Moving it back in Gmail then restores them.
-    if (useThread) {
-      const { error: threadError } = await supabase.from("gmail_messages").update({ archived_in_gmail: true }).eq("thread_id", threadId).eq("archived", true);
-      if (threadError) throw new Error(`Archived in Gmail, but the stored thread could not be updated: ${threadError.message}`);
-    }
 
     return new Response(JSON.stringify({ success: true, scope: useThread ? "thread" : "message" }), { status: 200, headers: corsHeaders });
 
