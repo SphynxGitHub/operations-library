@@ -1,0 +1,360 @@
+// ================================================================================================
+// FILE: features/flow-map/flow-map.js
+//
+// WHAT IT DOES:   The NEW flow map (first slice), opened from the "New map" button on the current flow map. It sits next
+//                 to the current map and changes nothing about it: both read the same project data, so you can compare
+//                 them and fall back at any time.
+//
+//   Stage buttons    Overview, All stages, or one stage (buttons, not a dropdown).
+//   Routes           every resource placed in a workflow is one route. The same resource placed in two workflows is two
+//                    routes. Each route shows its steps and branches as a tree.
+//   Views            Steps (route cards side by side) and List (routes stacked, one row per step).
+//   Fixed panel      stays put while the map scrolls. Two levels: a route level and a step level (header reads
+//                    "Route > Step"; "Back to route" or a click on an empty part of the map goes back up).
+//   Selecting only selects. Nothing moves or changes until a button in the panel says so.
+//   Overview         a card per stage with its workflows, routes and how many resources are not on the map yet.
+//
+// WHAT IT CHANGES: only what the panel's buttons say (all go through persist and show an error if saving fails):
+//                    - step name (steps that did not come from a Zap import), milestone, milestone name
+//                    - "Remove route": takes the resource out of ONE workflow's resourceIds (the resource itself stays)
+//
+// LIMITS (first slice): an edit changes the step itself, so it shows everywhere that step appears. The "this route only"
+//                 option, the resource picker, Timeline and Swimlanes, search, tags, plan mode and the other items on the
+//                 rebuild checklist come in later slices.
+//
+// READS:          OL.getCurrentProjectData(): stages [{ id, name }], workflows [{ id, name, stageId, resourceIds }],
+//                 resources [{ id, name, type, steps: [...] }]. Tree shape comes from flow-visualizer/list-tree.js and
+//                 OL._fvGetEffectiveOut / OL._refSplitIdx, the same helpers the current List view uses.
+// ================================================================================================
+
+import { esc } from '../../core/data.js';
+import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
+
+const OL = () => window.OL;
+const ICON = (n, s = 14) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;pointer-events:none;flex-shrink:0;"></i>`;
+const ROOT_ID = 'fm2-root';
+const PANEL_W = 380;
+
+const S = {
+  open: false,
+  stage: '__all',        // '__overview' | '__all' | a stage id
+  view: 'steps',         // 'steps' | 'list'
+  sel: null,             // null | { wfId, resId, stepId|null }
+  confirmRemove: null,   // 'wfId|resId' waiting for the second click
+  error: '',             // shown in a banner; never swallowed
+  notice: '',
+};
+
+// ---- data -------------------------------------------------------------------------------------------------------------
+function project() {
+  const d = OL().getCurrentProjectData();
+  if (!d) throw new Error('No project is open, so there is no flow map to show.');
+  return d;
+}
+
+// Everything the map draws, worked out in one place so every view agrees.
+export function buildModel(d) {
+  const stages = Array.isArray(d.stages) ? d.stages : [];
+  const wfs = Array.isArray(d.workflows) ? d.workflows : [];
+  const resources = (Array.isArray(d.resources) ? d.resources : []).filter((r) => r && !r.isDeleted && !r.isLocked);
+  const byId = new Map(resources.map((r) => [String(r.id), r]));
+  const placed = new Set();
+  const problems = [];
+  const stageList = stages.map((st) => {
+    const workflows = wfs.filter((w) => String(w.stageId) === String(st.id)).map((w) => {
+      const routes = [];
+      (w.resourceIds || []).forEach((rid) => {
+        const res = byId.get(String(rid));
+        if (!res) { problems.push(`Workflow "${w.name || w.id}" lists resource ${rid}, which does not exist or was deleted.`); return; }
+        placed.add(String(rid));
+        routes.push({ key: `${w.id}|${res.id}`, wf: w, res, stage: st });
+      });
+      return { wf: w, routes };
+    });
+    return { stage: st, workflows };
+  });
+  const stageIds = new Set(stages.map((s) => String(s.id)));
+  wfs.forEach((w) => { if (!stageIds.has(String(w.stageId))) problems.push(`Workflow "${w.name || w.id}" belongs to a stage that does not exist, so it is not shown.`); });
+  const unplaced = resources.filter((r) => !placed.has(String(r.id)));
+  return { stageList, unplaced, problems, resourceCount: resources.length };
+}
+
+const stepApp = (s) => String((s && (s.appName || (s.zap && s.zap.app))) || '').replace(/@.*$/, '').replace(/CLIAPI$/i, '');
+const ownersOf = (s) => (s.assignees || []).map((a) => a && a.name).filter(Boolean);
+const tagsOf = (s) => (s.datapoints || []).map((t) => String((t && (t.name || t.label)) || '').trim()).filter(Boolean);
+
+// The steps of one route, as a tree: { info, roots, rows }.
+export function routeTree(res, showArchived = false) {
+  const rows = [];
+  (res.steps || []).forEach((st, idx) => {
+    if (!showArchived && st.isArchived) return;
+    if (st.hideOnMap) return;
+    rows.push({ res, step: st, idx });
+  });
+  const tree = buildListTree(rows, {
+    effOut: (st, r) => OL()._fvGetEffectiveOut(st, r),
+    refSplit: (t) => OL()._refSplitIdx(t),
+  });
+  tree.alwaysRuns = (k) => !!(tree.info.get(k) && tree.info.get(k).step.alwaysRuns);
+  return tree;
+}
+
+// Walks the tree in reading order: [{ key, step, depth, rule }]. A step is listed once.
+export function flatten(tree) {
+  const out = []; const seen = new Set();
+  const walk = (key, depth, rule) => {
+    if (seen.has(key)) return; seen.add(key);
+    const n = tree.info.get(key); if (!n) return;
+    out.push({ key, step: n.step, depth, rule: rule || '' });
+    const line = new Set(inLine(n, tree.alwaysRuns));
+    n.kids.forEach((k) => { if (!line.has(k.key)) walk(k.key, depth + 1, k.rule); });   // branches, nested
+    line.forEach((k) => {
+      const kid = n.kids.find((x) => x.key === k);
+      walk(k, depth, kid ? kid.rule : '');                                              // the steps that carry on in line
+    });
+  };
+  tree.roots.forEach((k) => walk(k, 0, ''));
+  return out;
+}
+
+// ---- selection ------------------------------------------------------------------------------------------------------
+function findRoute(model, wfId, resId) {
+  for (const sg of model.stageList) for (const w of sg.workflows) {
+    if (String(w.wf.id) !== String(wfId)) continue;
+    const r = w.routes.find((x) => String(x.res.id) === String(resId));
+    if (r) return r;
+  }
+  return null;
+}
+
+// ---- drawing ----------------------------------------------------------------------------------------------------------
+const BTN = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text-main);font:inherit;font-size:12px;font-weight:600;cursor:pointer;';
+const BTN_ON = 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);';
+const CHIP = 'display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:rgba(127,127,127,0.18);color:var(--text-dim,var(--text-main));';
+
+const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
+
+function stepRow(route, f) {
+  const st = f.step; const on = isSel(route, st.id);
+  const app = stepApp(st), owners = ownersOf(st);
+  return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
+      style="margin-left:${Math.min(f.depth, 6) * 14}px;margin-top:6px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
+    ${f.rule ? `<div style="font-size:10px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(f.rule)}</div>` : ''}
+    <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
+      ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
+    </div>
+    ${(app || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${app ? `<span style="${CHIP}">${esc(app)}</span>` : ''}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
+  </div>`;
+}
+
+function routeBody(route) {
+  const flat = flatten(routeTree(route.res));
+  if (!flat.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
+  return flat.map((f) => stepRow(route, f)).join('');
+}
+
+function routeHead(route, compact) {
+  const on = isSel(route, null);
+  return `<div role="button" tabindex="0" data-fm2="route" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}"
+      style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.14);' : ''}">
+    ${ICON('git-branch', 14)}
+    <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:800;overflow-wrap:anywhere;">${esc(route.res.name || 'Untitled resource')}</div>
+    ${compact ? '' : `<div style="font-size:10px;opacity:.7;">${esc(route.res.type || 'Resource')}</div>`}</div>
+  </div>`;
+}
+
+function workflowBlock(stage, w, view) {
+  const head = `<div style="display:flex;align-items:center;gap:8px;margin:22px 0 10px;">
+      ${ICON('workflow', 14)}<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;">${esc(stage.name)} / ${esc(w.wf.name || 'Workflow')}</span>
+      <span style="${CHIP}">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span></div>`;
+  if (!w.routes.length) return head + `<div style="font-size:12px;opacity:.65;">No routes in this workflow yet.</div>`;
+  if (view === 'list') {
+    return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
+  }
+  return head + `<div style="display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding-bottom:10px;">${w.routes.map((r) =>
+    `<div style="flex:0 0 260px;border:1px solid var(--line);border-radius:12px;padding:8px 8px 10px;background:var(--panel);">${routeHead(r, false)}${routeBody(r)}</div>`).join('')}</div>`;
+}
+
+function overview(model) {
+  const cards = model.stageList.map((sg) => {
+    const routes = sg.workflows.reduce((n, w) => n + w.routes.length, 0);
+    return `<button type="button" data-fm2="stage" data-stage="${esc(sg.stage.id)}" style="${BTN}flex-direction:column;align-items:flex-start;padding:14px 16px;min-width:220px;max-width:280px;text-align:left;">
+      <span style="font-size:14px;font-weight:800;">${esc(sg.stage.name)}</span>
+      <span style="font-size:11px;opacity:.75;">${sg.workflows.length} ${sg.workflows.length === 1 ? 'workflow' : 'workflows'}, ${routes} ${routes === 1 ? 'route' : 'routes'}</span>
+      ${sg.workflows.map((w) => `<span style="font-size:11px;opacity:.9;">${esc(w.wf.name || 'Workflow')} (${w.routes.length})</span>`).join('')}
+    </button>`;
+  }).join('');
+  return `<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;">${cards || '<div style="font-size:12px;">No stages yet. Add them with Stages &amp; workflows on the current map.</div>'}</div>
+    <div style="margin-top:18px;font-size:12px;"><b>${model.unplaced.length}</b> ${model.unplaced.length === 1 ? 'resource is' : 'resources are'} not on the map yet.</div>`;
+}
+
+function mapHtml(model) {
+  if (S.stage === '__overview') return overview(model);
+  const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
+  const html = list.map((sg) => sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
+  return html || `<div style="margin-top:24px;font-size:12px;">Nothing to show here yet.</div>`;
+}
+
+function panelHtml(model) {
+  if (!S.sel) return `<div style="padding:18px;font-size:12px;opacity:.75;">Select a route or a step to see it here. The panel stays in place while the map scrolls.</div>`;
+  const route = findRoute(model, S.sel.wfId, S.sel.resId);
+  if (!route) return `<div style="padding:18px;font-size:12px;color:#ef4444;">That route is no longer on the map.</div>`;
+  const res = route.res;
+  const crumb = (stepName) => `<div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;opacity:.8;flex-wrap:wrap;">
+      <span>Route</span>${stepName != null ? `${ICON('chevron-right', 11)}<span style="overflow-wrap:anywhere;">Step</span>` : ''}</div>`;
+
+  if (S.sel.stepId == null) {
+    const flat = flatten(routeTree(res));
+    const key = `${route.wf.id}|${res.id}`;
+    const armed = S.confirmRemove === key;
+    return `<div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+      ${crumb(null)}
+      <div style="font-size:16px;font-weight:800;overflow-wrap:anywhere;">${esc(res.name || 'Untitled resource')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;"><span style="${CHIP}">${esc(res.type || 'Resource')}</span><span style="${CHIP}">${esc(route.stage.name)}</span><span style="${CHIP}">${esc(route.wf.name || 'Workflow')}</span><span style="${CHIP}">${(res.steps || []).length} steps</span></div>
+      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Steps</div>
+      <div>${flat.map((f) => `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(f.step.id)}" style="margin-left:${Math.min(f.depth, 6) * 12}px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:6px;">${esc(f.step.name || 'Untitled step')}</div>`).join('') || '<div style="font-size:12px;opacity:.7;">No steps yet.</div>'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" data-fm2="open-resource" data-res="${esc(res.id)}" style="${BTN}">${ICON('external-link', 13)} Open full resource</button>
+        <button type="button" data-fm2="remove-route" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" style="${BTN}${armed ? 'background:#ef4444;border-color:#ef4444;color:#fff;' : ''}">${ICON('trash-2', 13)} ${armed ? 'Click again to remove from this workflow' : 'Remove route from the map'}</button>
+      </div>
+      <div style="font-size:11px;opacity:.7;">Removing only takes the resource out of ${esc(route.wf.name || 'this workflow')}. The resource and its steps stay in the library.</div>
+    </div>`;
+  }
+
+  const st = (res.steps || []).find((x) => String(x.id) === String(S.sel.stepId));
+  if (!st) return `<div style="padding:18px;font-size:12px;color:#ef4444;">That step no longer exists.</div>`;
+  const fromZap = !!st.zap;   // Zapier-owned settings stay read-only
+  const tree = routeTree(res, true); const node = tree.info.get(`${res.id}-${st.id}`);
+  const nexts = node ? node.edges.map((e) => { const t = tree.info.get(e.key); return `${e.rule ? `${esc(e.rule)}: ` : ''}${esc(t ? (t.step.name || 'Untitled step') : e.key)}`; }) : [];
+  const FIELD = 'width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text-main);font:inherit;font-size:12px;';
+  return `<div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+    ${crumb(st.name || '')}
+    <div style="font-size:11px;opacity:.75;overflow-wrap:anywhere;">${esc(res.name || 'Untitled resource')}</div>
+    <button type="button" data-fm2="back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Back to route</button>
+    <label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
+    <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input id="fm2-milestone" type="checkbox" ${st.milestone ? 'checked' : ''}> Milestone (shown on the Timeline)</label>
+    <input id="fm2-milestone-name" type="text" value="${esc(st.milestoneName || '')}" placeholder="Milestone name (optional)" style="${FIELD}">
+    ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
+    ${nexts.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">What happens next</div>${nexts.map((n) => `<div style="font-size:12px;">${n}</div>`).join('')}` : ''}
+    <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
+  </div>`;
+}
+
+function draw() {
+  const root = document.getElementById(ROOT_ID);
+  if (!root) return;
+  let model;
+  try { model = buildModel(project()); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
+  const mapScroll = root.querySelector('#fm2-map');
+  const top = mapScroll ? mapScroll.scrollTop : 0;
+  const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages'], ...model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name])]
+    .map(([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`).join('');
+  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list']]
+    .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('');
+  const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
+    S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
+    model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
+  root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
+  const m2 = root.querySelector('#fm2-map'); if (m2) m2.scrollTop = top;
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function shell(mapInner, panelInner) {
+  return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
+      ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><div style="font-size:11px;opacity:.7;">First version. The current map is unchanged.</div><span style="flex:1"></span>
+      <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close</button></div>
+    <div style="flex:1;min-height:0;display:flex;">
+      <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;overflow:auto;padding:14px 18px 40px;">${mapInner}</div>
+      <aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>
+    </div>`;
+}
+
+// ---- actions ------------------------------------------------------------------------------------------------------------
+async function save() {
+  const p = OL().persist();
+  if (p && typeof p.then === 'function') await p;
+}
+
+async function setStepField(resId, stepId, field, value) {
+  const res = (project().resources || []).find((r) => String(r.id) === String(resId));
+  if (!res) throw new Error(`Could not save: resource ${resId} was not found.`);
+  const st = (res.steps || []).find((s) => String(s.id) === String(stepId));
+  if (!st) throw new Error(`Could not save: step ${stepId} was not found.`);
+  if (field === 'name' && st.zap) throw new Error('This step comes from a Zap import, so its name is set by Zapier.');
+  st[field] = value;
+  await save();
+}
+
+async function removeRoute(wfId, resId) {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  if (!wf) throw new Error(`Could not remove the route: workflow ${wfId} was not found.`);
+  const before = (wf.resourceIds || []).length;
+  wf.resourceIds = (wf.resourceIds || []).filter((id) => String(id) !== String(resId));
+  if (wf.resourceIds.length === before) throw new Error('Could not remove the route: that resource is not in this workflow.');
+  await save();
+}
+
+async function run(fn) {
+  S.error = '';
+  try { await fn(); } catch (e) { console.error('New map:', e); S.error = e.message || String(e); }
+  draw();
+}
+
+function onClick(ev) {
+  const el = ev.target.closest('[data-fm2]');
+  if (!el) return;
+  const kind = el.dataset.fm2;
+  if (kind === 'close') return closeFlowMap2();
+  if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'view') { S.view = el.dataset.view; return draw(); }
+  if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'back') { if (S.sel) S.sel.stepId = null; return draw(); }
+  if (kind === 'empty') { if (ev.target === el && S.sel && S.sel.stepId != null) { S.sel.stepId = null; draw(); } return; }   // an empty part of the map goes back up one level
+  if (kind === 'open-resource') { const f = OL().openResourceModal; if (typeof f !== 'function') return run(async () => { throw new Error('The full resource view is not available.'); }); return f(el.dataset.res); }
+  if (kind === 'remove-route') {
+    const key = `${el.dataset.wf}|${el.dataset.res}`;
+    if (S.confirmRemove !== key) { S.confirmRemove = key; return draw(); }
+    return run(async () => { await removeRoute(el.dataset.wf, el.dataset.res); S.sel = null; S.confirmRemove = null; S.notice = 'Route removed from this workflow. The resource is still in the library.'; });
+  }
+}
+
+function onChange(ev) {
+  const t = ev.target;
+  if (!S.sel || S.sel.stepId == null) return;
+  const { resId, stepId } = S.sel;
+  if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
+  if (t.id === 'fm2-milestone') return run(() => setStepField(resId, stepId, 'milestone', !!t.checked));
+  if (t.id === 'fm2-milestone-name') return run(() => setStepField(resId, stepId, 'milestoneName', t.value.trim()));
+}
+
+function onKey(ev) {
+  if (ev.key === 'Escape') { closeFlowMap2(); return; }
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
+}
+
+// ---- open / close -------------------------------------------------------------------------------------------------------
+export function openFlowMap2() {
+  if (document.getElementById(ROOT_ID)) return;
+  const root = document.createElement('div');
+  root.id = ROOT_ID;
+  root.style.cssText = 'position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;background:var(--bg);color:var(--text-main);font-family:var(--font-main,inherit);';
+  root.addEventListener('click', onClick);
+  root.addEventListener('change', onChange);
+  root.addEventListener('keydown', onKey);
+  document.body.appendChild(root);
+  S.open = true; S.error = ''; S.notice = '';
+  draw();
+}
+
+export function closeFlowMap2() {
+  const root = document.getElementById(ROOT_ID);
+  if (root) root.remove();
+  S.open = false;
+}
+
+window.OL = window.OL || {};
+Object.assign(window.OL, { openFlowMap2, closeFlowMap2 });
