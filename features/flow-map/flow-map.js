@@ -308,6 +308,7 @@ function panelHtml(model) {
       return `<div style="display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line);border-radius:8px;">
         <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
           ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
+        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${hiddenOf(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
@@ -350,6 +351,39 @@ function pathsPanel(route) {
     <div style="font-size:11px;opacity:.7;">Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.</div>
     ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="path-show-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" style="${BTN}">Show all paths</button></div>` : ''}
     <div>${rowsHtml}</div>`;
+}
+
+// Every step that can follow a step in this resource, through any number of links (the step itself is not included).
+function stepsAfter(res, startId) {
+  const ids = new Set((res.steps || []).filter((x) => x && !x.isArchived).map((x) => String(x.id)));
+  const seen = new Set(); const stack = [String(startId)];
+  while (stack.length) {
+    const id = stack.pop(); if (seen.has(id)) continue; seen.add(id);
+    const st = (res.steps || []).find((x) => String(x.id) === id);
+    if (!st) continue;
+    effOutFn(st, res).forEach((l) => {
+      const ref = String(l.targetId); const k = refSplitFn(ref);
+      if (k < 0 || ref.substring(0, k) !== String(res.id)) return;
+      const to = ref.substring(k + 1);
+      if (ids.has(to)) stack.push(to);
+    });
+  }
+  return seen;
+}
+
+// Switch what follows one link on or off for this route: the step it leads to and everything after it.
+async function setLinkIncluded(wfId, resId, targetRef, include) {
+  const { wf, res } = routeOf(wfId, resId);
+  const k = refSplitFn(String(targetRef));
+  if (k < 0 || String(targetRef).substring(0, k) !== String(res.id)) throw new Error('That link leaves this resource, so it cannot be cut here.');
+  const reach = stepsAfter(res, String(targetRef).substring(k + 1));
+  const cur = new Set(((wf.routeHidden || {})[String(res.id)] || []).map(String));
+  reach.forEach((id) => { if (include) cur.delete(id); else cur.add(id); });
+  const before = wf.routeHidden ? JSON.parse(JSON.stringify(wf.routeHidden)) : undefined;
+  const map = { ...(wf.routeHidden || {}) };
+  if (cur.size) map[String(res.id)] = [...cur]; else delete map[String(res.id)];
+  if (Object.keys(map).length) wf.routeHidden = map; else delete wf.routeHidden;
+  try { await save(); } catch (e) { if (before === undefined) delete wf.routeHidden; else wf.routeHidden = before; throw e; }
 }
 
 function pathOf(route, key) { return pathsOf(route.res, effOutFn, refSplitFn).find((p) => p.key === key) || null; }
@@ -659,6 +693,10 @@ function onClick(ev) {
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'link-cut') {
+    const { wf: wfId, res: resId, target } = el.dataset; const include = !!el.checked;
+    return run(async () => { await setLinkIncluded(wfId, resId, target, include); });
+  }
   if (kind === 'path-show-all') {
     const { wf: wfId, res: resId } = el.dataset;
     return run(async () => { const { res } = routeOf(wfId, resId); await setPaths(wfId, resId, new Set(pathsOf(res, effOutFn, refSplitFn).map((p) => p.key))); });
