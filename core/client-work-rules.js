@@ -37,6 +37,7 @@ import { isClientFacing } from './request-tasks.js';
 import { isRoundApproved, isActiveItem, getCurrentRound, roundStatusOf } from './requests.js';
 import { isOngoing, hasTimeLogTab } from './maintenance.js';
 import { state, uid } from './data.js';
+import { nextAvailableDayKey } from './scheduling.js';
 import { getOlSettings, fillTemplate } from './ol-settings.js';
 import { quoteTaskState, reconcileLostLead, createLeadTask } from './lead-rules.js';
 
@@ -927,6 +928,23 @@ export function runClientWorkRules(client, ctx) {
 // ------------------------------------------------------------------------------------------
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+
+// Every due date these rules set (new tasks, restored or moved dates) lands on a day the assignee works: not a weekend they are off,
+// not a days-off entry. The rules count days from the local "today", so only the landing day is adjusted here.
+function dueSnapshot(client) { return new Map(((client && client.projectData && client.projectData.clientTasks) || []).filter(Boolean).map((t) => [String(t.id), String(t.dueDate || '')])); }
+function snapDueDates(client, before, ctx) {
+    ((client && client.projectData && client.projectData.clientTasks) || []).forEach((t) => {
+        if (!t || isBlank(t.dueDate) || before.get(String(t.id)) === String(t.dueDate)) return;
+        if (isTaskClosed(t, closedList(ctx))) return;
+        const d = nextAvailableDayKey(t, day(t.dueDate));
+        if (d !== day(t.dueDate)) {
+            (t.dueDateLog = t.dueDateLog || []).push({ at: ctx.now, event: 'moved to a working day', dueDate: d, from: day(t.dueDate) });
+            t.dueDate = d;
+        }
+    });
+}
+function withWorkingDays(client, ctx, fn) { const before = dueSnapshot(client); const out = fn(); snapDueDates(client, before, ctx); return out; }
+
 function ensureBlockedStatus() {
     // An org that saved its own status list needs the new status added to it; the built-in list already has it.
     const list = state.master?.taskStatuses;
@@ -955,11 +973,13 @@ function contextNow(extra = {}) {
     };
 }
 
-export function runClientWorkRulesFor(client) { return runClientWorkRules(client, contextNow()); }
+export function runClientWorkRulesFor(client) { const ctx = contextNow(); return withWorkingDays(client, ctx, () => runClientWorkRules(client, ctx)); }
 // Makes a lead task (Prepare quote or Offer paid scoping) for a project; null if one is already open.
 export function createLeadTaskFor(clientId, kind, opts) {
     const client = state.clients?.[clientId];
-    return client ? createLeadTask(client, kind, contextNow(), opts) : null;
+    if (!client) return null;
+    const ctx = contextNow();
+    return withWorkingDays(client, ctx, () => createLeadTask(client, kind, ctx, opts));
 }
 
 // The follow-up task was deleted: don't make a new one until the next follow-up would have been due.
@@ -971,20 +991,21 @@ export function snoozeClientFollowUp(client) {
 }
 export function onClientBecameOngoing(client) {
     const ctx = contextNow({ justConverted: true });
-    reconcileQuarterlyCheckIns(client, ctx);
-    const out = reconcileMaintenance(client, ctx);
-    const zap = planZapRepull(client, [], ctx);
-    if (zap.length) out.created.push(...zap);
-    return out;
+    return withWorkingDays(client, ctx, () => {
+        reconcileQuarterlyCheckIns(client, ctx);
+        const out = reconcileMaintenance(client, ctx);
+        const zap = planZapRepull(client, [], ctx);
+        if (zap.length) out.created.push(...zap);
+        return out;
+    });
 }
-export function createQuarterlyCheckInFor(client) { return createQuarterlyCheckIn(client, contextNow()); }
+export function createQuarterlyCheckInFor(client) { const ctx = contextNow(); return withWorkingDays(client, ctx, () => createQuarterlyCheckIn(client, ctx)); }
 export function syncPeriodReminders(clientId, periods) {
     const client = state.clients?.[clientId];
     if (!client) return [];
     const ctx = contextNow();
     const before = JSON.stringify(client.projectData?.zapRepull || null);
-    const created = planPeriodReminders(client, periods, ctx);
-    created.push(...planZapRepull(client, periods, ctx));
+    const created = withWorkingDays(client, ctx, () => { const c = planPeriodReminders(client, periods, ctx); c.push(...planZapRepull(client, periods, ctx)); return c; });
     if ((created.length || JSON.stringify(client.projectData?.zapRepull || null) !== before) && window.OL?.markClientDirty) { window.OL.markClientDirty(clientId); window.OL.persist?.(); }
     return created;
 }
@@ -1009,7 +1030,7 @@ export async function sweepClientWorkRules() {
                 // if nobody opens Maintenance & Hours (loadMaintenanceData makes them).
                 // Also read the hours (meetings included) for maintenance and prepaid coaching clients: that is what the 80 / 90 / 95 / 100% hours reminders are worked out from.
                 if (hasTimeLogTab(client) && typeof window.OL?.loadMaintenanceData === 'function') await window.OL.loadMaintenanceData(client.id);
-                runClientWorkRules(client, contextNow());
+                { const ctx = contextNow(); withWorkingDays(client, ctx, () => runClientWorkRules(client, ctx)); }
             } catch (e) { console.warn('Work rules sweep failed for', client.id, e); continue; }
             if (snap() !== before) {
                 out.changed++;

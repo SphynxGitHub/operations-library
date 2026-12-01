@@ -1151,7 +1151,7 @@ OL.handleTaskCompletionCascade = function(client, task, previousStatus) {
         if (other.dueRelativeTo?.taskId === task.id) {
             const d = new Date(task.completedAt);
             d.setDate(d.getDate() + Number(other.dueRelativeTo.offsetDays || 0));
-            other.dueDate = nextAvailableDayKey(other, d.toISOString().slice(0, 10));   // never on a day the assignee is off
+            other.dueDate = nextAvailableDayKey(other, OL.localDateStr(d));   // never on a day the assignee is off
         }
     });
 };
