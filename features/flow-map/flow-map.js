@@ -34,6 +34,7 @@ const OL = () => window.OL;
 const ICON = (n, s = 14) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;pointer-events:none;flex-shrink:0;"></i>`;
 const ROOT_ID = 'fm2-root';
 const PANEL_W = 380;
+let _watch = null;   // { onResize, ro } while the map is open
 
 const S = {
   open: false,
@@ -336,16 +337,32 @@ function onKey(ev) {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
 
+// The map fills the page to the right of the sidebar, so the sidebar and its menu stay usable.
+function placeRoot() {
+  const root = document.getElementById(ROOT_ID);
+  if (!root) return;
+  const sb = document.querySelector('.sidebar');
+  const left = sb ? Math.max(0, Math.round(sb.getBoundingClientRect().right)) : 0;
+  root.style.left = `${left}px`;
+}
+
 // ---- open / close -------------------------------------------------------------------------------------------------------
 export function openFlowMap2() {
   if (document.getElementById(ROOT_ID)) return;
   const root = document.createElement('div');
   root.id = ROOT_ID;
-  root.style.cssText = 'position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;background:var(--bg);color:var(--text-main);font-family:var(--font-main,inherit);';
+  root.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:5000;display:flex;flex-direction:column;background:var(--bg);color:var(--text-main);font-family:var(--font-main,inherit);';
   root.addEventListener('click', onClick);
   root.addEventListener('change', onChange);
   root.addEventListener('keydown', onKey);
   document.body.appendChild(root);
+  placeRoot();
+  const onResize = () => placeRoot();
+  window.addEventListener('resize', onResize);
+  let ro = null;
+  const sb = document.querySelector('.sidebar');
+  if (sb && typeof window.ResizeObserver === 'function') { ro = new window.ResizeObserver(onResize); ro.observe(sb); }   // the sidebar collapses and expands
+  _watch = { onResize, ro };
   S.open = true; S.error = ''; S.notice = '';
   draw();
 }
@@ -353,6 +370,7 @@ export function openFlowMap2() {
 export function closeFlowMap2() {
   const root = document.getElementById(ROOT_ID);
   if (root) root.remove();
+  if (_watch) { window.removeEventListener('resize', _watch.onResize); if (_watch.ro) _watch.ro.disconnect(); _watch = null; }
   S.open = false;
 }
 
