@@ -8891,12 +8891,17 @@ export function _buildInspectorContent(resId, stepTarget, mode, panel, content, 
                     ${step.mapSection ? (() => {
                         const _st = OL.getCurrentProjectData().stages || [];
                         const _wfs = OL.getWorkflows() || [];
-                        const _cur = (res.sectionWf || {})[String(step.id)] || '';
-                        return `<label class="section-label" style="margin-top:8px;">SHOW THIS SECTION IN</label>
-                        <select class="modal-input tiny" onchange="OL.fvSetSectionWorkflow('${resId}','${step.id}',this.value)">
-                            <option value="">With the rest of this Zap</option>
-                            ${_wfs.map(w => { const sg = _st.find(x => String(x.id) === String(w.stageId)); return `<option value="${esc(String(w.id))}" ${String(w.id) === String(_cur) ? 'selected' : ''}>${esc((sg ? sg.name + ' › ' : '') + (w.name || 'Workflow'))}</option>`; }).join('')}
-                        </select>`; })() : ''}
+                        const _c0 = (res.sectionWf || {})[String(step.id)] || '';
+                        const _cur = (Array.isArray(_c0) ? _c0 : (_c0 ? [_c0] : [])).map(String);
+                        const _opts = (sel) => `<option value="">${sel === null ? 'Choose where it goes' : 'With the rest of this Zap'}</option>` + _wfs.map(w => { const sg = _st.find(x => String(x.id) === String(w.stageId)); return `<option value="${esc(String(w.id))}" ${String(w.id) === String(sel) ? 'selected' : ''}>${esc((sg ? sg.name + ' › ' : '') + (w.name || 'Workflow'))}</option>`; }).join('');
+                        const _rows = (_cur.length ? _cur : ['']).map((w, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+                            <select class="modal-input tiny" style="flex:1;min-width:0;" onchange="OL.fvSectionPlace('${resId}','${step.id}',${i},this.value)">${_opts(w)}</select>
+                            ${_cur.length ? `<button type="button" class="btn tiny" title="Remove this placement" onclick="OL.fvSectionPlace('${resId}','${step.id}',${i},'')">×</button>` : ''}
+                        </div>`).join('');
+                        return `<label class="section-label" style="margin-top:8px;">SHOW THIS SECTION IN</label>${_rows}
+                        ${_cur.length ? `<div id="fv-secplace-new-${step.id}" style="display:none;margin-bottom:6px;"><select class="modal-input tiny" style="width:100%;" onchange="OL.fvSectionPlace('${resId}','${step.id}',-1,this.value)">${_opts(null)}</select></div>
+                        <button type="button" class="btn tiny" onclick="document.getElementById('fv-secplace-new-${step.id}').style.display='block';this.style.display='none';">+ Add another placement</button>
+                        <div class="small muted" style="margin-top:6px;font-size:10.5px;">Shown on the map in each workflow. Each workflow holds it once.</div>` : ''}`; })() : ''}
                     <button class="btn tiny" style="margin-top:6px;" onclick="OL.fvSuggestSections('${resId}')">Suggest sections for this Zap</button>
                 </div>` : ''}
                 <div class="inspector-section">
@@ -9222,6 +9227,26 @@ export function fvSuggestSections(resId) {
 }
 
 // Choose the workflow (and so the stage) a map section is shown in. Only the map changes: the Zap and its steps stay as they are.
+export function fvSectionPlace(resId, stepId, idx, wfId) {
+  if (!Number.isInteger(idx)) throw new Error('Section placement needs a position');
+  OL.updateAndSync(() => {
+    const d = OL.getCurrentProjectData();
+    const live = (d.resources || d.localResources || []).find((r) => String(r.id) === String(resId));
+    if (!live) throw new Error('Zap not found for the section');
+    const c = (live.sectionWf || {})[String(stepId)];
+    const list = (Array.isArray(c) ? c : (c ? [c] : [])).map(String);
+    if (idx === -1) { if (wfId) list.push(String(wfId)); }
+    else if (idx < 0 || idx > list.length) throw new Error('Placement ' + idx + ' does not exist');
+    else if (wfId) list[idx] = String(wfId); else list.splice(idx, 1);
+    const uniq = list.filter((w, i) => list.indexOf(w) === i);
+    live.sectionWf = Object.assign({}, live.sectionWf || {});
+    if (!uniq.length) delete live.sectionWf[String(stepId)];
+    else live.sectionWf[String(stepId)] = uniq.length === 1 ? uniq[0] : uniq;
+    if (!Object.keys(live.sectionWf).length) delete live.sectionWf;
+  });
+  refreshFlowMap(resId, stepId);
+}
+
 export function fvSetSectionWorkflow(resId, stepId, wfId) {
   const data = OL.getCurrentProjectData();
   const res = (data.resources || data.localResources || []).find((r) => String(r.id) === String(resId));
@@ -11070,7 +11095,7 @@ Object.assign(window.OL, {
     updateQuickAddPreview, showSlashMenu, insertCommand, handleQuickAddKeys,
     updateStepPreview, showSubMenu, selectMultiLink, selectTargetResource,
     selectMultiAssignee, exitSubMenu, completeSubMenuValue, selectMenuOption,
-    commitQuickStep, updateStepName, deleteStep, toggleSteps, fvSuggestSections, fvSetSectionWorkflow,
+    commitQuickStep, updateStepName, deleteStep, toggleSteps, fvSuggestSections, fvSetSectionWorkflow, fvSectionPlace,
     splitCardAtStep, highlightFamily, toggleScopingStatus, getAppByFunction,
     getResourceIcon, openInspector, _buildInspectorContent, executeStepMove,
     _fvToggleLogicType, _fvOpenTargetPicker, renderStepResources, updateAtomicStep,
