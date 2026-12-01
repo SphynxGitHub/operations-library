@@ -3918,7 +3918,7 @@ export function _fvRenderSteps(resources) {
         });
         // a launch drawn as a line to a process on this map (a jump) is lined up the same way
         (OL._fv._inlineJumps || []).forEach((ij) => { if (ij.step === st && ij.c && ij.c.resId && String(ij.c.resId) !== String(c.id)) _pairs.push(String(ij.c.resId)); });
-        _pairs.forEach((rid) => {
+        _pairs.slice(0, 1).forEach((rid) => {   // only a step's first hand-off stands straight under it; a second one is a branch beside the first
           const _ft = parseFloat(fEl.style.top) || 0;
           const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
           if (!first) return;
