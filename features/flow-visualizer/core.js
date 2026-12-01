@@ -23,6 +23,7 @@
 import { shortRule } from './rule-short.js';
 import { state, esc, val, uid, getActiveClient, persist } from '../../core/data.js';
 import { isLaneResource, layoutLanes, isLaneLayout, stackColumns, mapSectionParts } from '../zap-layout.js';
+import { buildListTree, nestsKid, inLine } from './list-tree.js';
 import { layoutDraft, routeDraftLink, edgesOf } from '../../core/frameout.js';
 const isDraftLayoutResource = (res) => !!(res && res.isDraft && res.source === 'frameout' && (res.steps || []).length);
 import { chooseCols, printFlowDiagram as _printFlowDiagram } from '../flow-print.js?v=20261107e';
@@ -5310,8 +5311,22 @@ export function _fvBuildListShell(stages, resources) {
               for (let i = _lrows.length - 1; i >= 0; i--) { const u = _lrows[i].step.listUnder; if (u && _all.has(String(u)) && String(u) !== `${_lrows[i].res.id}-${_lrows[i].step.id}`) _lrows.splice(i, 1); } }
             window._fvListedKeys = new Set(_lrows.map(r => `${r.res.id}-${r.step.id}`));   // what this workflow lists: a branch into one of these is nested, one into another workflow's section is a jump
             totalStageStepsCount += _lrows.length;
+            // the shape of the flow, as on the Steps map: which step follows which, and which steps sit under a branch
+            const _grpHead = new Map(), _alias = new Map();
+            wfResources.forEach(res => (res.steps || []).forEach(st => { const g = st && st.stepGroup; if (!g || _lgOpen.has(g) || !(_lgCount.get(g) > 1)) return; const k = `${res.id}-${st.id}`; if (String(_lgFirst.get(g)) === String(st.id)) _grpHead.set(g, k); }));
+            wfResources.forEach(res => (res.steps || []).forEach(st => { const g = st && st.stepGroup; if (!g || _lgOpen.has(g) || !(_lgCount.get(g) > 1) || String(_lgFirst.get(g)) === String(st.id)) return; if (_grpHead.has(g)) _alias.set(`${res.id}-${st.id}`, _grpHead.get(g)); }));
+            const _tree = buildListTree(_lrows, {
+                effOut: (st, r) => OL._fvGetEffectiveOut(st, r),
+                refSplit: (t) => OL._refSplitIdx(t),
+                alias: (k) => _alias.get(k) || k,
+                rank: (n, e) => { const po = n.step.pathOrder; if (Array.isArray(po) && po.length) { const i = po.indexOf(`${e.link.targetId}|${e.link.rule || ''}`); return i < 0 ? 1e6 : i; } return /^["'\s]*(not|no)\b/i.test(e.rule) ? 0 : 1; },
+            });
+            _tree.alwaysRuns = (k) => !!(_tree.info.get(k) && _tree.info.get(k).step.alwaysRuns);
+            window._fvTree = _tree;
+            const _rowOf = new Map(_lrows.map(r => [`${r.res.id}-${r.step.id}`, r]));
+            const _flat0 = []; const _walk0 = (k) => { _flat0.push(k); inLine(_tree.info.get(k), _tree.alwaysRuns).forEach(_walk0); }; _tree.roots.forEach(_walk0);
             let _lastRes = null;
-            const wfStepsContentHtml = _lrows.map(row => {
+            const wfStepsContentHtml = _flat0.map(k => _rowOf.get(k)).map(row => {
                 const { res, step, idx } = row;
                 const head = !_lastRes || String(_lastRes.id) !== String(res.id) ? _fvListResHead(res) : '';
                 _lastRes = res;
@@ -6318,7 +6333,7 @@ function _fvBranchChain(first, res, depth, visited, contextWfId, globalIds, allR
 
 export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, depth, visited, contextWfId = null) {
     // Guard against infinite recursion and excessive depth
-    if (depth > 5) return '';
+    if (depth > 14) return '';
     if (!visited) visited = new Set();
     
     // 🎯 UNIQUE REGISTRY KEYS FOR GLOBAL COPIES
@@ -6343,6 +6358,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         return !tRes?.isArchived;
     });
 
+    const _me = window._fvTree && window._fvTree.info.get(`${res.id}-${step.id}`);   // this step's place in the flow's shape, when the list has one
     // where a rule leads
     const _tgt = (t) => { const k = OL._refSplitIdx(String(t)); const r = allResources.find(x => String(x.id) === String(t).substring(0, k)); return { res: r, step: r && (r.steps || []).find(x => String(x.id) === String(t).substring(k + 1)) }; };
     // does the branch go on to another resource (the flow carries on), or does it end here?
@@ -6351,11 +6367,11 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         return ((s0.logic && s0.logic.out) || []).some(l => { if (!l.targetId) return false; const t = _tgt(l.targetId); if (!t.step) return false; return String(t.res.id) !== String(r0.id) || _carriesOn(t.res, t.step, d0 + 1, seen); });
     };
     // branches that end come first, the one the flow continues through comes last
-    if (outRules.length > 1 && Array.isArray(step.pathOrder) && step.pathOrder.length) {
+    if (!_me && outRules.length > 1 && Array.isArray(step.pathOrder) && step.pathOrder.length) {
         // the order a person chose in the step's paths
         const _po = step.pathOrder; const _ix = (l) => { const n = _po.indexOf(`${l.targetId}|${l.rule || ''}`); return n < 0 ? 1e6 : n; };
         outRules.sort((x, y) => _ix(x) - _ix(y));
-    } else if (outRules.length > 1) {
+    } else if (!_me && outRules.length > 1) {
         // "Not ..." paths first, then branches that end, and the branch the flow continues through last
         const _isNot = (l) => /^["'\s]*(not|no)\b/i.test(String(l.rule || ''));
         const w = new Map(outRules.map(l => { const t = _tgt(l.targetId); return [l, (_isNot(l) ? 0 : 2) + (t.step && _carriesOn(t.res, t.step) ? 1 : 0)]; }));
@@ -6363,7 +6379,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
     }
     // branches that each go on to the same step meet there: it is listed once after them, not inside the first one
     let _mergeKey = '';
-    if (outRules.length > 1) {
+    if (!_me && outRules.length > 1) {
         const m = new Map();
         outRules.forEach(l => { const t = _tgt(l.targetId); const o = t.step && ((t.step.logic && t.step.logic.out) || []).filter(x => x.targetId); if (o && o.length === 1 && String(o[0].targetId) !== `${t.res.id}-${t.step.id}`) m.set(String(o[0].targetId), (m.get(String(o[0].targetId)) || 0) + 1); });
         const best = [...m.entries()].find(([, n]) => n >= 2); if (best) _mergeKey = best[0];
@@ -6397,6 +6413,13 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         const tStep   = tRes?.steps?.find(s => String(s.id) === String(tStepId));
         if (!tRes || !tStep) return;
         if (tStep.hideOnMap && !OL._fv.showHiddenSteps) return;
+        // the flow's shape (see list-tree.js): a step that is a branch of this one, comes next in line, or is listed after the branches is not repeated here
+        const _tk = `${tRes.id}-${tStep.id}`;
+        if (_me) {
+            const _isKid = _me.kids.some(c => c.key === _tk) || _me.after.includes(_tk);
+            const _tn = window._fvTree.info.get(_tk);
+            if ((_isKid || (_tn && _tn.merged)) && rule.type !== 'delay' && rule.type !== 'loop') return;
+        }
         if (tStep.listUnder && window._fvListedKeys && window._fvListedKeys.has(String(tStep.listUnder))) return;   // it is listed under the step chosen for it
         if (window._fvMergeSkip && window._fvMergeSkip.get(`${res.id}-${step.id}`) === String(rule.targetId)) return;   // listed once after the branches that meet there
 
@@ -6429,7 +6452,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         // a condition whose branch is the next section of this same Zap (listed right below) nests that whole section under the branch point
         const _nextSection = isCond && String(tRes.id) === String(res.id) && tRes.type === 'Zap' && window._fvListedKeys && window._fvListedKeys.has(`${tRes.id}-${tStep.id}`)
             ? mapSectionParts(tRes.steps ? tRes : res).find(pt => pt.ids.has(String(tStep.id)) && !pt.ids.has(String(step.id))) : null;
-        if (isCond && (_inThisSection || _nextSection)) {
+        if (!_me && isCond && (_inThisSection || _nextSection)) {
             hasNesting = true;
             const ruleText = rule.rule && rule.rule.trim() ? rule.rule.trim() : 'Conditional';
 
@@ -6454,7 +6477,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
                 </div>`;
         } 
         // 🔀 PATH B: Flat Inline Badge Indicators (Loops, Delays, Jumps)
-        else if (isLoop || isDelay || !isSubsequentLocalStep) {
+        else if (isLoop || isDelay || !isSubsequentLocalStep || _me) {
             let badgeStyle = "background:rgba(255,255,255,0.03); color:var(--text-muted); border:1px solid var(--line);";
             let badgeText = `➔ Jump: ${targetLabel}`;
             let clickAction = '';
@@ -6485,6 +6508,19 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         }
     });
 
+    if (_me) {
+        const _tr = window._fvTree;
+        _me.kids.forEach(kid => {
+            if (!nestsKid(_me, kid, _tr.alwaysRuns)) return;
+            const seq = []; const walk = (k) => { seq.push(k); inLine(_tr.info.get(k), _tr.alwaysRuns).forEach(walk); }; walk(kid.key);
+            const label = kid.cond ? `IF: ${kid.rule || 'Conditional'}` : '';
+            hasNesting = true;
+            nestedBranchesHtml += `<div class="fv-list-branch" style="margin-top: 6px; position: relative;">
+                ${label ? `<div class="fv-branch-label" style="color:#10b981; display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700; letter-spacing:0.02em; padding-left: ${28 + (depth * 12)}px; margin-bottom: 4px;"><i data-lucide="git-commit" style="width:12px; height:12px; color:#10b981;"></i><span>${esc(label.toUpperCase())}</span></div>` : ''}
+                ${seq.map(k => { const n = _tr.info.get(k); return OL._fvRenderListStep(n.step, n.res, n.res.steps.indexOf(n.step), globalIds, allResources, depth + 1, new Set(), contextWfId); }).join('')}
+            </div>`;
+        });
+    }
     nestedBranchesHtml += _alwaysAfter;
     {
         const _me = `${res.id}-${step.id}`; const _kids = [];
