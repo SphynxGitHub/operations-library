@@ -3897,10 +3897,16 @@ export function _fvRenderSteps(resources) {
       const _done = new Set();
       allActiveResources.forEach((c) => (c.steps || []).forEach((st) => {
         const fEl = canvas.querySelector(`[id="fv-step-${fvDomKey(c)}-${st.id}"]`); if (!fEl || fEl.dataset.consolCardId) return;
+        const _pairs = [];
         ((st.logic && st.logic.out) || []).forEach((l) => {
           if (!l || !(l._hookdir || l._launch) || !l.targetId) return;
           const k = OL._refSplitIdx(String(l.targetId)); if (k < 1) return;
           const rid = String(l.targetId).substring(0, k); if (rid === String(c.id)) return;
+          _pairs.push(rid);
+        });
+        // a launch drawn as a line to a process on this map (a jump) is lined up the same way
+        (OL._fv._inlineJumps || []).forEach((ij) => { if (ij.step === st && ij.c && ij.c.resId && String(ij.c.resId) !== String(c.id)) _pairs.push(String(ij.c.resId)); });
+        _pairs.forEach((rid) => {
           const _ft = parseFloat(fEl.style.top) || 0;
           const first = [...canvas.querySelectorAll('.fv-step-card')].filter((e) => e.id.startsWith(`fv-step-${rid}`) && e.offsetWidth && (parseFloat(e.style.top) || 0) > _ft).sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0))[0];
           if (!first) return;
