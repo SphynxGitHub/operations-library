@@ -2829,7 +2829,8 @@ export function _fvRenderSteps(resources) {
           const need = new Map();
           wfRes.forEach(inst => (inst.steps || []).forEach(st => {
             if (st.hideOnMap && !_showH) return;
-            ((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId)))).forEach(l => {
+            const _jl = (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).filter(j => j && j.resId && j.stepId && String(j.resId) !== String(inst.id)).map(j => ({ targetId: `${j.resId}-${j.stepId}` }));   // a "See ..." card that points at a step or section draws it here; the top of a process stays a card
+            (((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId))))).concat(_jl).forEach(l => {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
@@ -3548,9 +3549,9 @@ export function _fvRenderSteps(resources) {
     stageMeta.forEach(({ wfMetaList }) => wfMetaList.forEach(({ seqMeta }) => (seqMeta || []).forEach((item) => (item.sectionCards || []).forEach((sc) => {
       let cards = typeof OL.fvJumpCardsOf === 'function' ? OL.fvJumpCardsOf(sc.step, sc.res) : [];
       // One workflow open: a process called from here that is drawn in this workflow shows its steps, so no callout; a line goes to it instead
-      if (_fWf && cards.length) {
-        const drawn = new Set(allActiveResources.map(r => String(r.id)));
-        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
+      if (cards.length && (_fWf || cards.some(c => c.stepId))) {
+        const drawn = new Set(allActiveResources.filter(r => _fWf || r._hand).map(r => String(r.id)));   // with no workflow open, only a copy drawn for a link counts
+        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && (_fWf || c.stepId) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
       }
       if (!cards.length) return;
       const cardH = hOfRaw(sc.el);
