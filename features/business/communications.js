@@ -914,9 +914,9 @@ OL._gmailThreadIdFor = async function(id) {
     return data?.thread_id || null;
 };
 
-// In the app, archive / restore / delete act on THIS message only. Restore and
-// delete do the same in Gmail. Archive asks first: Yes archives the whole
-// conversation in Gmail, No leaves Gmail untouched.
+// Restore and delete act on THIS message only, here and in Gmail. Archive asks
+// first: 'no' archives this message in the app only; 'yes' archives the whole
+// conversation in the app and in Gmail.
 // Resolves to 'yes', 'no', or null (cancelled: nothing should be archived).
 OL.askArchiveInGmail = function(ids) {
     return new Promise(resolve => {
@@ -933,14 +933,14 @@ OL.askArchiveInGmail = function(ids) {
         wrap.innerHTML = `
             <div style="width:min(900px, 100%); background:var(--panel-dark, #111); border:1px solid var(--accent); border-radius:10px; padding:20px;">
                 <div class="bold" style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
-                    <i data-lucide="archive" style="width:16px;height:16px;color:var(--accent);"></i> Archive in Gmail too?
+                    <i data-lucide="archive" style="width:16px;height:16px;color:var(--accent);"></i> Archive Selection
                 </div>
                 ${hasNewer ? '<div class="small bold" style="margin-bottom:6px;">This conversation has a newer message.</div>' : ''}
-                <div class="tiny muted" style="margin-bottom:16px;">Yes removes the whole conversation${ids.length === 1 ? '' : ' of each selected email'} from your Gmail inbox. No leaves Gmail as it is. Either way, only ${ids.length === 1 ? 'this email is' : `the ${ids.length} selected emails are`} archived in Operations Library.</div>
+                <div class="tiny muted" style="margin-bottom:16px;">${ids.length === 1 ? 'Message archives only this email, in Operations Library. Thread archives its whole conversation in Operations Library and Gmail.' : `Message archives only the ${ids.length} selected emails, in Operations Library. Thread archives each of their whole conversations in Operations Library and Gmail.`}</div>
                 <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
                     <button class="btn tiny ghost" data-answer="">Cancel</button>
-                    <button class="btn tiny soft" data-answer="no">No</button>
-                    <button class="btn tiny primary" data-answer="yes">Yes</button>
+                    <button class="btn tiny soft" data-answer="no">Archive Message (in app)</button>
+                    <button class="btn tiny primary" data-answer="yes">Archive Thread (in App+Gmail)</button>
                 </div>
             </div>`;
         wrap.addEventListener('click', e => {
@@ -955,15 +955,34 @@ OL.askArchiveInGmail = function(ids) {
     });
 };
 
+// Every stored email in the same conversations as these ones (the ones given included).
+OL._gmailThreadMessageIds = async function(ids) {
+    const { data: picked, error } = await db.from('gmail_messages').select('thread_id').in('id', ids);
+    if (error) throw new Error(error.message);
+    const threadIds = [...new Set((picked || []).map(r => r.thread_id).filter(Boolean))];
+    if (!threadIds.length) return ids;
+    const { data: rows, error: rowsError } = await db.from('gmail_messages').select('id').in('thread_id', threadIds);
+    if (rowsError) throw new Error(rowsError.message);
+    return [...new Set([...ids, ...(rows || []).map(r => r.id)])];
+};
+
 OL.archiveGmailMessage = async function(id, alsoInGmail = true, opts = {}) {
+    let wholeThread = false;
     if (alsoInGmail) {
         const answer = await OL.askArchiveInGmail([id]);
         if (!answer) return;
-        alsoInGmail = answer === 'yes';
+        alsoInGmail = wholeThread = answer === 'yes';
     }
     // When Gmail is left alone, archived_in_gmail must be false or the next sync would "restore" the email.
     const { error } = await db.from('gmail_messages').update(alsoInGmail ? { archived: true } : { archived: true, archived_in_gmail: false }).eq('id', id);
     if (error) { alert('Failed to archive: ' + error.message); return; }
+    if (wholeThread) {
+        try {
+            const threadIds = await OL._gmailThreadMessageIds([id]);
+            const { error: threadError } = await db.from('gmail_messages').update({ archived: true }).in('id', threadIds);
+            if (threadError) throw new Error(threadError.message);
+        } catch (e) { alert('Could not archive the whole thread, so Gmail was not changed: ' + e.message); return; }
+    }
 
     if (alsoInGmail) {
         // Best-effort: the in-app archive stands either way, but a refusal is shown, because it means
@@ -2617,7 +2636,7 @@ OL.promptArchiveEmail = async function(messageId, reason) {
                 <i data-lucide="archive" style="width:16px;height:16px;color:var(--accent);"></i> Archive this email?
             </div>
             <div class="small" style="line-height:1.5; margin-bottom:6px;">${esc(why)}</div>
-            <div class="tiny muted" style="margin-bottom:16px;">${m.subject ? `<strong>${esc(m.subject)}</strong><br>` : ''}It will be archived here, and you will be asked about Gmail next. Other messages aren't archived in Operations Library.</div>
+            <div class="tiny muted" style="margin-bottom:16px;">${m.subject ? `<strong>${esc(m.subject)}</strong><br>` : ''}Next, choose whether to archive just this message or its whole thread.</div>
             <div style="display:flex; justify-content:flex-end; gap:8px;">
                 <button class="btn small soft" onclick="OL.answerArchivePrompt(false)">Not now</button>
                 <button class="btn small primary" style="font-weight:bold;" onclick="OL.answerArchivePrompt(true)">Archive</button>

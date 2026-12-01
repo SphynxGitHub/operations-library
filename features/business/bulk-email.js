@@ -108,12 +108,17 @@ OL.bulkEmailAction = async function(action) {
         if (!answer) return;
         toGmail = answer === 'yes';
     }
+    let appIds = ids;
+    if (action === 'archive' && toGmail) {
+        try { appIds = await OL._gmailThreadMessageIds(ids); }
+        catch (e) { alert('Could not look up the threads, so nothing was archived: ' + e.message); return; }
+    }
     const failed = [];   // Gmail requests that never got a response
     const headers = { 'Content-Type': 'application/json', ...(await OL.getAuthHeaders()) };
 
     if (action === 'archive' || action === 'unarchive') {
         const archived = action === 'archive';
-        const { error } = await db.from('gmail_messages').update(toGmail ? { archived } : { archived, archived_in_gmail: false }).in('id', ids);
+        const { error } = await db.from('gmail_messages').update(toGmail ? { archived } : { archived, archived_in_gmail: false }).in('id', appIds);
         if (error) { alert(`Could not ${archived ? 'archive' : 'move to inbox'}: ${error.message}`); return; }
         const fn = archived ? 'archive-gmail-message' : 'unarchive-gmail-message';
         if (toGmail) await Promise.all(sel.map(([id]) => fetch(`${SUPA}/${fn}`, { method: 'POST', headers, body: JSON.stringify(archived ? { id, mode: 'thread' } : { id }) })

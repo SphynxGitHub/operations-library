@@ -5,8 +5,8 @@
 //                 label, and marks the stored copy as archived in Gmail.
 //
 // CALLED BY:      The Archive button on an email in Communications, bulk archive and the
-//                 "Archive this email?" prompt, only after the person answers Yes to
-//                 "archive in Gmail too?". They send mode "thread".
+//                 "Archive this email?" prompt, only after the person picks
+//                 "Archive Thread (in App+Gmail)". They send mode "thread".
 //
 // WHO CAN CALL:   A signed-in Sphynx admin or team member (the app sends the login
 //                 token). Anyone else gets 401 or 403 and nothing happens.
@@ -14,7 +14,7 @@
 // READS/CHANGES:  Gmail: removes the INBOX label. Database: sets archived_in_gmail =
 //                 true on the gmail_messages row.
 //
-// MODES:          mode "thread" (what the Yes answer sends): removes INBOX from the whole
+// MODES:          mode "thread" (what "Archive Thread" sends): removes INBOX from the whole
 //                 conversation.
 //                 mode "message" (default when no mode is sent): removes INBOX from this
 //                 one message only.
@@ -114,11 +114,15 @@ serve(async (req) => {
       throw new Error(`Gmail modify failed: ${errText}`);
     }
 
-    // Only this row is marked here. The Gmail -> app reconciliation in
-    // get-gmail-messages also only archives a thread's most recent message,
-    // so older messages in this thread stay unarchived in the app.
+    // Mark the email that was clicked.
     const { error: markError } = await supabase.from("gmail_messages").update({ archived_in_gmail: true }).eq("id", id);
     if (markError) throw new Error(`Archived in Gmail, but the stored email could not be updated: ${markError.message}`);
+    // The whole conversation left the Gmail inbox, so every stored email of it that is archived in
+    // the app is marked too. Moving it back in Gmail then restores them.
+    if (useThread) {
+      const { error: threadError } = await supabase.from("gmail_messages").update({ archived_in_gmail: true }).eq("thread_id", threadId).eq("archived", true);
+      if (threadError) throw new Error(`Archived in Gmail, but the stored thread could not be updated: ${threadError.message}`);
+    }
 
     return new Response(JSON.stringify({ success: true, scope: useThread ? "thread" : "message" }), { status: 200, headers: corsHeaders });
 
