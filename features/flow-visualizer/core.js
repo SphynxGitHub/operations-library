@@ -3291,6 +3291,7 @@ export function _fvRenderSteps(resources) {
               div.innerHTML = `
                 
                 ${typeof OL.fvFlagHtml === 'function' ? OL.fvFlagHtml(step, res) : ''}
+                <button type="button" class="fv-next-add" title="Where this step goes next: a step, a section or another process" aria-label="Where this step goes next" onclick="event.stopPropagation(); OL.fvNextPaths('${res.id}','${step.id}','${res._inst || ''}')">+</button>
                 <div class="fv-step-card-accent" style="background:${tc.color};"></div>
                 ${typeof OL.fvJumpRowsIn === 'function' ? OL.fvJumpRowsIn(step, res) : ''}
                 <div class="fv-step-card-body" onclick="event.stopPropagation();OL._fvSelectStep('${res.id}','${step.id}','${res._inst || ''}')">
@@ -3447,9 +3448,9 @@ export function _fvRenderSteps(resources) {
     stageMeta.forEach(({ wfMetaList }) => wfMetaList.forEach(({ seqMeta }) => (seqMeta || []).forEach((item) => (item.sectionCards || []).forEach((sc) => {
       let cards = typeof OL.fvJumpCardsOf === 'function' ? OL.fvJumpCardsOf(sc.step, sc.res) : [];
       // One workflow open: a process called from here that is drawn in this workflow shows its steps, so no callout; a line goes to it instead
-      if (_fWf && cards.length) {
-        const drawn = new Set(allActiveResources.map(r => String(r.id)));
-        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
+      if (cards.length && (_fWf || cards.some(c => c.stepId))) {
+        const drawn = new Set(allActiveResources.filter(r => _fWf || r._hand).map(r => String(r.id)));   // with no workflow open, only a copy drawn for a link counts
+        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && (_fWf || c.stepId) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
       }
       if (!cards.length) return;
       const cardH = hOfRaw(sc.el);
@@ -5204,6 +5205,18 @@ export function fvJumpToPlacement(resId, wfId) {
   setTimeout(() => { el.style.boxShadow = ''; }, 1600);
 }
 
+// The (+) under a card: open the step's panel at "Where it goes next", where the next step, section or process is chosen or replaced
+export function fvNextPaths(resId, stepId, inst) {
+  _fvSelectStep(resId, stepId, inst || '');
+  let tries = 0;
+  const go = () => {
+    const panel = document.getElementById('v2-inspector-panel');
+    const hd = panel && [...panel.querySelectorAll('.fvi-sub')].find((e) => /where it goes next/i.test(e.textContent));
+    if (hd) { hd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (++tries < 12) setTimeout(go, 150); else throw new Error('The paths section did not open for this step');
+  };
+  setTimeout(go, 150);
+}
 export function _fvSelectStep(resId, stepId, inst) {
   document.querySelectorAll('.fv-step-card.selected').forEach(el => el.classList.remove('selected'));
   const card = document.getElementById(`fv-step-${resId}${inst ? '~' + inst : ''}-${stepId}`);
