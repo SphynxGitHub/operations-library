@@ -6483,7 +6483,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
             if (!window._fvRenderedStepRegistry) window._fvRenderedStepRegistry = new Set();
             window._fvRenderedStepRegistry.add(rk);
             hasNesting = true;
-            nestedBranchesHtml += `<div class="fv-list-branch" style="margin-top:6px;position:relative;">${OL._fvRenderListStep(s2, r2, r2.steps.indexOf(s2), globalIds, allResources, depth + 1, new Set(visited), contextWfId)}${_fvBranchChain(s2, r2, depth + 1, visited, contextWfId, globalIds, allResources)}</div>`;
+            nestedBranchesHtml = `<div class="fv-list-branch" style="margin-top:6px;position:relative;">${OL._fvRenderListStep(s2, r2, r2.steps.indexOf(s2), globalIds, allResources, depth + 1, new Set(visited), contextWfId)}${_fvBranchChain(s2, r2, depth + 1, visited, contextWfId, globalIds, allResources)}</div>` + nestedBranchesHtml;   // steps placed under this one come first, straight after it
         });
     }
     if (_mergeKey) {
