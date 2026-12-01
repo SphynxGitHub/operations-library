@@ -3132,7 +3132,7 @@ export function _fvRenderSteps(resources) {
           for (const c of wfRes) {
             if (c === r || !resBaseX.has(c) || String(c.id) === String(r.id)) continue;
             const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => l && l._hookdir && l.targetId && String(l.targetId).startsWith(String(r.id) + '-')
-              && (r.steps || []).some((ts) => String(ts.id) === String(l.targetId).slice(String(r.id).length + 1) && !(ts.hideOnMap && !OL._fv.showHiddenSteps))));
+              && (r.steps || []).some((ts) => String(ts.id) === String(l.targetId).slice(String(r.id).length + 1))));
             if (hit) { _baseX = resBaseX.get(c) + (((resLayouts.get(c) || {})[hit.id] || {}).colOffset || 0) * (CARD_W + (resGap.get(c) || COL_GAP)); _under = true; break; }
           }
         }
