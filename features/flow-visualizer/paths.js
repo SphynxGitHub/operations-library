@@ -219,6 +219,16 @@ function movePath(resId, stepId, key, dir) {
   c.step.pathOrder = out.filter((l) => l && l.targetId).map((l) => `${l.targetId}|${l.rule || ''}`);
   commit(resId, stepId);
 }
+// Hide one line of the map: the path stays in the list and on the step, the line is just not drawn (step.hideLinks, kept through re-imports).
+function hidePath(resId, stepId, key, on) {
+  const c = ctx(resId, stepId); if (!c) throw new Error('Step not found');
+  const m = /^o:(\d+)$/.exec(String(key)); if (!m) throw new Error('Only a path out of this step can be hidden');
+  const l = ((c.step.logic && c.step.logic.out) || [])[Number(m[1])]; if (!l || !l.targetId) throw new Error('Path not found');
+  const set = new Set((Array.isArray(c.step.hideLinks) ? c.step.hideLinks : []).map(String));
+  if (on === true || on === 'true') set.add(String(l.targetId)); else set.delete(String(l.targetId));
+  if (set.size) c.step.hideLinks = [...set]; else delete c.step.hideLinks;
+  commit(resId, stepId);
+}
 const setListUnder = (resId, stepId, v) => { const c = ctx(resId, stepId); if (!c) throw new Error('Step not found'); if (v) c.step.listUnder = String(v); else delete c.step.listUnder; commit(resId, stepId); };
 function setWait(resId, stepId, key, v, u) {
   edit(resId, stepId, key, (p) => {
@@ -437,7 +447,7 @@ function pathRow(resId, step, p, n) {
   const contBox = p.src === 'jump' ? `<div class="fvp-line"><span class="fvp-lab"></span><div class="fvp-ctl"><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" ${p.ref.continues ? 'checked' : ''} onchange="OL.fvPathContinue('${r}','${s}','${k}', this.checked)"> Continue original flow after this</label>${p.ref.continues ? `<select class="modal-input tiny" onchange="OL.fvPathContinueStep('${r}','${s}','${k}', this.value)"><option value="">Next step (default)</option>${contOpts(resById(resId))}</select>` : ''}</div></div>` : '';
   const kindChip = p.loop ? `${icon('repeat', 11)} repeats` : (p.src === 'jump' ? `${icon('corner-up-right', 11)} row on the card` : (p.destRes && String(p.destRes) === String(resId) ? `${icon('git-commit-horizontal', 11)} line on the map` : ''));
   return `<div class="fvp-row">
-    <div class="fvp-head"><span class="fvp-n">Path ${n}</span>${kindChip ? `<span class="fvp-kind">${kindChip}</span>` : ''}${p.src === 'out' ? `<button type="button" class="fvp-x" title="Move this path earlier" onclick="OL.fvPathMove('${r}','${s}','${k}',-1)">${icon('arrow-up', 12)}</button><button type="button" class="fvp-x" title="Move this path later" onclick="OL.fvPathMove('${r}','${s}','${k}',1)">${icon('arrow-down', 12)}</button>` : ''}<button type="button" class="fvp-x" title="Remove this path" onclick="OL.fvPathRemove('${r}','${s}','${k}')">${icon('x', 12)}</button></div>
+    <div class="fvp-head"><span class="fvp-n">Path ${n}</span>${kindChip ? `<span class="fvp-kind">${kindChip}</span>` : ''}${p.src === 'out' ? `<button type="button" class="fvp-x" title="Move this path earlier" onclick="OL.fvPathMove('${r}','${s}','${k}',-1)">${icon('arrow-up', 12)}</button><button type="button" class="fvp-x" title="Move this path later" onclick="OL.fvPathMove('${r}','${s}','${k}',1)">${icon('arrow-down', 12)}</button>` : ''}${p.src === 'out' ? (() => { const hid = Array.isArray(step.hideLinks) && step.hideLinks.map(String).includes(String(p.ref.targetId)); return `<button type="button" class="fvp-x" title="${hid ? 'This line is hidden on the map: click to draw it again' : 'Do not draw this line on the map (the path stays listed)'}" style="${hid ? 'opacity:1;color:var(--accent);' : ''}" onclick="OL.fvPathHide('${r}','${s}','${k}',${hid ? 'false' : 'true'})">${icon(hid ? 'eye-off' : 'eye', 12)}</button>`; })() : ''}<button type="button" class="fvp-x" title="Remove this path" onclick="OL.fvPathRemove('${r}','${s}','${k}')">${icon('x', 12)}</button></div>
     <div class="fvp-line"><span class="fvp-lab">when</span><div class="fvp-ctl">${trigMenu}${extra}</div></div>
     <div class="fvp-line"><span class="fvp-lab fvp-arrowlab">${icon('arrow-right', 13)}</span><div class="fvp-ctl">${destMenu(resId, step, p, id('d'))}</div></div>
     ${wait}${anch}${contBox}${loopBox}
@@ -585,7 +595,7 @@ Object.assign(window.OL = window.OL || {}, {
   fvGroupEditor: groupEditor, fvGroupSet: setGroup, fvGroupRename: renameGroup,
   fvPathsEditor: pathsEditor, fvPathSummary: pathSummary,
   fvPathAdd: addPath, fvPathRemove: removePath, fvPathTrigger: setTrigger, fvPathAsset: setAsset, fvPathSegment: setSegment,
-  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathMove: movePath, fvStepListUnder: setListUnder, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
+  fvPathCustom: setCustom, fvPathAnswerField: setAnswerField, fvPathAnswerValue: setAnswerValue, fvPathWait: setWait, fvPathMove: movePath, fvPathHide: hidePath, fvStepListUnder: setListUnder, fvStepAlways: setAlways, fvPathAnchor: setAnchor, fvPathLimit: setLimit, fvPathContinue: setContinue, fvPathContinueStep: setContinueStep, fvPathDest: setDest, fvPathNewSegment: newSegmentFor,
   fvpToggle: toggleMenu, fvpFilter: filterMenu,
   fvSegmentsManage: segmentsModal, fvSegCreate: segCreate, fvSegRename: segRename, fvSegDelete: segDelete, fvSegDescribe: segDescribe,
   fvSegmentsOf: segList, fvSegmentUsage: segUsage,

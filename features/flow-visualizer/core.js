@@ -526,8 +526,10 @@ export function _fvGetEffectiveOut(step, res) {
         const ts = tr && (tr.steps || []).find(x => String(x.id) === sid);
         return ts && ts.alwaysRuns ? { ...l, type: 'next', types: ['next'], rule: '' } : l;
     };
-    const explicit = (step.logic?.out || []).filter(l => l.targetId).map(_plain);
+    const _hid = new Set((Array.isArray(step.hideLinks) ? step.hideLinks : []).map(String));   // lines a person chose not to draw (kept on the step, so a re-import keeps them)
+    const explicit = (step.logic?.out || []).filter(l => l.targetId && !_hid.has(String(l.targetId))).map(_plain);
     if (explicit.length > 0) return explicit;
+    if (_hid.size && (step.logic?.out || []).some(l => l.targetId)) return [];   // every line of this step is hidden: no implied next step either
     if (step.noAutoNext) return [];   // outputs were removed on purpose; no implied "next step"
     const steps = res.steps || [];
     const idx = steps.indexOf(step);
@@ -2822,7 +2824,7 @@ export function _fvRenderSteps(resources) {
           const need = new Map();
           wfRes.forEach(inst => (inst.steps || []).forEach(st => {
             if (st.hideOnMap && !_showH) return;
-            ((st.logic && st.logic.out) || []).forEach(l => {
+            ((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId)))).forEach(l => {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
