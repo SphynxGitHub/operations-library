@@ -2829,7 +2829,9 @@ export function _fvRenderSteps(resources) {
           const need = new Map();
           wfRes.forEach(inst => (inst.steps || []).forEach(st => {
             if (st.hideOnMap && !_showH) return;
-            ((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId)))).forEach(l => {
+            // the "See ..." cards on a step (its jumps) count as links too: what they point at is drawn here instead of a tag-out card
+            const _jl = (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).filter(j => j && j.resId && String(j.resId) !== String(inst.id)).map(j => { const jr = resources.find(r => String(r.id) === String(j.resId)); const f0 = jr && (jr.steps || [])[0]; const sid = j.stepId || (f0 && f0.id); return sid ? { targetId: `${j.resId}-${sid}` } : null; }).filter(Boolean);
+            (((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId))))).concat(_jl).forEach(l => {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
