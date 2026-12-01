@@ -3994,6 +3994,19 @@ export function _fvRenderSteps(resources) {
       m.returns.forEach((a) => { a.x1 += dx; a.y1 += dy; });
     });
 
+    // Whatever the passes above did, a "See ..." card stands beside the step it belongs to (and its arrow runs from that step)
+    canvas.querySelectorAll('.fv-jump-card[data-jump-for]').forEach((j) => {
+      const [jr, js] = String(j.dataset.jumpFor || '').split('|'); if (!jr || !js) return;
+      const owner = Array.from(canvas.querySelectorAll('.fv-step-card')).find((e) => e.offsetWidth && (e.id === `fv-step-${jr}-${js}` || (e.id.startsWith(`fv-step-${jr}~`) && e.id.endsWith(`-${js}`))));
+      if (!owner) return;
+      const ol = parseFloat(owner.style.left) || 0, ot = parseFloat(owner.style.top) || 0, oh = hOf(owner);
+      const jl = parseFloat(j.style.left) || 0, jt = parseFloat(j.style.top) || 0;
+      const nl = ol + CARD_W + SIDE_GAP; const nt = (jt >= ot - 20 && jt <= ot + oh) ? jt : ot;
+      if (Math.abs(nl - jl) < 1 && Math.abs(nt - jt) < 1) return;
+      (OL._fv._jumpArrows || []).forEach((a) => { if (Math.abs(a.x2 - jl) < 3 && Math.abs(a.y2 - (jt + 17.5)) < 4) { a.x2 = nl; a.y2 = nt + 17.5; a.x1 = nl - SIDE_GAP; a.y1 += (nt - jt); } });
+      j.style.left = nl + 'px'; j.style.top = nt + 'px';
+    });
+
     const allCards = Array.from(canvas.querySelectorAll('.fv-step-card, .fv-jump-card'));
     const maxX = allCards.reduce((m, el) => Math.max(m, (parseFloat(el.style.left)||0) + (parseFloat(el.style.width)||CARD_W)), 800);
     const maxY = allCards.reduce((m, el) => Math.max(m, (parseFloat(el.style.top)||0) + (el.classList.contains('fv-jump-card') ? (parseFloat(el.style.height) || 0) : hOf(el)) + 60), 600);
