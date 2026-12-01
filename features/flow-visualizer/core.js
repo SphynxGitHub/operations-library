@@ -4132,6 +4132,30 @@ export function _fvDrawStepConnections(resources) {
   svg.style.width  = canvas.style.width;
   svg.style.height = canvas.style.height;
 
+  // A merged card stands for the same step in several processes, each with a condition that differs in a word or two (the advisor's name).
+  // Its labels show what differs, so they can be told apart; hovering still shows the whole condition.
+  const _consolRules = new Map();
+  const siblingRules = (cardId) => {
+    if (_consolRules.has(cardId)) return _consolRules.get(cardId);
+    const out = [];
+    resources.forEach((r) => (r.steps || []).forEach((st) => {
+      const e = document.getElementById(`fv-step-${fvDomKey(r)}-${st.id}`);
+      if (e && e.dataset.consolCardId === cardId) OL._fvGetEffectiveOut(st, r).forEach((o) => { const t = String(o.rule || '').trim(); if (t) out.push(t); });
+    }));
+    _consolRules.set(cardId, out);
+    return out;
+  };
+  const distinctRule = (rule, sibs) => {
+    const full = fvShortRule(rule);
+    const others = sibs.filter((x) => x !== rule);
+    if (!others.length || /\(| Or /.test(full)) return full;
+    const parts = (t) => { const f = fvShortRule(t); return /\(| Or /.test(f) ? null : f.split(' And '); };
+    const mine = parts(rule); const theirs = others.map(parts);
+    if (theirs.some((x) => !x)) return full;
+    const uniq = mine.filter((c) => !theirs.every((o) => o.includes(c)));
+    return uniq.length && uniq.length < mine.length ? uniq.join(' And ') : full;
+  };
+
   // arrows from a step's tag to the small card of each of its jumps (drawn even when the other connections are hidden)
   {
     const g0 = document.getElementById('fv-lines');
@@ -4636,7 +4660,8 @@ export function _fvDrawStepConnections(resources) {
         if (marks.length) {
           const size = 14, gap = 3, w = marks.length * size + (marks.length - 1) * gap + 10;
           const ruleOrig = hasRule ? String(outRule.rule).trim() : '';
-          const ruleFull = fvShortRule(ruleOrig);
+          const _srcEl = elById.get(`fv-step-${_myKey}-${sourceStep.id}`);
+          const ruleFull = hasRule && _srcEl && _srcEl.dataset.consolCardId ? distinctRule(ruleOrig, siblingRules(_srcEl.dataset.consolCardId)) : fvShortRule(ruleOrig);
           // A loop that goes up the left margin has no room beside it for a label, so its label stands up along the line,
           // reading from the bottom to the top; the words are cut to the length of that run (hover for all of them)
           const rp = draftRoute && draftRoute.kind === 'loop-back' ? draftRoute.points : null;
