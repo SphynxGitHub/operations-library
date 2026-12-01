@@ -169,10 +169,10 @@ function addPath(resId, stepId) {
   commit(resId, stepId);
 }
 
-function removePath(resId, stepId, key) {
+function removePath(resId, stepId, key, confirmed) {
   const c = ctx(resId, stepId); if (!c) return;
   const p = pathByKey(resId, c.step, key); if (!p) return;
-  if (!confirm('Remove this path?')) return;
+  if (!confirmed && !confirm('Remove this path?')) return;
   if (p.src === 'out') { c.step.logic.out.splice(Number(key.slice(2)), 1); c.step.noAutoNext = true; }
   else rawRemoveJump(c.step, p.ref.id);
   commit(resId, stepId);
@@ -612,11 +612,14 @@ export function openNextPop(resId, stepId, ev) {
   if (procs.length) dest += `<optgroup label="The top of another process">${procs.map((x) => opt('proc:' + x.id, `${x.name}${x.workflow ? '  ·  ' + x.workflow : ''}`)).join('')}</optgroup>`;
   const trigs = TRIGGERS.filter((t) => !['segment', 'answer', 'custom'].includes(t.key));
   const when = trigs.map((t) => opt(t.key, t.key === 'always' ? 'Always (when this step is done)' : t.label)).join('') + opt('custom', 'A condition I describe...');
+  const existing = pathsOf(resId, c.step).filter((x) => x.destRes || x.loop);
+  const exRows = existing.map((x) => `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);" data-np-key="${esc(x.key)}"><div style="flex:1;min-width:0;"><div class="tiny muted">${esc(trigText(x.trig, c.step) || 'Always')}${waitText(x.wait.v, x.wait.u) ? ' · ' + esc(waitText(x.wait.v, x.wait.u)) : ''}</div><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;">${esc(destText(resId, stepId, x))}</div></div><button type="button" class="btn tiny soft" data-np-replace="${esc(x.key)}">Replace</button><button type="button" class="btn tiny soft" data-np-remove="${esc(x.key)}">Remove</button></div>`).join('');
   const pop = document.createElement('div'); pop.id = NP_ID;
   pop.style.cssText = 'position:fixed;z-index:10070;width:380px;max-width:94vw;padding:14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.55);color:var(--text-main);font-size:12.5px;';
   const lab = 'display:block;margin:10px 0 4px;font-weight:600;font-size:11.5px;color:var(--text-muted);';
   const inp = 'width:100%;';
   pop.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">Where it goes next</div><div class="tiny muted" style="margin-bottom:4px;">${esc(String(c.step.name || 'This step').slice(0, 60))}</div>
+    ${exRows ? `<div class="tiny muted" style="margin:6px 0 2px;font-weight:600;">Already goes to</div>${exRows}<div id="${NP_ID}-mode" style="margin:10px 0 0;font-weight:700;">Add a parallel branch</div>` : ''}
     <label style="${lab}">Go to</label><select id="${NP_ID}-dest" class="modal-input tiny" style="${inp}">${dest}</select>
     <div id="${NP_ID}-namewrap" style="display:none;"><label style="${lab}" id="${NP_ID}-namelab">Name</label><input id="${NP_ID}-name" type="text" class="modal-input tiny" style="${inp}" maxlength="80" placeholder="Name"></div>
     <label style="${lab}">When</label><select id="${NP_ID}-when" class="modal-input tiny" style="${inp}">${when}</select>
@@ -629,7 +632,17 @@ export function openNextPop(resId, stepId, ev) {
   q('dest').onchange = syncDest;
   q('when').onchange = () => { q('text').style.display = q('when').value === 'custom' ? '' : 'none'; };
   q('x').onclick = closeNextPop;
-  q('ok').onclick = () => { try { applyNextPop(resId, stepId, { dest: q('dest').value, name: q('name').value, when: q('when').value, text: q('text').value, n: q('n').value, u: q('u').value }); closeNextPop(); } catch (err) { alert(err.message); throw err; } };
+  let replaceKey = '';
+  pop.querySelectorAll('[data-np-replace]').forEach((b) => { b.onclick = () => {
+    replaceKey = b.getAttribute('data-np-replace'); const ex = existing.find((x) => x.key === replaceKey); if (!ex) throw new Error('Path not found');
+    const m = q('mode'); if (m) m.textContent = 'Replace this path'; q('ok').textContent = 'Replace path';
+    q('when').value = ex.trig.kind === 'custom' ? 'custom' : (trigs.some((t) => t.key === ex.trig.kind) ? ex.trig.kind : 'always'); q('when').onchange();
+    if (ex.trig.kind === 'custom') q('text').value = ex.trig.text || '';
+    q('n').value = Number(ex.wait.v) > 0 ? ex.wait.v : ''; if (UNITS.includes(ex.wait.u)) q('u').value = ex.wait.u;
+    pop.querySelectorAll('[data-np-key]').forEach((r) => { r.style.background = r.getAttribute('data-np-key') === replaceKey ? 'rgba(61,217,197,.12)' : ''; });
+  }; });
+  pop.querySelectorAll('[data-np-remove]').forEach((b) => { b.onclick = () => { const k = b.getAttribute('data-np-remove'); const ex = existing.find((x) => x.key === k); if (ex && confirm('Remove the path to ' + destText(resId, stepId, ex) + '?')) { removePath(resId, stepId, k, true); closeNextPop(); } }; });
+  q('ok').onclick = () => { try { applyNextPop(resId, stepId, { key: replaceKey, dest: q('dest').value, name: q('name').value, when: q('when').value, text: q('text').value, n: q('n').value, u: q('u').value }); closeNextPop(); } catch (err) { alert(err.message); throw err; } };
   const r = (ev && ev.target && ev.target.getBoundingClientRect) ? ev.target.getBoundingClientRect() : { left: 200, bottom: 200 };
   pop.style.left = Math.max(8, Math.min(window.innerWidth - 396, r.left - 150)) + 'px';
   pop.style.top = Math.max(8, Math.min(window.innerHeight - 440, r.bottom + 8)) + 'px';
@@ -667,10 +680,14 @@ function applyNextPop(resId, stepId, o) {
   const nv = Math.max(0, Math.floor(Number(o.n) || 0));
   if (!c.step.logic) c.step.logic = { in: [], out: [] };
   if (!Array.isArray(c.step.logic.out)) c.step.logic.out = [];
-  c.step.logic.out.push({ type: 'next', types: ['next'], rule: '', targetId: null, trig, loopLimit: '', delayValue: nv ? String(nv) : '', delayUnit: UNITS.includes(o.u) ? o.u : 'days' });
-  c.step.noAutoNext = true;
-  const key = `o:${c.step.logic.out.length - 1}`;
-  edit(resId, stepId, key, (p) => { p.ref.trig = trig; });   // sets the words of the condition on the path
+  const dv = nv ? String(nv) : '', du = UNITS.includes(o.u) ? o.u : 'days';
+  let key = o.key;
+  if (!key) {
+    c.step.logic.out.push({ type: 'next', types: ['next'], rule: '', targetId: null, trig, loopLimit: '', delayValue: dv, delayUnit: du });
+    c.step.noAutoNext = true;
+    key = `o:${c.step.logic.out.length - 1}`;
+  }
+  edit(resId, stepId, key, (p) => { p.ref.trig = trig; p.ref.delayValue = dv; p.ref.delayUnit = du; });   // the condition and the timing on the path
   setDest(resId, stepId, key, destRes, destStep);
 }
 
