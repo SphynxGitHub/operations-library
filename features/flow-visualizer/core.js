@@ -2839,7 +2839,8 @@ export function _fvRenderSteps(resources) {
               const parts = _secOf(r2); const part = parts.length >= 2 ? parts.find(pt => pt.ids.has(tid)) : null;
               if (parts.length >= 2 && !part) return;
               if (_same && (!part || String(part.startId) === String(inst._secStart))) return;
-              if (wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;   // already drawn in this workflow
+              // already drawn in this workflow: a step you placed still gets a copy beside the step that launches it (the line used to run to the far one and became a tag); a copy does not pull more copies of what is already drawn
+              if (inst._hand && wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
               const key = rid + ':' + (part ? part.startId : 'all');
               const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
