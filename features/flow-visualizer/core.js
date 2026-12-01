@@ -2813,6 +2813,45 @@ export function _fvRenderSteps(resources) {
           wfRes.push(inst);
         } });
       });
+      // A step that launches another resource shows the part of that resource it starts, in place, instead of a "launches ..." tag: the steps
+      // reachable from the launched step. A resource already in this workflow, or one split into map sections (whose sections are placed on
+      // purpose, in the workflow you chose), is left alone: those keep their tag.
+      {
+        const _showH = !!OL._fv.showHiddenSteps; let _sig = '';
+        for (let _pass = 0; _pass < 8; _pass++) {
+          const need = new Map();
+          wfRes.forEach(inst => (inst.steps || []).forEach(st => {
+            if (st.hideOnMap && !_showH) return;
+            ((st.logic && st.logic.out) || []).forEach(l => {
+              if (!l.targetId) return;
+              const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
+              const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
+              if (rid === String(inst.id)) return;
+              if (wfRes.some(x => !x._hand && String(x.id) === rid)) return;
+              const r2 = resources.find(r => String(r.id) === rid); if (!r2 || !(r2.steps || []).length || _secOf(r2).length >= 2) return;
+              const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
+              const slot = need.get(rid) || { r2, starts: [], ids: new Set() }; need.set(rid, slot);
+              if (!slot.starts.includes(tid)) slot.starts.push(tid);
+              const q = [tid];
+              while (q.length) {
+                const x = q.shift(); if (slot.ids.has(x)) continue; slot.ids.add(x);
+                const sx = byId.get(x); const i = r2.steps.indexOf(sx);
+                const outs = ((sx.logic && sx.logic.out) || []).map(o => (o && o.targetId && OL._refSplitIdx(String(o.targetId)) >= 0 && String(o.targetId).substring(0, OL._refSplitIdx(String(o.targetId))) === rid) ? String(o.targetId).substring(OL._refSplitIdx(String(o.targetId)) + 1) : null).filter(t => t && byId.has(t) && t !== x);
+                (outs.length ? outs : (!sx.noAutoNext && r2.steps[i + 1] ? [String(r2.steps[i + 1].id)] : [])).forEach(t => q.push(t));
+              }
+            });
+          }));
+          const sig = [...need.entries()].map(([k, v]) => k + ':' + [...v.ids].sort().join(',')).sort().join('|');
+          if (sig === _sig) break;
+          _sig = sig;
+          for (let i = wfRes.length - 1; i >= 0; i--) if (wfRes[i]._hand) wfRes.splice(i, 1);
+          need.forEach((v, rid) => {
+            const inst = fvSectionInstance(v.r2, { startId: v.starts[0], marked: false, name: '', ids: v.ids }, 'h' + v.starts[0], wf.id);
+            Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
+            wfRes.push(inst);
+          });
+        }
+      }
       if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.
