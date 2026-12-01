@@ -1880,6 +1880,7 @@ export async function _fvDropAtIndex(e, targetStageId, targetWfId, targetIndex) 
 export function _fvRailDrop(e, targetType, targetId, targetParentId) {
     e.preventDefault();
     e.stopPropagation();
+    { const part = e.dataTransfer.getData('application/fv-part'); if (part) return fvDropPart(part, targetType === 'workflow' ? targetId : ''); }
 
     const type     = e.dataTransfer.getData('fv-rail-type');
     const dragId   = e.dataTransfer.getData('fv-rail-id');
@@ -1940,9 +1941,44 @@ export function _fvLaneDragLeave(e) {
     }
 };
 
+// A section or a single step dragged from the side panel onto a workflow. A single step becomes a one-step section (it and the step(s)
+// after it are marked as section starts, so the section stops after it) and is then placed exactly like any other section.
+export function fvDropPart(payload, wfId) {
+  const p = typeof payload === 'string' ? JSON.parse(payload) : payload;
+  if (!p || !p.resId || !p.id || (p.kind !== 'section' && p.kind !== 'step')) throw new Error('Drop did not carry a section or step');
+  if (!wfId) throw new Error('Drop a section or step onto a workflow, not onto a stage');
+  OL.updateAndSync(() => {
+    const d = OL.getCurrentProjectData();
+    const live = (d.resources || d.localResources || []).find((r) => String(r.id) === String(p.resId));
+    if (!live) throw new Error('Resource not found for the drop');
+    if (!(d.workflows || []).some((w) => String(w.id) === String(wfId))) throw new Error('Workflow not found for the drop');
+    const all = live.steps || [];
+    const st = all.find((x) => String(x.id) === String(p.id));
+    if (!st) throw new Error('Step not found for the drop');
+    if (p.kind === 'step') {
+      const ids = new Set(all.map((x) => String(x.id)));
+      const nameOf = (x) => String(x.name || x.label || 'Step').trim() || 'Step';
+      const i = all.indexOf(st);
+      const outs = ((st.logic && st.logic.out) || []).map((l) => { const ix = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return ix >= 0 && String(l.targetId).substring(0, ix) === String(live.id) ? String(l.targetId).substring(ix + 1) : null; }).filter((t) => t && ids.has(t) && t !== String(st.id));
+      const next = outs.length ? outs : (!st.noAutoNext && all[i + 1] ? [String(all[i + 1].id)] : []);
+      if (!(typeof st.mapSection === 'string' && st.mapSection.trim())) st.mapSection = nameOf(st);
+      next.forEach((t) => { const ns = all.find((x) => String(x.id) === t); if (ns && !(typeof ns.mapSection === 'string' && ns.mapSection.trim())) ns.mapSection = nameOf(ns); });
+    }
+    const key = String(p.id);
+    const c = (live.sectionWf || {})[key];
+    const list = (Array.isArray(c) ? c : (c ? [c] : [])).map(String);
+    if (!list.includes(String(wfId))) list.push(String(wfId));
+    live.sectionWf = Object.assign({}, live.sectionWf || {});
+    live.sectionWf[key] = list.length === 1 ? list[0] : list;
+  });
+  OL.persist();
+  OL.renderVisualizer();
+}
+
 export function _fvLaneDrop(event, stageId, wfId) {
     event.preventDefault();
     event.stopPropagation();
+    { const part = event.dataTransfer.getData('application/fv-part'); if (part) { document.querySelectorAll('.fv-swimlane').forEach(el => { el.style.background = ''; el.style.outline = ''; }); return fvDropPart(part, wfId && wfId !== 'null' ? wfId : ''); } }
 
     // Clear highlights
     document.querySelectorAll('.fv-swimlane').forEach(el => {
@@ -2765,7 +2801,7 @@ export function _fvRenderSteps(resources) {
       });
       resources.forEach(r => {
         const parts = _secOf(r); if (!parts.length) return;
-        const home = _homeOf(r); if (!home || home === String(wf.id)) return;
+        const home = _homeOf(r); if (home === String(wf.id)) return;
         parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, home); if (hs.includes(String(wf.id)) && (r.sectionWf || {})[String(pt.startId)]) {
           const inst = fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : ''); const hw = wfAll.find(x => String(x.id) === home);
           if (hw) inst.name = `${inst.name} (from ${hw.name || 'another workflow'})`;     // so a section moved here says where it came from
@@ -5327,7 +5363,7 @@ export function _fvBuildListShell(stages, resources) {
             });
             resources.forEach(r => {
                 const parts = _secOfL(r); if (!parts.length) return;
-                const home = _homeOfL(r); if (!home || home === String(wf.id)) return;
+                const home = _homeOfL(r); if (home === String(wf.id)) return;
                 parts.forEach((pt, k) => { const hs = fvSectionHomes(r, pt, home); if (hs.includes(String(wf.id)) && (r.sectionWf || {})[String(pt.startId)]) {
                     const inst = fvSectionInstance(r, pt, k, hs.length > 1 ? wf.id : '');
                     if (!wfResources.some(x => fvDomKey(x) === fvDomKey(inst))) wfResources.push(inst);
@@ -6898,6 +6934,7 @@ export function getStepIcon(step) {
 
 export function renderWorkbenchTabs() {
     const tabs = [
+        { id: 'unplaced', label: 'Unplaced', icon: 'inbox', color: '#f97316' },
         { id: 'flows', label: 'Flows', icon: 'workflow', color: 'var(--accent)' },
         { id: 'assets', label: 'Assets', icon: 'database', color: '#38bdf8' },
         { id: 'guides', label: 'Guides', icon: 'book-open', color: '#fbbf24' },
@@ -6981,6 +7018,35 @@ export function renderSidebarTypeFilter() {
     `;
 };
 
+// Side panel list of everything that is not on the map yet: each resource, its sections and its steps, each draggable onto a workflow
+export function fvRenderUnplaced(host, resources, query) {
+  const q = String(query || '').trim().toLowerCase();
+  const wfAll = OL.getWorkflows() || [];
+  const placedSec = (r, pt) => { const w = (r.sectionWf || {})[String(pt.startId)]; return !!(Array.isArray(w) ? w.length : w); };
+  const list = resources.filter((r) => !r.archived && (r.steps || []).length && getPlacements(r).length === 0)
+    .filter((r) => !q || String(r.name || '').toLowerCase().includes(q) || (r.steps || []).some((st) => String(st.name || '').toLowerCase().includes(q)));
+  if (!list.length) { host.innerHTML = '<div class="tiny muted" style="padding:12px;">Every resource is on the map.</div>'; return; }
+  const drag = (el, payload, wholeRes) => { el.draggable = true; el.addEventListener('dragstart', (e) => { e.stopPropagation(); if (wholeRes) { e.dataTransfer.setData('text/plain', wholeRes); } else e.dataTransfer.setData('application/fv-part', JSON.stringify(payload)); e.dataTransfer.effectAllowed = 'move'; }); };
+  host.innerHTML = '';
+  list.forEach((r) => {
+    const parts = mapSectionParts(r);
+    const box = document.createElement('div'); box.style.cssText = 'border-bottom:1px solid var(--line);padding:6px 8px;';
+    const head = document.createElement('div'); head.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:11px;font-weight:700;';
+    head.innerHTML = `<i data-lucide="grip-vertical" style="width:12px;height:12px;opacity:.6;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name || 'Resource')}</span>`;
+    drag(head, null, String(r.id)); box.appendChild(head);
+    const body = document.createElement('div'); body.style.cssText = 'margin:4px 0 0 18px;';
+    const row = (label, payload, extra) => { const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:grab;font-size:10.5px;padding:2px 0;' + (extra || ''); d.innerHTML = `<i data-lucide="grip-vertical" style="width:11px;height:11px;opacity:.5;flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span>`; drag(d, payload); return d; };
+    if (parts.length > 1) parts.forEach((pt, i) => {
+      const sec = row((pt.marked ? pt.name : 'Opening section') + (placedSec(r, pt) ? ' (placed)' : ''), { kind: 'section', resId: String(r.id), id: String(pt.startId) }, 'font-weight:600;');
+      body.appendChild(sec);
+      pt.members.forEach((st) => { const sr = row(st.name || 'Step', { kind: 'step', resId: String(r.id), id: String(st.id) }, 'margin-left:14px;color:var(--text-dim);'); body.appendChild(sr); });
+    });
+    else (r.steps || []).forEach((st) => body.appendChild(row(st.name || 'Step', { kind: 'step', resId: String(r.id), id: String(st.id) })));
+    box.appendChild(body); host.appendChild(box);
+  });
+  if (window.lucide) lucide.createIcons();
+}
+
 export function renderWorkbenchItemsOnly() {
     const workbenchContents = document.getElementById('workbench-contents');
     if (!workbenchContents) return;
@@ -6999,6 +7065,7 @@ export function renderWorkbenchItemsOnly() {
         });
     });
 
+    if (activeTab === 'unplaced') { workbenchContents.innerHTML = ''; fvRenderUnplaced(workbenchContents, resources, query); return; }
     let items = [];
     if (activeTab === 'flows') {
         items = resources.filter(r => ['Workflow', 'Zap', 'Email Campaign'].includes(r.type) && !r.coords);
@@ -11104,7 +11171,7 @@ Object.assign(window.OL, {
     _fvToggleWb, _fvPopulateWb, _fvHookNote, _fvHookNoteText,
     _fvRenderWbItems, _fvFilterWb, _fvWbDragStart, _fvSetupRailScroll,
     _fvUnmapResource, _fvHandleCanvasClick, closeInspectorPanel, _fvSelectStep,
-    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, fvAutoPlaceAll, placementWhenText, getPlacements,
+    _fvBuildListShell, _fvOpenStepsList, _fvReturnToResource, _fvAssignStageAndWorkflow, _fvOpenStepCanvas, fvJumpToPlacement, placementsEditor, placementSet, placementAdd, placementRemove, placementLabel, placementWhen, placementPlace, fvAutoPlaceAll, fvDropPart, fvRenderUnplaced, placementWhenText, getPlacements,
     _fvToggleStepsPanel, _fvRenderListStep, fvSearch, fvNextMatch,
     fvPrevMatch, fvActivateMatch, fvClearSearch, fvToggleConnections,
     _fvSetupZoom, fvZoom, handleSidebarSearch, getStepIcon,
