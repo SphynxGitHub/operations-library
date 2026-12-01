@@ -197,7 +197,7 @@ function mapHtml(model) {
 }
 
 function panelHtml(model) {
-  if (!S.sel) return `<div style="padding:18px;font-size:12px;opacity:.75;">Select a route or a step to see it here. The panel stays in place while the map scrolls.</div>`;
+  if (!S.sel) return `<div style="padding:18px;font-size:12px;opacity:.75;">Select a route or a step to see it here.</div>`;
   const route = findRoute(model, S.sel.wfId, S.sel.resId);
   if (!route) return `<div style="padding:18px;font-size:12px;color:#ef4444;">That route is no longer on the map.</div>`;
   const res = route.res;
@@ -272,7 +272,7 @@ function shell(mapInner, panelInner) {
       <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close</button></div>
     <div style="flex:1;min-height:0;display:flex;">
       <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
-      <aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>
+      ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
     </div>`;
 }
 
@@ -318,7 +318,7 @@ function onClick(ev) {
   if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'back') { if (S.sel) S.sel.stepId = null; return draw(); }
-  if (kind === 'empty') { if (ev.target === el && S.sel && S.sel.stepId != null) { S.sel.stepId = null; draw(); } return; }   // an empty part of the map goes back up one level
+  if (kind === 'empty') { if (ev.target === el && S.sel) { if (S.sel.stepId != null) S.sel.stepId = null; else S.sel = null; draw(); } return; }   // an empty part of the map goes up one level, and closes the panel from the route level
   if (kind === 'open-resource') { const f = OL().openResourceModal; if (typeof f !== 'function') return run(async () => { throw new Error('The full resource view is not available.'); }); return f(el.dataset.res); }
   if (kind === 'remove-route') {
     const key = `${el.dataset.wf}|${el.dataset.res}`;
