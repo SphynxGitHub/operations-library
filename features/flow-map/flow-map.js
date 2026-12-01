@@ -339,7 +339,7 @@ function pathsPanel(route) {
     return `<div style="padding-left:${p.depth * 18}px;display:flex;flex-direction:column;">
       <label style="display:flex;gap:8px;align-items:center;min-height:30px;font-size:13px;cursor:pointer;">
         <input type="checkbox" data-fm2="path-toggle" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" ${on ? 'checked' : ''}>
-        <span style="min-width:0;overflow-wrap:anywhere;">${esc(p.name)}</span><span style="${CHIP}">${p.steps.size} ${p.steps.size === 1 ? 'step' : 'steps'}</span></label>
+        <span title="${esc(p.name)}" style="min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${esc(p.name)}</span><span style="${CHIP}flex-shrink:0;">${p.steps.size} ${p.steps.size === 1 ? 'step' : 'steps'}</span></label>
       ${p.nested.length ? `<button type="button" data-fm2="path-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;margin-left:24px;border:0;padding:2px 4px;color:var(--accent);">Select all below</button>` : ''}
       ${on && leaf && p.ends.length ? `<div style="margin-left:24px;display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.95;">
         ${links.map((c) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">Continues to: ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}</span><button type="button" data-fm2="path-unlink" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('')}
@@ -348,6 +348,7 @@ function pathsPanel(route) {
   }).join('');
   return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Paths on this route</div>
     <div style="font-size:11px;opacity:.7;">Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.</div>
+    ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="path-show-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" style="${BTN}">Show all paths</button></div>` : ''}
     <div>${rowsHtml}</div>`;
 }
 
@@ -658,6 +659,10 @@ function onClick(ev) {
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'path-show-all') {
+    const { wf: wfId, res: resId } = el.dataset;
+    return run(async () => { const { res } = routeOf(wfId, resId); await setPaths(wfId, resId, new Set(pathsOf(res, effOutFn, refSplitFn).map((p) => p.key))); });
+  }
   if (kind === 'path-toggle' || kind === 'path-all') {
     const { wf: wfId, res: resId, path: key } = el.dataset;
     return run(async () => {
