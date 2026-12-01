@@ -3867,6 +3867,7 @@ export function _fvRenderSteps(resources) {
             const L0 = parseFloat(lowest.el.style.left) || 0;
             if (xT - L0 < CARD_W / 2) return;
             const shift = Math.round(Math.min((xT - L0) / 2, (CARD_W + COL_GAP) / 2));   // never more than half a column, however far off the next flow sits
+            (OL._fv._fc = OL._fv._fc || []).push([C.name.slice(0, 14), T.name.slice(0, 14), lowest.el.id.slice(-4), 'L0 ' + L0, 'xT ' + xT, 'shift ' + shift].join('/'));
             canvas.querySelectorAll('.fv-step-card, [id^="fv-consol-"]').forEach((el) => {
               if (_moved.has(el) || Math.abs((parseFloat(el.style.left) || 0) - L0) > 2) return;
               const _t = parseFloat(el.style.top) || 0;
