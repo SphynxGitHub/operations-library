@@ -2829,8 +2829,7 @@ export function _fvRenderSteps(resources) {
           const need = new Map();
           wfRes.forEach(inst => (inst.steps || []).forEach(st => {
             if (st.hideOnMap && !_showH) return;
-            const _jl = (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).filter(j => j && j.resId && j.stepId && String(j.resId) !== String(inst.id)).map(j => ({ targetId: `${j.resId}-${j.stepId}` }));   // a "See ..." card that points at a step or section draws it here; the top of a process stays a card
-            (((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId))))).concat(_jl).forEach(l => {
+            ((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId)))).forEach(l => {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
               const rid = String(l.targetId).substring(0, ix), tid = String(l.targetId).substring(ix + 1);
@@ -2844,7 +2843,7 @@ export function _fvRenderSteps(resources) {
               if (inst._hand && wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
               const key = rid + ':' + (part ? part.startId : 'all');
-              const slot = need.get(key) || { r2, part, starts: [], ids: new Set(), from: inst }; need.set(key, slot);
+              const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
               if (!slot.starts.includes(tid)) slot.starts.push(tid);
               // a line that lands on the first step of a map section brings the whole section in; any other step brings its run up to where the paths split
               if (part && String(part.startId) === tid) part.ids.forEach(x => slot.ids.add(String(x)));
@@ -2867,18 +2866,11 @@ export function _fvRenderSteps(resources) {
             const inst = fvSectionInstance(v.r2, { startId: v.part ? v.part.startId : v.starts[0], marked: !!(v.part && v.part.marked), name: v.part ? v.part.name : '', ids: v.ids }, 'h' + (v.part ? v.part.startId : v.starts[0]), wf.id);
             Object.defineProperty(inst, '_hand', { value: true, enumerable: true });
             Object.defineProperty(inst, '_handWf', { value: String(wf.id), enumerable: true });
-            Object.defineProperty(inst, '_handFrom', { value: fvDomKey(v.from), enumerable: true });
             wfRes.push(inst);
           });
         }
       }
-      if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }
-      // a copy drawn for a link stands directly after the step's own resource, so the line between them is short
-      for (let i = wfRes.length - 1; i >= 0; i--) {
-        const h = wfRes[i]; if (!h._hand || !h._handFrom) continue;
-        const src = wfRes.findIndex(x => !x._hand && fvDomKey(x) === h._handFrom); if (src < 0 || src === i - 1) continue;
-        wfRes.splice(i, 1); wfRes.splice(src < i ? src + 1 : src, 0, h);
-      }   // resources in the order the flow runs: a Zap that hands off to another comes first
+      if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.
       if (wfRes.length > 0 || !(OL._fv && OL._fv._printing)) { const ordered = wf.lockColumnOrder ? wfRes : fvOrderColumns(wfRes); (OL._fv._shown = OL._fv._shown || {})[wf.id] = ordered.map(r => String(r.id)); wfGroups.push({ workflow: wf, resources: ordered, shared }); }
@@ -3556,9 +3548,9 @@ export function _fvRenderSteps(resources) {
     stageMeta.forEach(({ wfMetaList }) => wfMetaList.forEach(({ seqMeta }) => (seqMeta || []).forEach((item) => (item.sectionCards || []).forEach((sc) => {
       let cards = typeof OL.fvJumpCardsOf === 'function' ? OL.fvJumpCardsOf(sc.step, sc.res) : [];
       // One workflow open: a process called from here that is drawn in this workflow shows its steps, so no callout; a line goes to it instead
-      if (cards.length && (_fWf || cards.some(c => c.stepId))) {
-        const drawn = new Set(allActiveResources.filter(r => _fWf || r._hand).map(r => String(r.id)));   // with no workflow open, only a copy drawn for a link counts
-        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && (_fWf || c.stepId) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
+      if (_fWf && cards.length) {
+        const drawn = new Set(allActiveResources.map(r => String(r.id)));
+        cards = cards.filter(c => { if (!c.missing && String(c.resId) !== String(sc.res.id) && drawn.has(String(c.resId))) { (OL._fv._inlineJumps = OL._fv._inlineJumps || []).push({ res: sc.res, step: sc.step, c }); return false; } return true; });
       }
       if (!cards.length) return;
       const cardH = hOfRaw(sc.el);
