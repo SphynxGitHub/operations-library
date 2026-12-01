@@ -1181,6 +1181,10 @@ export function renderVisualizer() {
                      const id=event.dataTransfer.getData('application/fv-resource'); 
                      if(id) OL._fvUnmapResource(id);">
         
+            <div class="fv-wb-icon ${OL._fv._wbTab==='unplaced' ?'active':''}"
+                  onclick="OL._fvToggleWb('unplaced')" title="Unplaced">
+              <i data-lucide="inbox"></i>
+            </div>
             <div class="fv-wb-icon ${OL._fv._wbTab==='flows' ?'active':''}"
                   onclick="OL._fvToggleWb('flows')" title="Flows">
               <i data-lucide="workflow"></i>
@@ -4949,6 +4953,21 @@ export function _fvPopulateWb(tab, resources) {
     const masterGuides = OL.masterGuidesFor ? OL.masterGuidesFor(client) : (state.master?.howToLibrary || []);
     const localGuides  = client?.projectData?.localHowTo || [];
     const datapoints   = (OL.dataPool ? OL.dataPool() : []).length ? OL.dataPool() : (state.master?.datapoints || []);
+
+    if (tab === 'unplaced') {
+        content.innerHTML = `
+            <div style="padding:8px;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="fv-wb-search-unplaced" placeholder="Search..." value="${esc(OL._fv._unplacedQ || '')}"
+                       oninput="OL._fv._unplacedQ=this.value;OL._fvPopulateWb('unplaced', OL.getCurrentProjectData().resources || [])"
+                       style="width:100%;padding:6px 8px;border:1px solid rgba(255,255,255,0.1);border-radius:6px;background:rgba(0,0,0,0.2);color:#fff;font-size:11px;outline:none;box-sizing:border-box;font-family:inherit;">
+                <button type="button" class="btn tiny" onclick="OL.fvAutoPlaceAll()">Auto-place by links</button>
+                ${state.ui.autoPlaceMsg ? `<div class="tiny muted">${esc(state.ui.autoPlaceMsg)}</div>` : ''}
+            </div>
+            <div id="fv-wb-items-unplaced"></div>`;
+        fvRenderUnplaced(document.getElementById('fv-wb-items-unplaced'), (resources || []).filter(r => !r.isDeleted && !r.isLocked), OL._fv._unplacedQ || '');
+        if (window.lucide) lucide.createIcons();
+        return;
+    }
 
     let allItems = [];
 
