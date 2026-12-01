@@ -31,6 +31,7 @@ import { esc } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
 import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
+import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
 const OL = () => window.OL;
 const ICON = (n, s = 14) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;pointer-events:none;flex-shrink:0;"></i>`;
@@ -90,11 +91,12 @@ const ownersOf = (s) => (s.assignees || []).map((a) => a && a.name).filter(Boole
 const tagsOf = (s) => (s.datapoints || []).map((t) => String((t && (t.name || t.label)) || '').trim()).filter(Boolean);
 
 // The steps of one route, as a tree: { info, roots, rows }.
-export function routeTree(res, showArchived = false) {
+export function routeTree(res, showArchived = false, hidden = null) {
   const rows = [];
   (res.steps || []).forEach((st, idx) => {
     if (!showArchived && st.isArchived) return;
     if (st.hideOnMap) return;
+    if (hidden && hidden.has(String(st.id))) return;   // a path switched off on this route
     rows.push({ res, step: st, idx });
   });
   const tree = buildListTree(rows, {
@@ -138,6 +140,10 @@ const BTN = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;bor
 const BTN_ON = 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);';
 const CHIP = 'display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:rgba(127,127,127,0.18);color:var(--text-dim,var(--text-main));';
 
+// Steps switched off on one route (see paths.js). The choice belongs to the workflow, so another workflow keeps its own.
+const hiddenOf = (route) => new Set(((route.wf.routeHidden || {})[String(route.res.id)] || []).map(String));
+const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route))).map((f) => f.step);
+
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
 
 function stepRow(route, f) {
@@ -155,7 +161,7 @@ function stepRow(route, f) {
 }
 
 function routeBody(route) {
-  const flat = flatten(routeTree(route.res));
+  const flat = flatten(routeTree(route.res, false, hiddenOf(route)));
   if (!flat.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
   return flat.map((f) => stepRow(route, f)).join('');
 }
@@ -197,7 +203,7 @@ function overview(model) {
 }
 
 let _views = null;
-const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r) }));
+const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps }));
 
 function mapHtml(model) {
   if (S.stage === '__overview') return overview(model);
@@ -218,7 +224,7 @@ function panelHtml(model) {
       <span style="flex:1"></span><button type="button" data-fm2="close-panel" aria-label="Close panel" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`;
 
   if (S.sel.stepId == null) {
-    const flat = flatten(routeTree(res));
+    const flat = flatten(routeTree(res, false, hiddenOf(route)));
     const key = `${route.wf.id}|${res.id}`;
     const armed = S.confirmRemove === key;
     return `<div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
@@ -227,6 +233,7 @@ function panelHtml(model) {
       <div style="display:flex;flex-wrap:wrap;gap:6px;"><span style="${CHIP}">${esc(res.type || 'Resource')}</span><span style="${CHIP}">${esc(route.stage.name)}</span><span style="${CHIP}">${esc(route.wf.name || 'Workflow')}</span><span style="${CHIP}">${(res.steps || []).length} steps</span></div>
       <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Steps</div>
       <div>${flat.map((f) => `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(f.step.id)}" style="margin-left:${Math.min(f.depth, 6) * 12}px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:6px;">${esc(f.step.name || 'Untitled step')}</div>`).join('') || '<div style="font-size:12px;opacity:.7;">No steps yet.</div>'}</div>
+      ${pathsPanel(route)}
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" data-fm2="open-resource" data-res="${esc(res.id)}" style="${BTN}">${ICON('external-link', 13)} Open full resource</button>
         <button type="button" data-fm2="remove-route" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" style="${BTN}${armed ? 'background:#ef4444;border-color:#ef4444;color:#fff;' : ''}">${ICON('trash-2', 13)} ${armed ? 'Click again to remove from this workflow' : 'Remove route from the map'}</button>
@@ -262,6 +269,60 @@ function panelHtml(model) {
     <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
+}
+
+// ---- paths on a route ---------------------------------------------------------------------------------------------------
+const effOutFn = (st, r) => OL()._fvGetEffectiveOut(st, r);
+
+function pathsPanel(route) {
+  const paths = pathsOf(route.res, effOutFn);
+  if (!paths.length) return '';
+  const ticked = tickedPaths(paths, hiddenOf(route));
+  const rowsHtml = paths.map((p) => {
+    const on = ticked.has(p.key);
+    const leaf = !p.nested.length;
+    const links = [];
+    if (on && leaf) {
+      const seen = new Set();
+      p.ends.forEach((id) => {
+        const st = (route.res.steps || []).find((x) => String(x.id) === id);
+        if (st) crossLinks(route.res, st).forEach((c) => { if (!seen.has(c.targetId)) { seen.add(c.targetId); links.push(c); } });
+      });
+    }
+    return `<div style="padding-left:${p.depth * 18}px;display:flex;flex-direction:column;">
+      <label style="display:flex;gap:8px;align-items:center;min-height:30px;font-size:13px;cursor:pointer;">
+        <input type="checkbox" data-fm2="path-toggle" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" ${on ? 'checked' : ''}>
+        <span style="min-width:0;overflow-wrap:anywhere;">${esc(p.name)}</span><span style="${CHIP}">${p.steps.size} ${p.steps.size === 1 ? 'step' : 'steps'}</span></label>
+      ${p.nested.length ? `<button type="button" data-fm2="path-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;margin-left:24px;border:0;padding:2px 4px;color:var(--accent);">Select all below</button>` : ''}
+      ${on && leaf && p.ends.length ? `<div style="margin-left:24px;display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.95;">
+        ${links.map((c) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">Continues to: ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}</span><button type="button" data-fm2="path-unlink" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('')}
+        <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button></div>` : ''}
+    </div>`;
+  }).join('');
+  return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Paths on this route</div>
+    <div style="font-size:11px;opacity:.7;">Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.</div>
+    <div>${rowsHtml}</div>`;
+}
+
+function pathOf(route, key) { return pathsOf(route.res, effOutFn).find((p) => p.key === key) || null; }
+
+function routeOf(wfId, resId) {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  if (!wf || !res) throw new Error('That route no longer exists.');
+  return { wf, res };
+}
+
+async function setPaths(wfId, resId, nextTicked) {
+  const { wf, res } = routeOf(wfId, resId);
+  const paths = pathsOf(res, effOutFn);
+  const hidden = hiddenForTicked(paths, nextTicked);
+  const before = wf.routeHidden ? JSON.parse(JSON.stringify(wf.routeHidden)) : undefined;
+  const map = { ...(wf.routeHidden || {}) };
+  if (hidden.length) map[String(res.id)] = hidden; else delete map[String(res.id)];
+  if (Object.keys(map).length) wf.routeHidden = map; else delete wf.routeHidden;
+  try { await save(); } catch (e) { if (before === undefined) delete wf.routeHidden; else wf.routeHidden = before; throw e; }
 }
 
 function draw() {
@@ -355,11 +416,14 @@ function crossLinks(res, st) {
 }
 
 // Adds "this step continues to that resource". Keeps the step's existing next-step link, which is only implied until it is written out.
-async function addLink(resId, stepId, targetResId, wfId) {
+async function addLink(resId, stepId, targetResId, wfId) { return addLinks(resId, [stepId], targetResId, wfId); }
+
+async function addLinks(resId, stepIds, targetResId, wfId) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
-  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
-  if (!st) throw new Error('Could not add the link: that step was not found.');
+  if (!res) throw new Error('Could not add the link: that resource was not found.');
+  const sts = (stepIds || []).map((id) => (res.steps || []).find((x) => String(x.id) === String(id)));
+  if (!sts.length || sts.some((x) => !x)) throw new Error('Could not add the link: that step was not found.');
   const target = (d.resources || []).find((r) => String(r.id) === String(targetResId));
   if (!target) throw new Error('Could not add the link: that resource was not found.');
   if (String(target.id) === String(res.id)) throw new Error('A step cannot continue to its own resource here.');
@@ -368,15 +432,17 @@ async function addLink(resId, stepId, targetResId, wfId) {
   const ref = `${target.id}-${first.id}`;
   const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
   if (!wf) throw new Error(`Could not add the link: workflow ${wfId} was not found.`);
-  const beforeOut = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null;
-  const beforeNoAuto = st.noAutoNext;
+  const todo = sts.filter((st) => !OL()._fvGetEffectiveOut(st, res).some((l) => String(l.targetId) === ref));
+  if (!todo.length) throw new Error(sts.length === 1 ? 'This step already continues to that resource.' : 'These steps already continue to that resource.');
+  const snap = todo.map((st) => ({ st, logic: st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, noAuto: st.noAutoNext }));
   const beforeIds = (wf.resourceIds || []).slice();
-  const existing = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
-  if (existing.some((l) => String(l.targetId) === ref)) throw new Error('This step already continues to that resource.');
-  existing.forEach((l) => { delete l._implicit; });
-  st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '' }]) };
+  todo.forEach((st) => {
+    const existing = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));   // keep the next step, which is only implied until it is written out
+    existing.forEach((l) => { delete l._implicit; });
+    st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '' }]) };
+  });
   if (!(wf.resourceIds || []).some((id) => String(id) === String(target.id))) wf.resourceIds = (wf.resourceIds || []).concat(target.id);
-  try { await save(); } catch (e) { st.logic = beforeOut; st.noAutoNext = beforeNoAuto; wf.resourceIds = beforeIds; throw e; }
+  try { await save(); } catch (e) { snap.forEach((x) => { x.st.logic = x.logic; x.st.noAutoNext = x.noAuto; }); wf.resourceIds = beforeIds; throw e; }
 }
 
 // Sets or clears the condition on one link. Writes out the step's links first, since a plain next step is only implied.
@@ -399,20 +465,23 @@ async function setLinkRule(resId, stepId, targetId, rule) {
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
 
-async function removeLink(resId, stepId, targetId) {
+async function removeLink(resId, stepId, targetId) { return removeLinks(resId, [stepId], targetId); }
+
+async function removeLinks(resId, stepIds, targetId) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
-  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
-  if (!st) throw new Error('Could not remove the link: that step was not found.');
-  const beforeOut = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null;
-  const beforeNoAuto = st.noAutoNext;
-  const existing = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
-  const kept = existing.filter((l) => String(l.targetId) !== String(targetId));
-  if (kept.length === existing.length) throw new Error('Could not remove the link: it was not found on this step.');
-  kept.forEach((l) => { delete l._implicit; });
-  st.logic = { ...(st.logic || {}), out: kept };
-  if (!kept.length) st.noAutoNext = true;   // removed on purpose, so no next step is implied
-  try { await save(); } catch (e) { st.logic = beforeOut; st.noAutoNext = beforeNoAuto; throw e; }
+  const sts = (stepIds || []).map((id) => res && (res.steps || []).find((x) => String(x.id) === String(id)));
+  if (!sts.length || sts.some((x) => !x)) throw new Error('Could not remove the link: that step was not found.');
+  const hit = sts.filter((st) => OL()._fvGetEffectiveOut(st, res).some((l) => String(l.targetId) === String(targetId)));
+  if (!hit.length) throw new Error('Could not remove the link: it was not found.');
+  const snap = hit.map((st) => ({ st, logic: st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, noAuto: st.noAutoNext }));
+  hit.forEach((st) => {
+    const kept = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l })).filter((l) => String(l.targetId) !== String(targetId));
+    kept.forEach((l) => { delete l._implicit; });
+    st.logic = { ...(st.logic || {}), out: kept };
+    if (!kept.length) st.noAutoNext = true;   // removed on purpose, so no next step is implied
+  });
+  try { await save(); } catch (e) { snap.forEach((x) => { x.st.logic = x.logic; x.st.noAutoNext = x.noAuto; }); throw e; }
 }
 
 // ---- resource picker ----------------------------------------------------------------------------------------------------
@@ -523,6 +592,29 @@ function onClick(ev) {
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'path-toggle' || kind === 'path-all') {
+    const { wf: wfId, res: resId, path: key } = el.dataset;
+    return run(async () => {
+      const { res } = routeOf(wfId, resId); const wf = routeOf(wfId, resId).wf;
+      const paths = pathsOf(res, effOutFn);
+      const hidden = new Set(((wf.routeHidden || {})[String(res.id)] || []).map(String));
+      await setPaths(wfId, resId, toggledTicks(paths, tickedPaths(paths, hidden), key, { all: kind === 'path-all' }));
+    });
+  }
+  if (kind === 'path-continue') {
+    const route = (() => { try { return { wf: routeOf(el.dataset.wf, el.dataset.res).wf, res: routeOf(el.dataset.wf, el.dataset.res).res }; } catch (e) { return null; } })();
+    const p = route && pathOf(route, el.dataset.path);
+    if (!p || !p.ends.length) return run(async () => { throw new Error('That path has no end step to continue from.'); });
+    S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: p.ends[0], stepIds: p.ends, query: '' }; S.notice = ''; return draw();
+  }
+  if (kind === 'path-unlink') {
+    const { wf: wfId, res: resId, path: key, target } = el.dataset;
+    return run(async () => {
+      const r = routeOf(wfId, resId); const p = pathOf(r, key);
+      if (!p) throw new Error('That path no longer exists.');
+      await removeLinks(resId, p.ends, target); S.notice = 'Link removed.';
+    });
+  }
   if (kind === 'remove-link') { const sel = S.sel; if (!sel || sel.stepId == null) return; return run(async () => { await removeLink(sel.resId, sel.stepId, el.dataset.target); S.notice = 'Link removed.'; }); }
   if (kind === 'picker-bg') { if (ev.target === el) { S.picker = null; draw(); } return; }
   if (kind === 'pick-q') return;
@@ -532,7 +624,7 @@ function onClick(ev) {
       return run(async () => {
         const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
         const added = !wasHere.some((id) => String(id) === el.dataset.res);
-        await addLink(pk.resId, pk.stepId, el.dataset.res, pk.wfId);
+        await addLinks(pk.resId, pk.stepIds || [pk.stepId], el.dataset.res, pk.wfId);
         S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
       });
     }

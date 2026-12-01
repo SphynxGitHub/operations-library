@@ -53,7 +53,7 @@ export function stepDays(res, effOut) {
 }
 
 export function createViews(deps) {
-  const { esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut } = deps;
+  const { esc, ICON, CHIP, isSel, stepApp, ownersOf, effOut, stepsOf } = deps;
 
   const dataAttrs = (route, st) => `data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"`;
 
@@ -71,12 +71,13 @@ export function createViews(deps) {
     </div>`;
   }
 
-  const flatOf = (res) => flatten(routeTree(res)).map((f) => f.step);
+  // the steps of one route in reading order, without the paths switched off on it
+  const flatOf = (route) => stepsOf(route);
 
   // ---- Timeline ----
   function timelineHtml(list) {
     const cols = [{ id: 'start', name: 'Start' }];
-    list.forEach((sg) => sg.workflows.forEach((w) => w.routes.forEach((r) => flatOf(r.res).forEach((st) => {
+    list.forEach((sg) => sg.workflows.forEach((w) => w.routes.forEach((r) => flatOf(r).forEach((st) => {
       if (st.milestone) { const id = `${r.res.id}-${st.id}`; if (!cols.some((c) => c.id === id)) cols.push({ id, name: st.milestoneName || st.name || 'Milestone' }); }
     }))));
     const anyMilestone = cols.length > 1;
@@ -88,7 +89,7 @@ export function createViews(deps) {
         const days = stepDays(r.res, effOut);
         const timed = [...days.values()].some((x) => x.day > 0);
         let cur = 'start'; let first = true;
-        flatOf(r.res).forEach((st) => {
+        flatOf(r).forEach((st) => {
           if (st.milestone) cur = `${r.res.id}-${st.id}`;
           const cell = cells.get(cur); if (!cell) return;
           const d = days.get(String(st.id)) || { day: 0, wait: 0 };
@@ -118,7 +119,7 @@ export function createViews(deps) {
       const seq = []; const spans = [];
       w.routes.forEach((r) => {
         const start = seq.length;
-        flatOf(r.res).forEach((st) => seq.push({ route: r, st }));
+        flatOf(r).forEach((st) => seq.push({ route: r, st }));
         if (seq.length > start) spans.push({ r, start, n: seq.length - start });
       });
       if (!seq.length) return;
