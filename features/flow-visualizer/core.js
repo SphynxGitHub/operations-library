@@ -993,7 +993,6 @@ export function renderVisualizer() {
             </button>
         </div>
 
-        <button id="fv-questions-btn" class="fv-toggle-btn ${OL._fv._traceOpen ? 'on' : ''}" onclick="OL.fvTraceToggle()" title="What happens when something occurs, where a form or sheet is used, where data goes">
           <i data-lucide="compass" style="width:12px;height:12px;"></i> Questions
         </button>
 
@@ -1312,7 +1311,6 @@ export function renderVisualizer() {
 
   fvWatchScroll();
   fvRestoreScroll();
-  if (OL._fv._traceOpen && typeof OL.fvTraceRender === 'function') OL.fvTraceRender();      // the Questions panel survives a redraw of the map
 };
 
 export function _fvTogglePrintMenu() {
@@ -2713,10 +2711,8 @@ function fvTreeLayoutWf(scope, resList, startY, PAD_X, CARD_W, SIDE_W, SIDE_GAP,
       if (n.strip) { let x = blockLeft + (n.cx - wOf(n) / 2 - minX); n.strip.forEach((m) => { moves.push({ n: m, left: x, top: rowTop[n.depth] }); x += m.w + GAP; }); }
       else moves.push({ n, left: blockLeft + (n.cx - n.w / 2 - minX), top: rowTop[n.depth] });
     });
-    (window.__tr = window.__tr || []).push(out.map((n) => n.el.id.slice(-12) + ' w=' + n.w + ' cx=' + Math.round(n.cx) + ' d=' + n.depth + ' kids=' + n.kids.length));
     blockTop = y + 20;
   });
-  OL._fv._tr = (OL._fv._tr || []).concat(moves.filter((m) => /133068958/.test(m.n.el.id)).map((m) => m.n.el.id.slice(-9) + ' w=' + m.n.w + ' side=' + m.n.side + ' left=' + Math.round(m.left) + ' top=' + Math.round(m.top)));
   const titles = Array.from(scope.querySelectorAll('.fv-map-section-title'));
   moves.forEach(({ n, left, top }) => {
     const ol = lf(n.el), ot = tp(n.el), dx = left - ol, dy = top - ot;
@@ -3766,9 +3762,7 @@ export function _fvRenderSteps(resources) {
 
         if (!PRINTING && OL._fv.timeRows !== false && OL._fv.treeLayout !== false) {
           try {
-            const _pr0 = () => { const e = canvas.querySelector('[id$="-z133068968"]'); (OL._fv._pr = OL._fv._pr || []).push('before-tree:' + (e ? e.style.left + ',' + e.style.top : '-')); }; _pr0();
             const _tb = fvTreeLayoutWf(canvas, (resMeta || []).map((rm) => rm.res), actualColY, PAD_X, CARD_W, SIDE_W, SIDE_GAP, hOf);
-            (OL._fv._pr = OL._fv._pr || []).push('after-tree|' + [...canvas.querySelectorAll('.fv-step-card')].filter((x) => /133068958/.test(x.id)).map((x) => x.id.slice(-4) + ':' + x.style.left + ':' + x.style.top).join(' '));
             if (_tb !== null && Number.isFinite(_tb)) {
               wfBottom = _tb;
               // The steps are one flow now, not one column per process: each process name sits just above its own first step
@@ -3853,7 +3847,7 @@ export function _fvRenderSteps(resources) {
         const _wfTop = wfBgEl ? (parseFloat(wfBgEl.style.top) || 0) : 0;
         (resMeta || []).forEach(({ res: T, colX: xT }) => {
           (resMeta || []).forEach(({ res: C }) => {
-            if (C === T) return;
+            if (C === T || String(C.id) === String(T.id)) return;   // (sections of one process share its id: a link inside the process is not a hand-off to another one)
             let lowest = null;
             (C.steps || []).forEach((st) => {
               if (!((st.logic && st.logic.out) || []).some((l) => l && (l._hookdir || l._launch) && l.targetId && String(l.targetId).startsWith(String(T.id) + '-'))) return;
@@ -3867,7 +3861,6 @@ export function _fvRenderSteps(resources) {
             const L0 = parseFloat(lowest.el.style.left) || 0;
             if (xT - L0 < CARD_W / 2) return;
             const shift = Math.round(Math.min((xT - L0) / 2, (CARD_W + COL_GAP) / 2));   // never more than half a column, however far off the next flow sits
-            (OL._fv._fc = OL._fv._fc || []).push([C.name.slice(0, 14), T.name.slice(0, 14), lowest.el.id.slice(-4), 'L0 ' + L0, 'xT ' + xT, 'shift ' + shift].join('/'));
             canvas.querySelectorAll('.fv-step-card, [id^="fv-consol-"]').forEach((el) => {
               if (_moved.has(el) || Math.abs((parseFloat(el.style.left) || 0) - L0) > 2) return;
               const _t = parseFloat(el.style.top) || 0;
@@ -3909,7 +3902,6 @@ export function _fvRenderSteps(resources) {
         });
       }));
     } catch (e) { console.warn('Fork centring skipped:', e); }
-    (OL._fv._pr = OL._fv._pr || []).push('p0|' + [...canvas.querySelectorAll('.fv-step-card')].filter((x) => /133068958/.test(x.id)).map((x) => x.id.slice(-4) + ':' + x.style.left + ':' + x.style.top).join(' '));
 
 
     // a process started by a hand-off stands in the same column as the step that starts it, whatever the centring above did to that step
@@ -3982,7 +3974,6 @@ export function _fvRenderSteps(resources) {
         });
       }
     } catch (e) { console.warn('Column packing skipped:', e); }
-    (OL._fv._pr = OL._fv._pr || []).push('p1|' + [...canvas.querySelectorAll('.fv-step-card')].filter((x) => /133068958/.test(x.id)).map((x) => x.id.slice(-4) + ':' + x.style.left + ':' + x.style.top).join(' '));
 
     // Cards of different processes that share a column (a hand-off stacked under its caller, paths side by side) must not sit on one another:
     // push the lower one, and the rest of its column, down until it clears.
@@ -4004,7 +3995,6 @@ export function _fvRenderSteps(resources) {
         }
       }
     } catch (e) { console.warn('Overlap clearing skipped:', e); }
-    (OL._fv._pr = OL._fv._pr || []).push('p2|' + [...canvas.querySelectorAll('.fv-step-card')].filter((x) => /133068958/.test(x.id)).map((x) => x.id.slice(-4) + ':' + x.style.left + ':' + x.style.top).join(' '));
 
     // The passes above move step cards (centring, free columns, overlaps): the small cards beside them, and their lines, move with them
     sideFollow.forEach((m) => {
