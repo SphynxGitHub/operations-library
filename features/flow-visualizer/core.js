@@ -2829,7 +2829,7 @@ export function _fvRenderSteps(resources) {
           const need = new Map();
           wfRes.forEach(inst => (inst.steps || []).forEach(st => {
             if (st.hideOnMap && !_showH) return;
-            const _jl = (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).filter(j => j && j.resId && j.stepId && String(j.resId) !== String(inst.id)).map(j => ({ targetId: `${j.resId}-${j.stepId}`, _jump: true }));   // a "See ..." card that points at a step or section draws it here; the top of a process stays a card
+            const _jl = (typeof OL.fvJumpsOf === 'function' ? OL.fvJumpsOf(st) : []).filter(j => j && j.resId && j.stepId && String(j.resId) !== String(inst.id)).map(j => ({ targetId: `${j.resId}-${j.stepId}` }));   // a "See ..." card that points at a step or section draws it here; the top of a process stays a card
             (((st.logic && st.logic.out) || []).filter(l => !(Array.isArray(st.hideLinks) && st.hideLinks.map(String).includes(String(l.targetId))))).concat(_jl).forEach(l => {
               if (!l.targetId) return;
               const ix = OL._refSplitIdx(String(l.targetId)); if (ix < 0) return;
@@ -2841,7 +2841,7 @@ export function _fvRenderSteps(resources) {
               if (parts.length >= 2 && !part) return;
               if (_same && (!part || String(part.startId) === String(inst._secStart))) return;
               // already drawn in this workflow: a step you placed still gets a copy beside the step that launches it (the line used to run to the far one and became a tag); a copy does not pull more copies of what is already drawn
-              if ((inst._hand || l._jump) && wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;
+              if (inst._hand && wfRes.some(x => !x._hand && String(x.id) === rid && (!part || !x._secStart || String(x._secStart) === String(part.startId)))) return;
               const byId = new Map(r2.steps.map(x => [String(x.id), x])); if (!byId.has(tid)) return;
               const key = rid + ':' + (part ? part.startId : 'all');
               const slot = need.get(key) || { r2, part, starts: [], ids: new Set() }; need.set(key, slot);
