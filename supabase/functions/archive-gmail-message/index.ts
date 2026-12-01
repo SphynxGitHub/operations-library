@@ -6,7 +6,7 @@
 //
 // CALLED BY:      The Archive button on an email in Communications, bulk archive and the
 //                 "Archive this email?" prompt, only after the person picks
-//                 "Archive Thread (in Gmail)". They send mode "thread".
+//                 "Archive Message (in app) + Archive Thread (in Gmail)". They send mode "thread".
 //
 // WHO CAN CALL:   A signed-in Sphynx admin or team member (the app sends the login
 //                 token). Anyone else gets 401 or 403 and nothing happens.

@@ -940,7 +940,7 @@ OL.askArchiveInGmail = function(ids) {
                 <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
                     <button class="btn tiny ghost" data-answer="">Cancel</button>
                     <button class="btn tiny soft" data-answer="no">Archive Message (in app)</button>
-                    <button class="btn tiny primary" data-answer="yes">Archive Thread (in Gmail)</button>
+                    <button class="btn tiny primary" data-answer="yes">Archive Message (in app) + Archive Thread (in Gmail)</button>
                 </div>
             </div>`;
         wrap.addEventListener('click', e => {
