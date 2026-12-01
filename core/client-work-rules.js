@@ -835,7 +835,18 @@ function reconcileDraftingRounds(client, ctx) {
     });
 
     const mine = pd.clientTasks.filter((t) => t && t.draftingFollowUpKey);
-    const openMine = mine.filter((t) => isOpen(t, ctx));
+    let openMine = mine.filter((t) => isOpen(t, ctx));
+
+    // Two open copies of the app can each have made one before seeing the other's (merging their saves keeps both).
+    // Keep the one with the most work on it (time, then a person's comments), then the oldest; close the rest.
+    const work = (t) => [Number(t.loggedHours) || 0, (t.comments || []).filter((c) => c.author !== 'System').length];
+    const [keep, ...extras] = openMine.filter((t) => t.draftingFollowUpKey === DRAFTING_TASK_KEY).sort((a, b) =>
+        work(b)[0] - work(a)[0] || work(b)[1] - work(a)[1]
+        || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+    if (keep && extras.length) {
+        extras.forEach((t) => closeDraftingTask(t, ctx, 'Closed automatically: duplicate of the open working round follow-up task.'));
+        openMine = openMine.filter((t) => !extras.includes(t));
+    }
 
     // Nothing left in Drafting: whatever follow-up is still open has done its job.
     if (!drafting.length) {
@@ -873,7 +884,8 @@ function reconcileDraftingRounds(client, ctx) {
 
     const title = fillTemplate(cfg.taskTitle, vars()) || `Follow up on ${vars().round}`;
     const t = {
-        id: ctx.uid(), title, name: title, description: describe(),
+        // Not random: two copies of the app making this task at once give it the same id, so their saves merge into one.
+        id: `tk-draftfu-${client.id}-${ctx.today}-${mine.length}`, title, name: title, description: describe(),
         status: OPEN_STATUS, assignee: ((cfg.assignee || '').trim() === SCOPING_ASSIGNEE ? scopingAssignee(client, ctx) : (cfg.assignee || '').trim()) || communicationAssignee(client, ctx), dueDate: ctx.today,
         isClientTask: false, loggedHours: 0, parentTaskId: null, createdBy: 'drafting-followup', createdAt: ctx.now,
         draftingFollowUpKey: DRAFTING_TASK_KEY, draftingRoundKeys: keysNow,
