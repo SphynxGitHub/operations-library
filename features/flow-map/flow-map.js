@@ -204,7 +204,8 @@ function panelHtml(model) {
   if (!route) return `<div style="padding:18px;font-size:12px;color:#ef4444;">That route is no longer on the map.</div>`;
   const res = route.res;
   const crumb = (stepName) => `<div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;opacity:.8;flex-wrap:wrap;">
-      <span>Route</span>${stepName != null ? `${ICON('chevron-right', 11)}<span style="overflow-wrap:anywhere;">Step</span>` : ''}</div>`;
+      <span>Route</span>${stepName != null ? `${ICON('chevron-right', 11)}<span style="overflow-wrap:anywhere;">Step</span>` : ''}
+      <span style="flex:1"></span><button type="button" data-fm2="close-panel" aria-label="Close panel" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`;
 
   if (S.sel.stepId == null) {
     const flat = flatten(routeTree(res));
@@ -275,7 +276,7 @@ const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map:
 function shell(mapInner, panelInner) {
   return `<style>${SCROLL_CSS}</style><div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
       ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><div style="font-size:11px;opacity:.7;">First version. The current map is unchanged.</div><span style="flex:1"></span>
-      <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close</button></div>
+      <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>
     <div style="flex:1;min-height:0;display:flex;">
       <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
@@ -372,6 +373,7 @@ function onClick(ev) {
   if (!el) return;
   const kind = el.dataset.fm2;
   if (kind === 'close') return closeFlowMap2();
+  if (kind === 'close-panel') { S.sel = null; S.confirmRemove = null; return draw(); }
   if (kind === 'add-route') { S.picker = { wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'picker-bg') { if (ev.target === el) { S.picker = null; draw(); } return; }
@@ -385,7 +387,7 @@ function onClick(ev) {
   if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'back') { if (S.sel) S.sel.stepId = null; return draw(); }
-  if (kind === 'empty') { if (ev.target === el && S.sel) { if (S.sel.stepId != null) S.sel.stepId = null; else S.sel = null; draw(); } return; }   // an empty part of the map goes up one level, and closes the panel from the route level
+  if (kind === 'empty') { if (S.sel) { S.sel = null; S.confirmRemove = null; draw(); } return; }   // a click anywhere on the map that is not a route, step or button closes the panel
   if (kind === 'open-resource') { const f = OL().openResourceModal; if (typeof f !== 'function') return run(async () => { throw new Error('The full resource view is not available.'); }); return f(el.dataset.res); }
   if (kind === 'remove-route') {
     const key = `${el.dataset.wf}|${el.dataset.res}`;
