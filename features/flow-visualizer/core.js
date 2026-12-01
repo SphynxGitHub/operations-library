@@ -6384,6 +6384,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
 
     let inlineRoutingBadgesHtml = '';
     let nestedBranchesHtml = '';
+    let _alwaysAfter = '';
     let hasNesting = false;
     
     const isIndentedChild = depth > 0;
@@ -6416,7 +6417,14 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         // a path into another section of the same Zap is a jump to that section, not nested here: each section lists its own steps
         const _inThisSection = String(tRes.id) !== String(res.id) || (window._fvListedKeys ? window._fvListedKeys.has(`${tRes.id}-${tStep.id}`) : (res.steps || []).some(x => String(x.id) === String(tStep.id) && !(x.hideOnMap && !OL._fv.showHiddenSteps)));   // only what this workflow lists is nested here   // a section keeps the other sections' steps, flagged hidden
         // a step marked "runs every time" is listed in line, never as an IF branch of its source
-        if (tStep.alwaysRuns && isCond) return;
+        if (tStep.alwaysRuns && isCond) {
+            // listed in line. One in another Zap that this workflow does not list is shown right here, after the other branches, with no IF
+            if (window._fvListedKeys && !window._fvListedKeys.has(`${tRes.id}-${tStep.id}`) && !(tStep.hideOnMap && !OL._fv.showHiddenSteps)) {
+                hasNesting = true;
+                _alwaysAfter += `<div class="fv-list-branch" style="margin-top:6px;position:relative;">${OL._fvRenderListStep(tStep, tRes, tRes.steps.indexOf(tStep), globalIds, allResources, depth + 1, new Set(visited), contextWfId)}</div>`;
+            }
+            return;
+        }
         // 🔀 PATH A: Structural Conditional Cascading
         // a condition whose branch is the next section of this same Zap (listed right below) nests that whole section under the branch point
         const _nextSection = isCond && String(tRes.id) === String(res.id) && tRes.type === 'Zap' && window._fvListedKeys && window._fvListedKeys.has(`${tRes.id}-${tStep.id}`)
@@ -6477,6 +6485,7 @@ export function _fvRenderListStep(step, res, stepIdx, globalIds, allResources, d
         }
     });
 
+    nestedBranchesHtml += _alwaysAfter;
     {
         const _me = `${res.id}-${step.id}`; const _kids = [];
         allResources.forEach(r2 => (r2.steps || []).forEach(s2 => { if (s2.listUnder && String(s2.listUnder) === _me && !s2.isArchived && !(s2.hideOnMap && !OL._fv.showHiddenSteps)) _kids.push([r2, s2]); }));
