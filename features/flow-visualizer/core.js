@@ -4205,7 +4205,8 @@ export function _fvDrawStepConnections(resources) {
           let _found = null;
           for (const _c of _cands) {
             let _cur = (_c.steps || []).find(x => String(x.id) === String(tStepId));
-            if (!_cur || !_cur.hideOnMap || OL._fv.showHiddenSteps) continue;
+            const _orig = ((OL.getCurrentProjectData().resources || []).find(r => String(r.id) === String(tResId)) || { steps: [] }).steps.find(x => String(x.id) === String(tStepId));
+            if (!_cur || !_orig || !_orig.hideOnMap || OL._fv.showHiddenSteps) continue;   // only a step hidden on the map itself (copies hide the steps outside their section)
             const _sec0 = String(_cur.mapSection || '');   // only a step hidden on the map; a step in another section stays undrawn
             for (let _g = 0; _cur && _g < 6 && !elById.has(`fv-step-${fvDomKey(_c)}-${_cur.id}`); _g++) {
               const _o = ((_cur.logic && _cur.logic.out) || []).map(o => { const k = o && o.targetId ? OL._refSplitIdx(String(o.targetId)) : -1; return k > 0 && String(o.targetId).substring(0, k) === String(_c.id) ? String(o.targetId).substring(k + 1) : null; }).filter(Boolean)[0];
@@ -4231,7 +4232,6 @@ export function _fvDrawStepConnections(resources) {
         const fromEl = (fromElRaw?.dataset.consolCardId && elById.get(fromElRaw.dataset.consolCardId)) || fromElRaw;
         const toEl   = elById.get(`fv-step-${_toKey}-${tStepId}`);
 
-        if (/Catch Hook/.test(String(outRule.rule || ''))) (OL._fv._dbg = OL._fv._dbg || []).push({rule: String(outRule.rule).slice(0, 40), tStepId, _toKey, from: fromEl && fromEl.id, to: toEl && toEl.id});
         if (!fromEl || !toEl || fromEl === toEl) return;
 
         // the several versions behind a grouped card (one per advisor) all lead to the same next card: one line, not one per version
