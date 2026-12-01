@@ -3245,7 +3245,6 @@ export function _fvRenderSteps(resources) {
         // a copy drawn for a pick (a line or a "See ..." card that points at a section or step) starts straight below the step that leads to it
         if (!_under && r._hand && r._handFrom && OL._fv.timeRows !== false && !PRINTING) {
           const c = wfRes.find(x => fvDomKey(x) === r._handFrom && resBaseX.has(x));
-          (OL._fv._dbg = OL._fv._dbg || []).push({r: r.id + ' ' + r._handFrom, found: !!c, wf: wfRes.map(x => fvDomKey(x) + (resBaseX.has(x) ? '*' : '')).join(' | ')});
           if (c) {
             const mine = new Set((r.steps || []).map(ts => String(ts.id)));
             const hit = (c.steps || []).find((st) => ((st.logic && st.logic.out) || []).some((l) => { const k = l && l.targetId ? OL._refSplitIdx(String(l.targetId)) : -1; return k > 0 && String(l.targetId).substring(0, k) === String(r.id) && mine.has(String(l.targetId).substring(k + 1)); })
@@ -3257,7 +3256,7 @@ export function _fvRenderSteps(resources) {
         const g = gapFor(r, rLayout) + sideOfRes(r);
         const _span = maxOff * (CARD_W + g) + CARD_W + COL_GAP + sideOfRes(r);
         // a process stacked under its caller must still end inside the visible width: slide it left just enough, never past the left padding
-        if (_under && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
+        if (_under && !r._hand && !OL._fv._colsOverride && OL._fv.flowShape !== 'wide') {
           const _room = fvLayoutWidth() - PAD_X - (_span - COL_GAP - (r._hand ? sideOfRes(r) : 0)) - (OL._fv._clampExtra || 0);
           OL._fv._hadUnder = true;
           _baseX = Math.max(PAD_X, Math.min(_baseX, _room));
