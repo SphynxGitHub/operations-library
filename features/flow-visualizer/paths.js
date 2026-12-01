@@ -602,9 +602,16 @@ export function openNextPop(resId, stepId, ev) {
   if (parts.length >= 2) parts.forEach((pt) => add('Sections of this process', 'sec:' + pt.startId, 'Section: ' + (pt.name || 'Start')));
   live.forEach((x) => add('Steps of this process', 'step:' + x.id, `${(res.steps || []).indexOf(x) + 1}. ${x.name || 'Unnamed step'}`));
   add('This step', 'loop:', 'This step again (loop)');
-  procs.forEach((x) => add('The top of another process', 'proc:' + x.id, `${x.name}${x.workflow ? '  ·  ' + x.workflow : ''}`));
+  procs.forEach((x) => {
+    const pr = resById(x.id); const nm = String(x.name).replace(/\s*\(this process\)$/, '');
+    add('Other processes: top', 'proc:' + x.id, `${nm}${x.workflow ? '  ·  ' + x.workflow : ''}`);
+    const pp = pr && pr.type === 'Zap' ? mapSectionParts(pr) : [];
+    if (pp.length >= 2) pp.forEach((pt) => add('Other processes: sections', 'psec:' + x.id + '|' + pt.startId, `${nm} › Section: ${pt.name || 'Start'}`));
+    (pr.steps || []).forEach((st, i) => { if (st && !st.isArchived) add('Other processes: steps', 'pstep:' + x.id + '|' + st.id, `${nm} › ${i + 1}. ${st.name || 'Unnamed step'}`); });
+  });
   const optHtml = (list, sel) => { let out = '', g = null; list.forEach((o) => { if (o.g !== g) { if (g !== null) out += '</optgroup>'; out += `<optgroup label="${esc(o.g)}">`; g = o.g; } out += `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`; }); return out + (g !== null ? '</optgroup>' : ''); };
-  const dest = optHtml(choices, 'new:step');
+  const shown = (w) => (w ? choices.filter((o) => (o.t + ' ' + o.g).toLowerCase().includes(w)) : choices.filter((o) => o.g !== 'Other processes: steps'));   // the steps of every other process appear once you search
+  const dest = optHtml(shown(''), 'new:step');
   const opt = (v, t) => `<option value="${esc(v)}">${esc(String(t).slice(0, 80))}</option>`;
   const trigs = TRIGGERS.filter((t) => !['segment', 'answer', 'custom'].includes(t.key));
   const when = trigs.map((t) => opt(t.key, t.key === 'always' ? 'Always (when this step is done)' : t.label)).join('') + opt('custom', 'A condition I describe...');
@@ -633,7 +640,7 @@ export function openNextPop(resId, stepId, ev) {
   q('dest').onchange = syncDest;
   q('find').oninput = () => {
     const w = q('find').value.trim().toLowerCase(); const keep = q('dest').value;
-    const list = w ? choices.filter((o) => (o.t + ' ' + o.g).toLowerCase().includes(w)) : choices;
+    const list = shown(w);
     q('dest').innerHTML = list.length ? optHtml(list, list.some((o) => o.v === keep) ? keep : list[0].v) : '<option value="" disabled selected>Nothing matches</option>';
     syncDest();
   };
@@ -682,6 +689,7 @@ function applyNextPop(resId, stepId, o) {
     }
   } else if (o.dest.startsWith('sec:') || o.dest.startsWith('step:')) destStep = o.dest.slice(o.dest.indexOf(':') + 1);
   else if (o.dest.startsWith('proc:')) { destRes = o.dest.slice(5); destStep = ''; }
+  else if (o.dest.startsWith('psec:') || o.dest.startsWith('pstep:')) { const [r2, s2] = o.dest.slice(o.dest.indexOf(':') + 1).split('|'); if (!r2 || !s2) throw new Error('That choice is missing its step'); destRes = r2; destStep = s2; }
   else if (o.dest === 'loop:') destStep = '__self__';
   else throw new Error('Choose where this step goes next');
   const trig = o.when === 'custom' ? { kind: 'custom', text: String(o.text || '').trim().slice(0, 120) } : { kind: o.when || 'always' };
