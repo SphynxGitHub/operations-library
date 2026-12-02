@@ -253,13 +253,13 @@ export function createPlanUI(deps) {
       if (!p.flip) {
         const labels = lanes.map((l, i) => `<div style="grid-column:1;grid-row:${i + 1};font-size:12px;font-weight:800;overflow-wrap:anywhere;padding-top:6px;position:sticky;left:0;">${esc(l)}</div>`).join('');
         const bands = lanes.map((l, i) => `<div style="grid-column:1 / -1;grid-row:${i + 1};border-top:1px solid var(--line);pointer-events:none;"></div>`).join('');
-        const cells = seqRows.map((r, i) => `<div style="grid-column:${i + 2};grid-row:${lanes.indexOf(laneOf(r)) + 1};min-width:0;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
-        body = `<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:130px repeat(${seqRows.length},${cw}px);grid-auto-rows:minmax(48px,auto);gap:0 12px;width:max-content;">${bands}${labels}${cells}</div></div>`;
+        const cells = seqRows.map((r, i) => `<div data-lane-n="${i}" style="grid-column:${i + 2};grid-row:${lanes.indexOf(laneOf(r)) + 1};min-width:0;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
+        body = `<div style="overflow-x:auto;"><div id="fm2-plan-lanes" data-flip="0" style="position:relative;display:grid;grid-template-columns:130px repeat(${seqRows.length},${cw}px);grid-auto-rows:minmax(48px,auto);gap:0 12px;width:max-content;">${bands}${labels}${cells}</div></div>`;
       } else {
         const heads = lanes.map((l, i) => `<div style="grid-column:${i + 1};grid-row:1;font-size:12px;font-weight:800;overflow-wrap:anywhere;padding:0 0 6px;border-bottom:1px solid var(--line);position:sticky;top:0;">${esc(l)}</div>`).join('');
         const bands = lanes.map((l, i) => `<div style="grid-column:${i + 1};grid-row:1 / -1;border-left:1px solid var(--line);pointer-events:none;"></div>`).join('');
-        const cells = seqRows.map((r, i) => `<div style="grid-column:${lanes.indexOf(laneOf(r)) + 1};grid-row:${i + 2};min-width:0;padding:0 8px;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
-        body = `<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:repeat(${lanes.length},${cw + 30}px);grid-auto-rows:min-content;gap:0;width:max-content;">${bands}${heads}${cells}</div></div>`;
+        const cells = seqRows.map((r, i) => `<div data-lane-n="${i}" style="grid-column:${lanes.indexOf(laneOf(r)) + 1};grid-row:${i + 2};min-width:0;padding:0 8px;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
+        body = `<div style="overflow-x:auto;"><div id="fm2-plan-lanes" data-flip="1" style="position:relative;display:grid;grid-template-columns:repeat(${lanes.length},${cw + 30}px);grid-auto-rows:min-content;gap:0;width:max-content;">${bands}${heads}${cells}</div></div>`;
       }
     } else if (p.view === 'time') {
       const days = [...new Set(rows.filter((r) => !r.branch).map((r) => r.day))].sort((a, b) => a - b);
@@ -445,4 +445,29 @@ export function createPlanUI(deps) {
   }
 
   return { screen, onClick, onInput, onKey, onCursor, previewHtml, suggestHtml };
+}
+
+// Arrows from each step to the next in the swimlane view, measured from where the cards ended up on screen.
+export function drawLaneLines(root) {
+  const g = root.querySelector('#fm2-plan-lanes'); if (!g) return;
+  const old = g.querySelector(':scope > .fm2-lane-svg'); if (old) old.remove();
+  const cells = [...g.querySelectorAll('[data-lane-n]')].sort((a, b) => a.dataset.laneN - b.dataset.laneN);
+  if (cells.length < 2) return;
+  const gr = g.getBoundingClientRect(), cols = g.dataset.flip === '1', NS = 'http://www.w3.org/2000/svg';
+  let d = '';
+  for (let i = 0; i < cells.length - 1; i++) {
+    const a = (cells[i].querySelector('div:last-child') || cells[i]).getBoundingClientRect(), b = (cells[i + 1].querySelector('div:last-child') || cells[i + 1]).getBoundingClientRect();
+    if (cols) { const x1 = a.left + a.width / 2 - gr.left, y1 = a.bottom - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top, m = (y1 + y2) / 2; d += `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2 - 5} `; }
+    else { const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left - gr.left, y2 = b.top + b.height / 2 - gr.top, m = (x1 + x2) / 2; d += `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2 - 5},${y2} `; }
+  }
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'fm2-lane-svg'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('style', `position:absolute;left:0;top:0;width:${g.scrollWidth}px;height:${g.scrollHeight}px;pointer-events:none;overflow:visible;`);
+  svg.innerHTML = '<defs><marker id="fm2-lane-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--accent)"/></marker></defs>';
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'var(--accent)'); p.setAttribute('stroke-width', '1.6'); p.setAttribute('marker-end', 'url(#fm2-lane-ah)');
+  // one marker per segment: split the path so every arrow gets a head
+  svg.appendChild(p);
+  d.trim().split(/ (?=M)/).forEach((seg, i) => { if (i === 0) { p.setAttribute('d', seg); return; } const q = p.cloneNode(); q.setAttribute('d', seg); svg.appendChild(q); });
+  g.appendChild(svg);
 }

@@ -30,7 +30,7 @@
 import { esc, state, getActiveClient } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
 import { calloutKindForType } from '../flow-visualizer/callouts.js';
-import { createPlanUI, emptyPlan } from './plan.js';
+import { createPlanUI, emptyPlan, drawLaneLines } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
@@ -1003,6 +1003,7 @@ function draw() {
     root.innerHTML = planShell(planUI.screen());
     if (had) { const t2 = root.querySelector('#fm2-plan-text'); if (t2) { t2.focus(); try { t2.setSelectionRange(a, b); } catch (e) { /* not a text field */ } } }
     if (window.lucide) window.lucide.createIcons();
+    try { drawLaneLines(root); } catch (e) { S.error = `Could not draw the step arrows: ${e.message || e}`; }
     return;
   }
   const mapScroll = root.querySelector('#fm2-map');
