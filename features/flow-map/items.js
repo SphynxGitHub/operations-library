@@ -69,6 +69,24 @@ export function itemsText(entries, title = 'Questions and Action Items') {
 }
 
 // ---- writing ---------------------------------------------------------------------------------------------------
+// replies under an item, and the reply box when it is open
+function repliesHtml(i, res, st, S, { ICON, BTN, FIELD }) {
+  const list = (i.replies || []).map((r) => `<div style="display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-left:3px solid var(--line);background:rgba(127,127,127,0.07);border-radius:0 6px 6px 0;">
+      <div style="min-width:0;flex:1;"><div style="font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap;">${esc(r.text)}</div><div style="font-size:11px;opacity:.65;">${esc(addedBy(r) || '')}</div></div>
+      <button type="button" data-fm2="reply-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" data-reply="${esc(r.id)}" aria-label="Remove reply" style="${BTN}padding:1px 5px;">${ICON('x', 11)}</button></div>`).join('');
+  const open = S.replyOpen && S.replyOpen === `${res.id}|${st.id}|${i.id}`;
+  const box = open ? `<div style="display:flex;gap:6px;align-items:flex-start;"><textarea id="fm2-reply-text" rows="2" placeholder="Write a reply" aria-label="Reply" style="${FIELD}flex:1;min-width:0;resize:vertical;">${esc(S.replyDraft || '')}</textarea>
+      <div style="display:flex;flex-direction:column;gap:4px;"><button type="button" data-fm2="reply-add" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" style="${BTN}background:#0a7bbd;border-color:#0a7bbd;color:#fff;font-weight:700;">Reply</button><button type="button" data-fm2="reply-cancel" style="${BTN}">Cancel</button></div></div>` : '';
+  return list || box ? `<div style="display:flex;flex-direction:column;gap:6px;margin:2px 0 0 26px;">${list}${box}</div>` : '';
+}
+// the same people the task menus offer: Sphynx team, the client's team, third parties
+function whoOptions(S, current) {
+  const opt = (v, label) => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(label || v)}</option>`;
+  const names = (a) => (a || []).map((m) => (m && m.name) || '').filter(Boolean);
+  const team = names(S.whoSphynx), client = names(S.whoClient), third = (S.whoThird || []).filter(Boolean);
+  const known = new Set([...team, ...client, ...third]);
+  return `<option value="">Who (anyone)</option>${team.length ? `<optgroup label="Sphynx">${team.map((n) => opt(n)).join('')}</optgroup>` : ''}${client.length ? `<optgroup label="${esc(S.whoClientLabel || 'Client')}">${client.map((n) => opt(n)).join('')}</optgroup>` : ''}${third.length ? `<optgroup label="Third parties">${third.map((n) => opt(n)).join('')}</optgroup>` : ''}${current && !known.has(current) ? `<optgroup label="Current">${opt(current)}</optgroup>` : ''}`;
+}
 const addedBy = (i) => { const d = fmtDue(String(i.createdAt || '').slice(0, 10)); const who = i.author ? `Added by ${i.author}` : 'Added'; return i.author || d ? `${who}${d ? `${i.author ? ', ' : ' '}${d}` : ''}` : ''; };
 const today = () => new Date().toISOString().slice(0, 10);
 function find(project, resId, stepId) {
@@ -117,6 +135,27 @@ export function updateItem(project, save, resId, stepId, itemId, patch) {
       else if (patch[k] === '' || patch[k] == null) delete it[k];
       else it[k] = patch[k];
     });
+  });
+}
+export function addReply(project, save, resId, stepId, itemId, text) {
+  const t = String(text || '').trim();
+  if (!t) throw new Error('Type your reply first.');
+  if (itemId === 'legacy') throw new Error('This is an older question, so it cannot take replies. Add a new question instead.');
+  return change(project, save, resId, stepId, (step) => {
+    const it = (step.items || []).find((i) => i.id === itemId);
+    if (!it) throw new Error('That item no longer exists.');
+    if (!Array.isArray(it.replies)) it.replies = [];
+    const r = { id: uid(), text: t, createdAt: today() };
+    const by = window.OL && window.OL.getCurrentUserName ? window.OL.getCurrentUserName() : ''; if (by) r.author = by;
+    it.replies.push(r);
+  });
+}
+export function removeReply(project, save, resId, stepId, itemId, replyId) {
+  return change(project, save, resId, stepId, (step) => {
+    const it = (step.items || []).find((i) => i.id === itemId);
+    if (!it || !(it.replies || []).some((r) => r.id === replyId)) throw new Error('That reply no longer exists.');
+    it.replies = it.replies.filter((r) => r.id !== replyId);
+    if (!it.replies.length) delete it.replies;
   });
 }
 export function removeItem(project, save, resId, stepId, itemId) {
@@ -181,20 +220,22 @@ export function countChips(step) {
 export function stepItemsHtml(res, st, S, { ICON, BTN, CHIP, FIELD, SEC, LBL }) {
   const list = itemsOf(st);
   const kind = KIND[S.itemKind] ? S.itemKind : 'question';
-  const row = (i) => `<div style="display:flex;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;${i.done ? 'opacity:.6;' : ''}">
+  const row = (i) => `<div style="padding:8px;border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;gap:6px;${i.done ? 'opacity:.6;' : ''}"><div style="display:flex;align-items:flex-start;gap:8px;">
       <button type="button" data-fm2="item-done" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="${i.done ? 'Mark open again' : 'Mark done'}" style="${BTN}padding:3px 6px;">${ICON(i.done ? 'check-square' : 'square', 14)}</button>
       <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;align-items:flex-start;gap:6px;">${kindChip(KIND[i.kind] || KIND.note)}<textarea rows="1" data-fm2="item-text" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="${esc((KIND[i.kind] || KIND.note).label)} text" style="${FIELD}padding:5px 8px;min-height:0;resize:none;overflow:hidden;line-height:1.35;${i.done ? 'text-decoration:line-through;' : ''}">${esc(i.text)}</textarea></div>
         ${addedBy(i) ? `<div style="font-size:11px;opacity:.65;padding-left:26px;">${esc(addedBy(i))}</div>` : ''}
         ${i.kind === 'action' && (i.who || i.due) ? `<div style="font-size:11px;opacity:.8;">${esc([i.who || '', i.due ? `due ${fmtDue(i.due)}` : ''].filter(Boolean).join(', '))}</div>` : ''}</div>
-      <button type="button" data-fm2="item-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="Remove" style="${BTN}padding:3px 6px;">${ICON('trash-2', 13)}</button></div>`;
+      <div style="display:flex;flex-direction:column;align-items:stretch;gap:4px;"><button type="button" data-fm2="item-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="Remove" style="${BTN}padding:3px 6px;justify-content:center;">${ICON('x', 13)}</button>
+      ${i.legacy ? '' : `<button type="button" data-fm2="reply-open" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="Reply" style="${BTN}padding:3px 6px;font-size:11px;">${ICON('corner-up-left', 11)} Reply</button>`}</div></div>
+      ${repliesHtml(i, res, st, S, { ICON, BTN, FIELD })}</div>`;
   const chip = (t) => `<button type="button" data-fm2="item-suggest" data-text="${esc(t)}" style="padding:3px 8px;border:1px dashed var(--line);border-radius:99px;background:transparent;color:inherit;font:inherit;font-size:11px;opacity:.85;cursor:pointer;">${esc(t)}</button>`;
   return `<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;border-bottom:1px solid var(--line);">
     ${list.length ? list.map(row).join('') : '<div style="font-size:12px;opacity:.7;padding:6px 0;">Nothing yet. Add a question to ask, an action to assign, or a note.</div>'}</div>
     <div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
     <div style="display:flex;flex-wrap:wrap;gap:6px;" role="group" aria-label="What to add">${KINDS.map((k) => `<button type="button" data-fm2="item-kind" data-kind="${k.key}" aria-pressed="${kind === k.key}" style="${BTN}border-radius:99px;font-weight:700;${kind === k.key ? 'background:#f2b400;border-color:#f2b400;color:#14212b;' : ''}">${k.label}</button>`).join('')}</div>
     ${kind === 'question' ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${['Who completes this step?', 'What tool is used for this?', 'What triggers this?', 'How often does this happen?', 'What does done look like?'].map(chip).join('')}</div>` : ''}
-    ${kind === 'action' ? `<div style="display:flex;flex-wrap:wrap;gap:6px;"><input id="fm2-item-who" type="text" value="${esc((S.itemDraft || {}).who || '')}" placeholder="Who" aria-label="Who owns the action" style="${FIELD}flex:1 1 120px;"><input id="fm2-item-due" type="date" value="${esc((S.itemDraft || {}).due || '')}" aria-label="Due date" style="${FIELD}flex:1 1 120px;"></div>` : ''}
+    ${kind === 'action' ? `<div style="display:flex;flex-wrap:wrap;gap:6px;"><select id="fm2-item-who" aria-label="Who owns the action" style="${FIELD}flex:1 1 120px;">${whoOptions(S, (S.itemDraft || {}).who || '')}</select><input id="fm2-item-due" type="date" value="${esc((S.itemDraft || {}).due || '')}" aria-label="Due date" style="${FIELD}flex:1 1 120px;"></div>` : ''}
     <div style="display:flex;gap:8px;"><input id="fm2-item-text" type="text" value="${esc((S.itemDraft || {}).text || '')}" placeholder="${kind === 'question' ? 'Ask it the way you would in the session' : kind === 'action' ? 'What needs to be done' : 'Jot a note'}" aria-label="New ${kind}" style="${FIELD}flex:1;min-width:0;">
     <button type="button" data-fm2="item-add" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}background:#0a7bbd;border-color:#0a7bbd;color:#fff;font-weight:700;padding:6px 16px;">Add</button></div></div>`;
 }
@@ -216,7 +257,7 @@ export function stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SE
       <span style="display:inline-flex;">${ICON(kindIcon(c.kind), 14)}</span>
       <div style="min-width:0;flex:1;overflow-wrap:anywhere;"><div style="font-size:12px;font-weight:700;">${esc(c.name || 'Untitled')}</div>
         <div style="font-size:11px;opacity:.75;">${esc((CALLOUT_KINDS.find((x) => x.key === c.kind) || {}).label || 'Asset')}${c.libId ? ', from the library' : ''}</div>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--accent);">Open</a>` : ''}</div>
-      <button type="button" data-fm2="asset-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name || 'asset')}" style="${BTN}padding:3px 6px;">${ICON('trash-2', 13)}</button></div>`;
+      <button type="button" data-fm2="asset-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name || 'asset')}" style="${BTN}padding:3px 6px;">${ICON('x', 13)}</button></div>`;
   let body = '';
   if (form) {
     const mode = form.mode === 'hand' ? 'hand' : 'library';
@@ -272,7 +313,7 @@ export function itemsViewHtml(model, S, { ICON, BTN }) {
         ${addedBy(e.item) ? `<div style="font-size:11px;opacity:.65;">${esc(addedBy(e.item))}</div>` : ''}
         <div style="font-size:11px;opacity:.75;display:flex;flex-wrap:wrap;gap:8px;"><span>${esc(e.res.name || 'Untitled resource')} &rsaquo; ${esc(e.step.name || 'Untitled step')}</span>${e.workflow ? `<span>${esc(e.workflow)}</span>` : ''}${e.kind === 'action' && (e.item.who || e.item.due) ? `<span>${esc([e.item.who || '', e.item.due ? `due ${fmtDue(e.item.due)}` : ''].filter(Boolean).join(', '))}</span>` : ''}</div></div>
       <button type="button" data-fm2="item-jump" data-wf="" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" style="${BTN}">Go to step</button>
-      <button type="button" data-fm2="item-remove" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" data-id="${esc(e.item.id)}" aria-label="Remove ${esc(e.label)}" style="${BTN}padding:3px 6px;">${ICON('trash-2', 13)}</button></div>`;
+      <button type="button" data-fm2="item-remove" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" data-id="${esc(e.item.id)}" aria-label="Remove ${esc(e.label)}" style="${BTN}padding:3px 6px;">${ICON('x', 13)}</button></div>`;
   return `<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
       <span role="group" aria-label="Show" style="display:inline-flex;gap:6px;">${chip('items-filter', 'open', fil === 'open', `Open (${open.length})`)}${chip('items-filter', 'done', fil === 'done', `Done (${all.length - open.length})`)}${chip('items-filter', 'all', fil === 'all', 'All')}</span>
       <span role="group" aria-label="Type" style="display:inline-flex;gap:6px;">${chip('items-kind', 'all', kf === 'all', 'Everything')}${KINDS.map((k) => chip('items-kind', k.key, kf === k.key, `${k.sym} ${k.plural} (${count(k.key)})`)).join('')}</span>

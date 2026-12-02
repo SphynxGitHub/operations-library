@@ -27,14 +27,14 @@
 //                 OL._fvGetEffectiveOut / OL._refSplitIdx, the same helpers the current List view uses.
 // ================================================================================================
 
-import { esc } from '../../core/data.js';
+import { esc, state, getActiveClient } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
 import { calloutKindForType } from '../flow-visualizer/callouts.js';
 import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
-import { itemsOf, addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
+import { itemsOf, addReply, removeReply, addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
 const OL = () => window.OL;
@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -192,6 +192,16 @@ const vGroupOf = (route, st) => {
   const key = `${route.res.id}|${st.id}`;
   return { name: String(st.stepGroup), n: e.members.size, folds: e.first !== key && e.members.has(key), members: [...e.members.values()] };
 };
+// A column whose every step is folded into a grouped card has nothing left to show, so it takes no space.
+function collapseFolded(model) {
+  model.stageList.forEach((sg) => sg.workflows.forEach((w) => {
+    w.routes = w.routes.filter((r) => {
+      const live = (r.res.steps || []).filter((st) => st && !st.isArchived && !st.hideOnMap);
+      if (!live.length) return true;
+      return !live.every((st) => { const g = vGroupOf(r, st); return g && g.folds; });
+    });
+  }));
+}
 const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); (route.res.steps || []).forEach((st) => { const g = vGroupOf(route, st); if (g && g.folds) h.add(String(st.id)); }); return h; };
 const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route))).map((f) => f.step);
 
@@ -216,9 +226,11 @@ function cardChips(route, st) {
   const chips = []; let lim = 3;
   { const g = vGroupOf(route, st);
     if (g && !g.folds) {
+      const names = g.members.map((m) => resName(m.res)).filter(Boolean);
+      const open = !!(S.verOpen && S.verOpen[g.name]);
       lim = 12;
-      chips.push({ t: `${g.n} versions`, tip: `Group: ${g.name}. ${g.n} versions shown as this one card.`, bd: '#8a5300', bg: '#fdf0d5', fg: '#5c3b00' });
-      if (S.showNames) g.members.forEach((m) => chips.push({ t: resName(m.res), tip: `Version in ${m.wf.name || 'a workflow'}`, bd: '#8a5300', bg: '#fff8e6', fg: '#5c3b00' }));
+      chips.push({ t: `${g.n} versions ${open ? '\u25B4' : '\u25BE'}`, tip: `Group: ${g.name}. ${g.n} versions shown as this one card.${names.length ? ` Versions: ${names.join(', ')}. Click to ${open ? 'hide' : 'list'} them.` : ''}`, bd: '#8a5300', bg: '#fdf0d5', fg: '#5c3b00', btn: g.name });
+      if (open && S.showNames) g.members.forEach((m) => chips.push({ t: resName(m.res), tip: `Version in ${m.wf.name || 'a workflow'}`, bd: '#8a5300', bg: '#fff8e6', fg: '#5c3b00' }));
     } }
   if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
   countChips(st).forEach((c) => chips.push(c));
@@ -228,7 +240,7 @@ function cardChips(route, st) {
   names.forEach((t) => chips.push({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
   if (!chips.length) return '';
   const shown = chips.slice(0, lim), more = chips.length - shown.length;
-  return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<span title="${esc(c.tip)}" style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</span>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
+  return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<${c.btn ? `button type="button" data-fm2="ver-toggle" data-g="${esc(c.btn)}"` : 'span'} title="${esc(c.tip)}" style="${c.btn ? 'cursor:pointer;font:inherit;font-size:10px;' : ''}display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</${c.btn ? 'button' : 'span'}>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
 }
 function treeCard(route, st, others, apps, owners) {
   const on = isSel(route, st.id);
@@ -931,7 +943,7 @@ function draw() {
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
-  try { if (typeof OL().fvMergeTails === 'function') OL().fvMergeTails(project().resources || []); model = buildModel(project()); buildGroups(model); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
+  try { if (typeof OL().fvMergeTails === 'function') OL().fvMergeTails(project().resources || []); model = buildModel(project()); buildGroups(model); collapseFolded(model); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
   if (S.mode === 'plan') {
     const ta = root.querySelector('#fm2-plan-text');
     const had = ta && document.activeElement === ta; const a = had ? ta.selectionStart : 0, b = had ? ta.selectionEnd : 0;
@@ -975,6 +987,7 @@ function draw() {
     const q = root.querySelector('#fm2-pick-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
   }
   if (S.itemPop && !(S.sel && String(S.sel.stepId) === String(S.itemPop.stepId) && String(S.sel.resId) === String(S.itemPop.resId))) S.itemPop = null;
+  try { const cl = getActiveClient ? getActiveClient() : null; S.whoSphynx = (state && state.master && state.master.sphynxTeam) || []; S.whoClient = (project().teamMembers) || (cl && cl.projectData && cl.projectData.teamMembers) || []; S.whoClientLabel = (cl && cl.meta && cl.meta.name) || 'Client'; S.whoThird = OL().thirdPartyAssignees || []; } catch (e) { S.whoSphynx = []; S.whoClient = []; S.whoThird = []; }
   if (S.itemPop) { const ph = itemPopHtml(); if (ph) { root.insertAdjacentHTML('beforeend', ph); placeItemPop(); } else S.itemPop = null; }
   root.querySelectorAll('textarea[data-fm2="item-text"]').forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
   if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
@@ -1913,6 +1926,7 @@ function onClick(ev) {
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
   if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
+  if (kind === 'ver-toggle') { const g = el.dataset.g; S.verOpen = { ...(S.verOpen || {}), [g]: !(S.verOpen || {})[g] }; return draw(); }
   if (kind === 'print-menu') { S.printMenu = !S.printMenu; return draw(); }
   if (kind === 'print-go') {
     const v = el.dataset.v; S.printMenu = false;
@@ -1922,6 +1936,10 @@ function onClick(ev) {
     });
   }
   if (kind === 'export-map') return run(async () => { exportCsv(buildModel(project())); });
+  if (kind === 'reply-open') { S.replyOpen = `${el.dataset.res}|${el.dataset.step}|${el.dataset.id}`; S.replyDraft = ''; S.focusAt = 'fm2-reply-text'; return draw(); }
+  if (kind === 'reply-cancel') { S.replyOpen = ''; S.replyDraft = ''; return draw(); }
+  if (kind === 'reply-add') return run(async () => { const t = document.getElementById('fm2-reply-text'); await addReply(project, save, el.dataset.res, el.dataset.step, el.dataset.id, t ? t.value : ''); S.replyOpen = ''; S.replyDraft = ''; });
+  if (kind === 'reply-remove') return run(() => removeReply(project, save, el.dataset.res, el.dataset.step, el.dataset.id, el.dataset.reply));
   if (kind === 'item-pop') { S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; return draw(); }
   if (kind === 'item-pop-close') { S.itemPop = null; return draw(); }
   if (kind === 'item-suggest') { S.itemKind = 'question'; S.itemDraft = { ...(S.itemDraft || {}), text: el.dataset.text }; S.focusAt = 'fm2-item-text'; return draw(); }
@@ -2114,6 +2132,7 @@ function onClick(ev) {
 }
 
 function onInput(ev) {
+  if (ev.target && ev.target.id === 'fm2-reply-text') { S.replyDraft = ev.target.value; return; }
   if (ev.target && ev.target.tagName === 'TEXTAREA' && ev.target.dataset && ev.target.dataset.fm2 === 'item-text') { ev.target.style.height = 'auto'; ev.target.style.height = ev.target.scrollHeight + 'px'; }
   if (S.mode === 'plan') { planUI.onInput(ev); return; }
   const t = ev.target;
