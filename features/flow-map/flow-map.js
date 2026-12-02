@@ -199,7 +199,9 @@ const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:cent
 const NODE_W = 220;
 
 function treeBody(route, ctx) {
-  const tree = routeTree(route.res, false, hiddenOf(route));
+  const hide = hiddenOf(route);
+  if (route.scope) (route.res.steps || []).forEach((x) => { if (x && !route.scope.has(String(x.id))) hide.add(String(x.id)); });   // a link that enters partway shows only from there
+  const tree = routeTree(route.res, false, hide);
   if (!tree.roots.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
   const seen = new Set();
   const label = (t) => `<div style="font-size:10px;font-weight:800;color:var(--accent);margin-bottom:6px;max-width:${NODE_W}px;text-align:center;overflow-wrap:anywhere;">${esc(t)}</div>`;
@@ -218,12 +220,21 @@ function treeBody(route, ctx) {
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
-      const next = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id) && !ctx.drawn.has(x.key)) : null;
-      if (next) ctx.drawn.add(next.key);
+      // A link that enters partway (at a path or a step) draws only from there, so two links into one route can each show their own part.
+      const target = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id)) : null;
+      const entryId = c.step ? String(c.step.id) : '';
+      const firstLive = c.res && (c.res.steps || []).find((x) => x && !x.isArchived);
+      let next = null;
+      if (target && entryId && firstLive && String(firstLive.id) !== entryId) {
+        const k = `${target.key}>${entryId}`;
+        if (!ctx.active.has(k)) { next = { ...target, key: k, scope: new Set([entryId, ...stepsAfter(c.res, entryId)]), entry: c.step }; ctx.touched.add(target.key); }
+      } else if (target && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
+      let nextHtml = '';
+      if (next) { if (next.scope) ctx.active.add(next.key); nextHtml = routeFrame(next, ctx); if (next.scope) ctx.active.delete(next.key); }
       const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px dashed var(--accent);font-size:11px;font-weight:700;color:var(--accent);display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
-        ? `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:2px;height:22px;background:${TREE_LINE};"></div>${routeFrame(next, ctx)}</div>`
+        ? `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:2px;height:22px;background:${TREE_LINE};"></div>${nextHtml}</div>`
         : `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}${box}</div>`);
     });
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
@@ -232,7 +243,7 @@ function treeBody(route, ctx) {
 }
 
 function routeFrame(r, ctx) {
-  return `<div style="flex:0 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 14px 16px;background:var(--panel);min-width:${NODE_W + 28}px;">${routeHead(r, false)}${treeBody(r, ctx)}</div>`;
+  return `<div style="flex:0 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 14px 16px;background:var(--panel);min-width:${NODE_W + 28}px;">${routeHead(r, false)}${r.entry ? `<div style="font-size:10px;font-weight:700;color:var(--accent);padding:0 10px;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}${treeBody(r, ctx)}</div>`;
 }
 
 function workflowBlock(stage, w, view) {
@@ -245,7 +256,7 @@ function workflowBlock(stage, w, view) {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
   }
   // A route that another route in this workflow continues into is drawn under that route, not beside it.
-  const ctx = { routes: w.routes, drawn: new Set() };
+  const ctx = { routes: w.routes, drawn: new Set(), touched: new Set(), active: new Set() };
   const targeted = new Set();
   w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
     if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
@@ -256,7 +267,7 @@ function workflowBlock(stage, w, view) {
     if (targeted.has(String(r.res.id)) || ctx.drawn.has(r.key)) return;
     ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx));
   });
-  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key)) { ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx)); } });   // routes that continue into each other in a loop
+  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx)); } });   // routes that continue into each other in a loop
   return head + `<div style="display:flex;gap:18px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
 }
 
