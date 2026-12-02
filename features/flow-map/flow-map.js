@@ -293,7 +293,8 @@ function treeBody(route, ctx) {
         kids.push(`<div class="fm2t-kid">${lab(k.rule)}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
         return;
       }
-      kids.push(`<div class="fm2t-kid">${lab(k.rule)}${node(k.key)}</div>`);
+      const wl = effOutFn(n.step, route.res).find((l) => String(l.targetId) === String(k.key));
+      kids.push(`<div class="fm2t-kid">${lab(k.rule)}${waitTag(waitText(wl))}${node(k.key)}</div>`);
     });
     const moved = splitsFrom(route.wf, route.res.id).length ? movedBy(route) : null;
     if (moved) effOutFn(n.step, route.res).forEach((l) => {   // a link into a step that moved to another workflow
@@ -483,6 +484,16 @@ function panelHtml(model) {
         ${l.cross && l.res ? viewBlock(res, st, l) : ''}
         ${l.cross && l.res ? pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) }) : ''}
         ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
+        ${(() => {
+          const anchored = !!l.delayAnchor;
+          const sel = (field, opts, cur, label) => `<select data-fm2="link-wait" data-field="${field}" data-target="${esc(l.targetId)}" aria-label="${label}" style="${FIELD}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+          return `<div role="group" aria-label="Wait on this link" style="display:flex;flex-direction:column;gap:4px;">
+            <div style="font-size:11px;font-weight:700;opacity:.85;">Wait before this happens</div>
+            ${sel('when', [['next', 'After the previous step'], ['before', 'Before an event'], ['after', 'After an event']], anchored ? l.delayAnchor : 'next', 'When the wait counts from')}
+            <div style="display:flex;gap:6px;"><input type="text" inputmode="decimal" data-fm2="link-wait" data-field="value" data-target="${esc(l.targetId)}" value="${esc(l.delayValue || '')}" placeholder="How long (blank = no set length)" aria-label="How long" style="${FIELD}flex:1 1 auto;min-width:0;">
+              ${sel('unit', WAIT_UNITS.map((u) => [u, u]), l.delayUnit || 'days', 'Unit')}</div>
+            ${anchored ? `<input type="text" data-fm2="link-wait" data-field="event" data-target="${esc(l.targetId)}" value="${esc(l.delayAnchorName || '')}" placeholder="Event name, for example intro call" aria-label="Event name" style="${FIELD}">` : ''}</div>`;
+        })()}
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
@@ -698,7 +709,7 @@ function outLinks(res, st) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, rule: l.rule || '', viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -827,6 +838,47 @@ async function addSameLink(resId, stepId, toStepId) {
   const targetId = `${res.id}-${to.id}`;
   if (out.some((l) => String(l.targetId) === targetId)) throw new Error('That step is already a next step.');
   out.push({ targetId, type: 'next', types: ['next'], rule: '' });
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
+
+// ---- waits on a link ----------------------------------------------------------------------------------------------------
+// Stored the way the old map stores them: delayValue / delayUnit, plus delayAnchor ('before' | 'after') and delayAnchorName when the
+// time is tied to an event (for example 2 days before the intro call) instead of following the previous step.
+const WAIT_UNITS = ['minutes', 'hours', 'days', 'weeks', 'months'];
+function waitText(l) {
+  if (!l) return '';
+  const n = Number(l.delayValue);
+  const len = n > 0 ? `${n} ${n === 1 ? String(l.delayUnit || 'days').replace(/s$/, '') : (l.delayUnit || 'days')}` : '';
+  if (l.delayAnchor) return `${len ? len + ' ' : ''}${l.delayAnchor === 'after' ? 'after' : 'before'} ${l.delayAnchorName || 'the meeting'}`;
+  return len ? `${len} later` : '';
+}
+const waitTag = (t) => (t ? `<div style="max-width:${NODE_W}px;margin-bottom:4px;padding:1px 8px;border-radius:99px;background:#e6f4fb;color:#0b6f99;font-size:11px;font-weight:700;text-align:center;">${ICON('clock', 11)} ${esc(t)}</div>` : '');
+async function setLinkWait(resId, stepId, targetId, field, value) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save the wait: that step was not found.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === String(targetId));
+  if (!link) throw new Error('Could not save the wait: that link was not found on this step.');
+  out.forEach((l) => { delete l._implicit; });
+  const text = String(value == null ? '' : value).trim();
+  if (field === 'value') {
+    const n = text === '' ? 0 : Number(text);
+    if (!Number.isFinite(n) || n < 0 || (text !== '' && n === 0)) throw new Error('Not saved. Enter a number above zero, or leave it blank if there is no set length.');
+    link.delayValue = text === '' ? '' : String(n);
+  } else if (field === 'unit') {
+    if (!WAIT_UNITS.includes(text)) throw new Error('Not saved. Pick minutes, hours, days, weeks or months.');
+    link.delayUnit = text;
+  } else if (field === 'when') {
+    if (!['next', 'before', 'after'].includes(text)) throw new Error('Not saved. Pick when the time counts from.');
+    if (text === 'next') { delete link.delayAnchor; delete link.delayAnchorName; } else link.delayAnchor = text;
+  } else if (field === 'event') {
+    if (!link.delayAnchor) throw new Error('Not saved. Choose before or after an event first.');
+    link.delayAnchorName = text;
+  } else throw new Error('Could not save the wait: unknown field.');
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
@@ -1438,6 +1490,7 @@ function onChange(ev) {
   if (!S.sel || S.sel.stepId == null) return;
   const { resId, stepId } = S.sel;
   if (t.dataset && t.dataset.fm2 === 'link-view') return run(() => setLinkView(t.dataset.srcRes, t.dataset.srcStep, t.dataset.target, t.value));
+  if (t.dataset && t.dataset.fm2 === 'link-wait') return run(() => setLinkWait(resId, stepId, t.dataset.target, t.dataset.field, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-same') return t.value ? run(() => addSameLink(resId, stepId, t.value)) : undefined;
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));

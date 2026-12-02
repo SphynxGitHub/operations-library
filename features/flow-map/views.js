@@ -13,9 +13,10 @@
 // Pure drawing: no saving happens here. Everything it needs comes in through deps, so it can be tested on its own.
 // ================================================================================================
 
-const UNIT_DAYS = { hour: 1 / 24, day: 1, week: 7, month: 30 };
+const UNIT_DAYS = { minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7, month: 30 };
 
 export function waitDays(link) {
+  if (link && link.delayAnchor) return 0;   // a time tied to an event does not add to the days along the route
   const n = Number(link && link.delayValue);
   if (!(n > 0)) return 0;
   const u = String((link && link.delayUnit) || 'days').toLowerCase().replace(/s$/, '');
