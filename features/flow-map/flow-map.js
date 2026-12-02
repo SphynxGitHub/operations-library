@@ -511,7 +511,7 @@ function panelHtml(model) {
           ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
         <div style="display:flex;flex-direction:column;gap:5px;"><label for="fm2-rule-${esc(l.targetId)}" style="${LBL}">Condition (optional)</label>
           <input id="fm2-rule-${esc(l.targetId)}" type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'For example: Moving forward'}" style="${FIELD}${locked ? 'opacity:.7;' : ''}"></div>
-        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
+        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Show what follows on this route</label>`}
         ${(() => {
           const anchored = !!l.delayAnchor;
           const sel = (field, opts, cur, label) => `<select data-fm2="link-wait" data-field="${field}" data-target="${esc(l.targetId)}" aria-label="${label}" style="${FIELD}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -547,7 +547,6 @@ function panelHtml(model) {
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     ${addNextHtml(route, res, st, { FIELD, LBL })}
-    ${pathsPanel(route)}
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
 }
