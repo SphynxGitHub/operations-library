@@ -789,8 +789,13 @@ function draw() {
   const mapScroll = root.querySelector('#fm2-map');
   const top = mapScroll ? mapScroll.scrollTop : 0;
   const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
-  const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages'], ...model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name])]
-    .map(([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`).join('');
+  const stageBtn = ([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`;
+  // a few stages stay as buttons; many collapse into one dropdown so the toolbar does not wrap
+  const stageOpts = model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name]);
+  const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages']].map(stageBtn).join('')
+    + (stageOpts.length > 4
+      ? `<select data-fm2="stage-pick" aria-label="Pick a stage" style="${BTN}${stageOpts.some(([id]) => String(S.stage) === id) ? BTN_ON : ''}max-width:260px;"><option value="">Pick a stage</option>${stageOpts.map(([id, n]) => `<option value="${esc(id)}"${String(S.stage) === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+      : stageOpts.map(stageBtn).join(''));
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
     + `<button type="button" data-fm2="plan-enter" style="${BTN}margin-left:8px;">${ICON('pencil-line', 13)} Plan a process</button>`;
@@ -1758,6 +1763,7 @@ function onInput(ev) {
 
 function onChange(ev) {
   const t = ev.target;
+  if (t.dataset && t.dataset.fm2 === 'stage-pick') { if (!t.value) return; S.stage = t.value; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (t.dataset && t.dataset.fm2 === 'view-rename') return run(() => renameView(t.dataset.res, t.dataset.view, t.value));
   if (t.dataset && t.dataset.fm2 === 'rview-pick') return t.value ? run(async () => { await applyRouteView(t.dataset.wf, t.dataset.res, t.value); S.notice = 'View applied to this route.'; }) : undefined;
   if (!S.sel || S.sel.stepId == null) return;
