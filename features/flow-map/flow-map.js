@@ -276,6 +276,13 @@ function treeBody(route, ctx) {
   const tree = routeTree(route.res, false, hide);
   if (!tree.roots.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
   const seen = new Set();
+  // a step that splits into paths where every path is left off this route, so nothing follows it
+  const stopPts = new Set();
+  if (!route.extraHide && !route.scope) {
+    const byStep = new Map();
+    pathsOf(route.res, effOutFn, refSplitFn).forEach((p) => { if (!byStep.has(p.parentId)) byStep.set(p.parentId, []); byStep.get(p.parentId).push(p); });
+    byStep.forEach((ps, sid) => { if (!hide.has(sid) && ps.every((p) => [...p.steps].every((x) => hide.has(String(x))))) stopPts.add(sid); });
+  }
   const label = (t) => `<div style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;">${esc(t)}</div><div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
   const node = (key) => {
     seen.add(key);
@@ -297,6 +304,14 @@ function treeBody(route, ctx) {
       const wl = effOutFn(n.step, route.res).find((l) => String(l.targetId) === String(k.key));
       kids.push(`<div class="fm2t-kid">${lab(k.rule)}${waitTag(waitText(wl))}${node(k.key)}</div>`);
     });
+    // Every path of this split is left off the route: ask whether the route really stops here, as the mock-up does.
+    if (stopPts.has(String(n.step.id))) {
+      const sure = ((route.wf.routeStops || {})[String(route.res.id)] || []).map(String).includes(String(n.step.id));
+      kids.push(sure
+        ? `<div class="fm2t-kid"><div style="width:${NODE_W}px;box-sizing:border-box;text-align:center;font-size:12px;font-weight:600;color:#4a5a68;">This route stops here</div></div>`
+        : `<div class="fm2t-kid"><div style="width:${NODE_W}px;box-sizing:border-box;padding:8px;border:2px dashed #8a5300;border-radius:8px;background:#ffffff;color:#6b4000;font-size:12px;display:flex;flex-direction:column;gap:6px;">No path is selected here. Does this route stop here?
+          <button type="button" data-fm2="stop-here" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(n.step.id)}" style="min-height:44px;border:1px solid #8a5300;border-radius:6px;background:#ffffff;color:#6b4000;font-weight:600;cursor:pointer;font:inherit;font-size:12px;">Yes, stop here</button></div></div>`);
+    }
     const moved = splitsFrom(route.wf, route.res.id).length ? movedBy(route) : null;
     if (moved) effOutFn(n.step, route.res).forEach((l) => {   // a link into a step that moved to another workflow
       const ref = String(l.targetId); const k = refSplitFn(ref); if (k < 0 || ref.substring(0, k) !== String(route.res.id)) return;
@@ -855,6 +870,15 @@ function waitText(l) {
   return len ? `${len} later` : '';
 }
 const waitTag = (t) => (t ? `<div style="max-width:${NODE_W}px;margin-bottom:4px;padding:1px 8px;border-radius:99px;background:#e6f4fb;color:#0b6f99;font-size:11px;font-weight:700;text-align:center;">${ICON('clock', 11)} ${esc(t)}</div>` : '');
+async function stopHere(wfId, resId, stepId) {
+  const wf = (project().workflows || []).find((w) => String(w.id) === String(wfId));
+  if (!wf) throw new Error('Could not save: that workflow was not found.');
+  const before = wf.routeStops ? JSON.parse(JSON.stringify(wf.routeStops)) : undefined;
+  const map = { ...(wf.routeStops || {}) }, list = new Set((map[String(resId)] || []).map(String));
+  list.add(String(stepId)); map[String(resId)] = [...list];
+  wf.routeStops = map;
+  try { await save(); } catch (e) { if (before === undefined) delete wf.routeStops; else wf.routeStops = before; throw e; }
+}
 async function setLinkWait(resId, stepId, targetId, field, value) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
@@ -1449,6 +1473,7 @@ function onClick(ev) {
       S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
   }
+  if (kind === 'stop-here') return run(() => stopHere(el.dataset.wf, el.dataset.res, el.dataset.step));
   if (kind === 'pf-toggle') { S.pickMenu = S.pickMenu === el.dataset.filter ? '' : el.dataset.filter; return draw(); }
   if (kind === 'pf-pick') { const l = S.pickFilters[el.dataset.filter], v = el.dataset.value; S.pickFilters[el.dataset.filter] = l.includes(v) ? l.filter((x) => x !== v) : l.concat(v); return draw(); }
   if (kind === 'pf-clear') { S.pickFilters = { type: [], app: [], start: [] }; return draw(); }
