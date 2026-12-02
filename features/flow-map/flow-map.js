@@ -481,6 +481,12 @@ function panelHtml(model) {
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
+    ${(() => {
+      const have = new Set(outLinks(res, st).filter((l) => !l.cross).map((l) => String(l.step && l.step.id)));
+      const opts = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(st.id) && !have.has(String(x.id)));
+      return opts.length ? `<label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">Also lead to another step in this resource
+        <select data-fm2="link-same" aria-label="Add another next step in this resource" style="${FIELD}"><option value="">Choose a step</option>${opts.map((x) => `<option value="${esc(x.id)}">${esc(x.name || 'Untitled step')}</option>`).join('')}</select></label>` : '';
+    })()}
     <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
     ${(() => {
       const g = stepGraph(res); const sid = String(st.id);
@@ -801,6 +807,24 @@ async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId) {
 }
 
 // Sets or clears the condition on one link. Writes out the step's links first, since a plain next step is only implied.
+// Another next step in the SAME resource, so a step can fork into two or more of its own steps.
+async function addSameLink(resId, stepId, toStepId) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  const to = res && (res.steps || []).find((x) => String(x.id) === String(toStepId) && !x.isArchived);
+  if (!st || !to) throw new Error('Could not add the next step: that step was not found.');
+  if (String(to.id) === String(st.id)) throw new Error('A step cannot lead to itself.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  out.forEach((l) => { delete l._implicit; });
+  const targetId = `${res.id}-${to.id}`;
+  if (out.some((l) => String(l.targetId) === targetId)) throw new Error('That step is already a next step.');
+  out.push({ targetId, type: 'next', types: ['next'], rule: '' });
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
+
 async function setLinkRule(resId, stepId, targetId, rule) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
@@ -1330,6 +1354,7 @@ function onChange(ev) {
   if (!S.sel || S.sel.stepId == null) return;
   const { resId, stepId } = S.sel;
   if (t.dataset && t.dataset.fm2 === 'link-view') return run(() => setLinkView(t.dataset.srcRes, t.dataset.srcStep, t.dataset.target, t.value));
+  if (t.dataset && t.dataset.fm2 === 'link-same') return t.value ? run(() => addSameLink(resId, stepId, t.value)) : undefined;
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
