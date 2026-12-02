@@ -148,7 +148,9 @@ const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && 
 
 function stepRow(route, f, opt = {}) {
   const st = f.step; const on = isSel(route, st.id);
-  const app = stepApp(st), owners = ownersOf(st);
+  const grp = sameMembers(route.res, st); const others = grp ? grp.filter((m) => m.step !== st) : [];
+  const apps = [...new Set([stepApp(st), ...others.map((m) => stepApp(m.step))].filter(Boolean))];
+  const owners = ownersOf(st);
   return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
       style="margin-left:${opt.tree ? 0 : Math.min(f.depth, 6) * 14}px;margin-top:${opt.tree ? 0 : 6}px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
     ${f.rule && !opt.tree ? `<div style="font-size:10px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(f.rule)}</div>` : ''}
@@ -156,7 +158,8 @@ function stepRow(route, f, opt = {}) {
       ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
     </div>
     ${opt.tree ? '' : (() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
-    ${(app || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${app ? `<span style="${CHIP}">${esc(app)}</span>` : ''}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
+    ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:flex-start;gap:4px;">${ICON('link', 11)}<span style="overflow-wrap:anywhere;">Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(m.res.name || 'Untitled resource')})`).join('; ')}</span></div>` : ''}
+    ${(apps.length || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${apps.map((a) => `<span style="${CHIP}">${esc(a)}</span>`).join('')}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
 }
 
@@ -321,6 +324,13 @@ function panelHtml(model) {
     <label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
+    ${(() => {
+      const g = sameMembers(res, st); const o = g ? g.filter((m) => m.step !== st) : [];
+      return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Same step in another system</div>
+      ${o.map((m) => `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere;"><b>${esc(m.step.name || 'Untitled step')}</b><div style="opacity:.75;">${esc(m.res.name || 'Untitled resource')}${stepApp(m.step) ? ` &middot; ${esc(stepApp(m.step))}` : ''}</div></div>`).join('') || '<div style="font-size:12px;opacity:.7;">Not grouped with any other step.</div>'}
+      <div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" data-fm2="same-add" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('link', 13)} Group with a step in another resource</button>
+      ${g ? `<button type="button" data-fm2="same-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('unlink', 13)} Ungroup this step</button>` : ''}</div>`;
+    })()}
     <label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input id="fm2-milestone" type="checkbox" ${st.milestone ? 'checked' : ''}> Milestone (shown on the Timeline)</label>
     <input id="fm2-milestone-name" type="text" value="${esc(st.milestoneName || '')}" placeholder="Milestone name (optional)" style="${FIELD}">
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -431,6 +441,7 @@ async function setPaths(wfId, resId, nextTicked) {
 }
 
 function draw() {
+  _same = null;
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
@@ -505,6 +516,69 @@ function outLinks(res, st) {
 }
 
 // Links from this step that leave its resource: [{ targetId, res, step }]
+// ---- the same step in two systems ----------------------------------------------------------------------------------------
+// A step can say "I am the same step as <resId-stepId>" (step.sameAs). Every step in the group then shows the systems of all
+// of them and a note naming the others. Nothing is merged or deleted: each resource keeps its own step and its own links.
+let _same = null;   // { members: Map(rootRef -> [{res, step}]), of: Map(stepRef -> rootRef) }, rebuilt on every draw
+const stepRef = (res, st) => `${res.id}-${st.id}`;
+function stepAt(ref) {
+  const d = project(); const s = String(ref); const k = OL()._refSplitIdx(s);
+  const res = (d.resources || []).find((r) => String(r.id) === s.substring(0, k));
+  const step = res && (res.steps || []).find((x) => String(x.id) === s.substring(k + 1));
+  return step ? { res, step } : null;
+}
+function sameRoot(res, st) {   // follows sameAs to the step that does not point further (loops and missing steps stop it)
+  let cur = { res, step: st }; const seen = new Set();
+  while (cur.step.sameAs) {
+    const k = stepRef(cur.res, cur.step); if (seen.has(k)) break; seen.add(k);
+    const nx = stepAt(cur.step.sameAs); if (!nx) break; cur = nx;
+  }
+  return cur;
+}
+function sameIndex() {
+  if (_same) return _same;
+  const members = new Map(), of = new Map();
+  (project().resources || []).forEach((r) => (r.steps || []).forEach((st) => {
+    if (!st || !st.sameAs) return;
+    const root = sameRoot(r, st); if (root.step === st) return;   // points at nothing that exists
+    const rk = stepRef(root.res, root.step);
+    if (!members.has(rk)) { members.set(rk, [root]); of.set(rk, rk); }
+    members.get(rk).push({ res: r, step: st }); of.set(stepRef(r, st), rk);
+  }));
+  return (_same = { members, of });
+}
+// The steps grouped with this one, this one included, or null when it stands alone.
+function sameMembers(res, st) { const ix = sameIndex(); const rk = ix.of.get(stepRef(res, st)); return rk ? ix.members.get(rk) : null; }
+
+async function setSame(resId, stepId, targetResId, targetStepId) {
+  const me = stepAt(`${resId}-${stepId}`), tgt = stepAt(`${targetResId}-${targetStepId}`);
+  if (!me) throw new Error('Could not group: this step no longer exists.');
+  if (!tgt) throw new Error('Could not group: the step you chose no longer exists.');
+  if (me.step === tgt.step) throw new Error('A step cannot be grouped with itself.');
+  const root = sameRoot(tgt.res, tgt.step), myRoot = sameRoot(me.res, me.step);
+  if (root.step === myRoot.step) throw new Error('These two steps are already grouped.');
+  const rootRef = stepRef(root.res, root.step);
+  const mine = myRoot.step === me.step ? (sameMembers(me.res, me.step) || []).filter((m) => m.step !== me.step) : [];   // if I lead a group, it comes along
+  const undo = []; const set = (s2) => { undo.push([s2, s2.sameAs]); s2.sameAs = rootRef; };
+  mine.forEach((m) => set(m.step)); set(me.step);
+  try { await save(); } catch (e) { undo.reverse().forEach(([s2, p]) => { if (p == null) delete s2.sameAs; else s2.sameAs = p; }); _same = null; throw e; }
+  _same = null;
+}
+
+async function ungroup(resId, stepId) {
+  const me = stepAt(`${resId}-${stepId}`); if (!me) throw new Error('Could not ungroup: this step no longer exists.');
+  const grp = sameMembers(me.res, me.step);
+  if (!grp && !me.step.sameAs) throw new Error('This step is not grouped with another.');
+  const undo = []; const put = (s2, v) => { undo.push([s2, s2.sameAs]); if (v == null) delete s2.sameAs; else s2.sameAs = v; };
+  if (me.step.sameAs) put(me.step, null);
+  else {   // I lead the group: the next step takes over
+    const rest = grp.filter((m) => m.step !== me.step); const lead = rest[0];
+    put(lead.step, null); rest.slice(1).forEach((m) => put(m.step, stepRef(lead.res, lead.step)));
+  }
+  try { await save(); } catch (e) { undo.reverse().forEach(([s2, p]) => { if (p == null) delete s2.sameAs; else s2.sameAs = p; }); _same = null; throw e; }
+  _same = null;
+}
+
 function crossLinks(res, st) {
   const d = project();
   const out = [];
@@ -600,11 +674,11 @@ function resourceText(r) {
 
 function pickerResults() {
   const d = project();
-  const link = S.picker.mode === 'link';
+  const link = S.picker.mode === 'link' || S.picker.mode === 'same';
   const wf = (d.workflows || []).find((w) => String(w.id) === String(S.picker.wfId));
   const here = new Set(((wf && wf.resourceIds) || []).map(String));
   let linked = new Set();
-  if (link) {
+  if (S.picker.mode === 'link') {
     const cr = (d.resources || []).find((r) => String(r.id) === String(S.picker.resId));
     const cs = cr && (cr.steps || []).find((x) => String(x.id) === String(S.picker.stepId));
     if (cr && cs) linked = new Set(crossLinks(cr, cs).map((c) => String(c.res && c.res.id)));
@@ -614,11 +688,11 @@ function pickerResults() {
   const words = (S.picker.query || '').toLowerCase().split(/\s+/).filter(Boolean);
   let all = (d.resources || []).filter((r) => !r.isArchived && words.every((w) => resourceText(r).includes(w)) && !(link && String(r.id) === String(S.picker.resId)));
   // when continuing to another resource, the ones already on the map come first
-  if (link) all = all.map((r, i) => ({ r, i, rank: here.has(String(r.id)) ? 0 : used.get(String(r.id)) ? 1 : 2 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.r);
+  if (S.picker.mode === 'link') all = all.map((r, i) => ({ r, i, rank: here.has(String(r.id)) ? 0 : used.get(String(r.id)) ? 1 : 2 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.r);
   const rows = all.slice(0, PICK_LIMIT).map((r) => {
     const already = link ? linked.has(String(r.id)) : here.has(String(r.id));
     const n = used.get(String(r.id)) || 0;
-    const tag = link ? (already ? 'already linked from this step' : here.has(String(r.id)) ? 'in this workflow' : n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}, will be added here` : 'not on the map, will be added here')
+    const tag = S.picker.mode === 'same' ? (n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map') : link ? (already ? 'already linked from this step' : here.has(String(r.id)) ? 'in this workflow' : n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}, will be added here` : 'not on the map, will be added here')
       : (already ? 'already in this workflow' : n ? `in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map');
     return `<button type="button" data-fm2="pick" data-res="${esc(r.id)}" ${already ? 'disabled' : ''} style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${already ? 'opacity:.5;cursor:default;' : ''}">
       <span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${esc(r.name || 'Untitled resource')}</span>
@@ -635,9 +709,13 @@ function entryHtml() {
   if (!target) return `<div style="font-size:12px;color:#ef4444;">That resource no longer exists.</div>`;
   const live = (target.steps || []).filter((x) => x && !x.isArchived);
   const first = live[0];
+  const same = S.picker.mode === 'same';
   const btn = (id, title, sub) => `<button type="button" data-fm2="pick-entry" data-step="${esc(id)}" style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;"><span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${title}</span><span style="${CHIP}flex-shrink:0;">${esc(sub)}</span></button>`;
   const stepName = (id) => { const x = live.find((y) => String(y.id) === String(id)); return x ? (x.name || 'Untitled step') : ''; };
-  const paths = pathsOf(target, effOutFn, refSplitFn);
+  const paths = same ? [] : pathsOf(target, effOutFn, refSplitFn);
+  if (same) return `<div style="font-size:12px;opacity:.8;">Which step in <b>${esc(target.name || 'Untitled resource')}</b> is the same as this one?</div>
+    <button type="button" data-fm2="pick-back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Choose a different resource</button>
+    <div style="display:flex;flex-direction:column;gap:6px;">${live.map((x, i) => btn(x.id, esc(x.name || 'Untitled step'), (stepApp(x) ? stepApp(x) + ' &middot; ' : '') + 'step ' + (i + 1))).join('') || '<div style="font-size:12px;">This resource has no steps yet.</div>'}</div>`;
   return `<div style="font-size:12px;opacity:.8;">Choose where the flow picks up in <b>${esc(target.name || 'Untitled resource')}</b>.</div>
     <button type="button" data-fm2="pick-back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Choose a different resource</button>
     ${first ? `<div style="display:flex;flex-direction:column;gap:6px;">${btn(first.id, 'The start of the resource', first.name || 'Untitled step')}</div>` : '<div style="font-size:12px;">This resource has no steps yet.</div>'}
@@ -651,12 +729,12 @@ function pickerHtml(model) {
   let wfName = 'workflow', stageName = '';
   model.stageList.forEach((sg) => sg.workflows.forEach((w) => { if (String(w.wf.id) === String(S.picker.wfId)) { wfName = w.wf.name || 'Workflow'; stageName = sg.stage.name; } }));
   return `<div data-fm2="picker-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
-    <div role="dialog" aria-label="${S.picker.mode === 'link' ? 'Continue to another resource' : 'Add a route'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
+    <div role="dialog" aria-label="${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step' : 'Add a route'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-        <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
+        <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step in another resource' : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
         <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
-      ${S.picker.mode === 'link' && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
+      ${(S.picker.mode === 'link' || S.picker.mode === 'same') && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
       <div id="fm2-pick-results">${pickerResults()}</div>`}
     </div></div>`;
 }
@@ -714,6 +792,8 @@ function onClick(ev) {
   if (kind.startsWith('plan-') && planUI.onClick(kind, el)) return;
   if (kind === 'close-panel') { S.sel = null; S.confirmRemove = null; return draw(); }
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'same-add') { S.picker = { mode: 'same', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'same-remove') return run(async () => { await ungroup(el.dataset.res, el.dataset.step); S.notice = 'Step ungrouped.'; });
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'link-cut') {
@@ -753,6 +833,7 @@ function onClick(ev) {
   if (kind === 'pick-back') { if (S.picker) { S.picker.target = ''; S.picker.query = ''; } return draw(); }
   if (kind === 'pick-entry') {
     const pk = S.picker; if (!pk || !pk.target) return;
+    if (pk.mode === 'same') return run(async () => { await setSame(pk.resId, pk.stepId, pk.target, el.dataset.step); S.picker = null; S.notice = 'Grouped. Both steps now show the same systems.'; });
     return run(async () => {
       const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
       const added = !wasHere.some((id) => String(id) === String(pk.target));
@@ -762,7 +843,7 @@ function onClick(ev) {
   }
   if (kind === 'pick') {
     const pk = S.picker; if (!pk) return;
-    if (pk.mode === 'link') { pk.target = el.dataset.res; return draw(); }   // next: where in that resource
+    if (pk.mode === 'link' || pk.mode === 'same') { pk.target = el.dataset.res; return draw(); }   // next: where in that resource
     return run(async () => { await addRoute(pk.wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
   }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
