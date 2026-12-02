@@ -497,15 +497,7 @@ function panelHtml(model) {
     <label for="fm2-name" style="${LBL}">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
-    ${(() => {
-      const g = sameMembers(res, st); const o = g ? g.filter((m) => m.step !== st) : [];
-      return `<div style="${SEC}">Same step in another system</div>
-      ${o.map((m) => `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere;"><b>${esc(m.step.name || 'Untitled step')}</b><div style="opacity:.75;">${esc(m.res.name || 'Untitled resource')}${stepApp(m.step) ? ` &middot; ${esc(stepApp(m.step))}` : ''}</div></div>`).join('') || '<div style="font-size:12px;opacity:.7;">Not grouped with any other step.</div>'}
-      <div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" data-fm2="same-add" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('link', 13)} Group with a step in another resource</button>
-      ${g ? `<button type="button" data-fm2="same-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('unlink', 13)} Ungroup this step</button>` : ''}</div>`;
-    })()}
-    <label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input id="fm2-milestone" type="checkbox" ${st.milestone ? 'checked' : ''}> Milestone (shown on the Timeline)</label>
-    <input id="fm2-milestone-name" type="text" value="${esc(st.milestoneName || '')}" placeholder="Milestone name (optional)" style="${FIELD}">
+    ${actionsHtml(route, res, st, { FIELD, SEC, LBL })}
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     <div style="${SEC}">What happens next</div>
     ${outLinks(res, st).map((l) => {
@@ -554,22 +546,131 @@ function panelHtml(model) {
         })() : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
-    ${(() => {
-      const have = new Set(outLinks(res, st).filter((l) => !l.cross).map((l) => String(l.step && l.step.id)));
-      const opts = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(st.id) && !have.has(String(x.id)));
-      return opts.length ? `<label style="display:flex;flex-direction:column;gap:5px;${LBL}">Also lead to another step in this resource
-        <select data-fm2="link-same" aria-label="Add another next step in this resource" style="${FIELD}font-weight:400;"><option value="">Choose a step</option>${opts.map((x) => `<option value="${esc(x.id)}">${esc(x.name || 'Untitled step')}</option>`).join('')}</select></label>` : '';
-    })()}
-    <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
-    ${(() => {
-      const g = stepGraph(res); const sid = String(st.id);
-      const moved = splitsFrom(route.wf, res.id).find((r) => String(r.stepId) === sid);
-      const canSplit = !g.entries.includes(sid) && g.preds.get(sid) && !moved && !splitsInto(route.wf, res.id).length;
-      return canSplit ? `<button type="button" data-fm2="split-start" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-name="${esc(st.name || '')}" style="${BTN}align-self:flex-start;">${ICON('split', 13)} Move from here to another workflow</button>` : '';
-    })()}
+    ${addNextHtml(route, res, st, { FIELD, LBL })}
     ${pathsPanel(route)}
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
+}
+
+
+// ---- named groups of the same step in several systems ---------------------------------------------------------------------
+// A group is still the set of steps joined by step.sameAs. Its name is kept on the step that leads it (step.sameName); a group
+// that has a name but only one step so far is a group that other steps can join.
+const groupLabel = (root) => String(root.step.sameName || '').trim() || (root.step.name || 'Untitled step');
+function groupsAll() {
+  const ix = sameIndex(), out = [];
+  ix.members.forEach((m, rk) => out.push({ ref: rk, root: m[0], count: m.length, name: groupLabel(m[0]) }));
+  (project().resources || []).forEach((r) => (r.steps || []).forEach((st) => {
+    if (st && !st.isArchived && st.sameName && !st.sameAs && !ix.members.has(stepRef(r, st))) out.push({ ref: stepRef(r, st), root: { res: r, step: st }, count: 1, name: groupLabel({ res: r, step: st }) });
+  }));
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+function groupOf(res, st) {
+  const ix = sameIndex(); const rk = ix.of.get(stepRef(res, st));
+  if (rk) return groupsAll().find((g) => g.ref === rk) || null;
+  return st.sameName && !st.sameAs ? groupsAll().find((g) => g.ref === stepRef(res, st)) || null : null;
+}
+async function joinGroup(resId, stepId, rootRef) {
+  const t = stepAt(rootRef), me = stepAt(`${resId}-${stepId}`);
+  if (!t) throw new Error('Could not join: that group no longer exists.');
+  if (!me) throw new Error('Could not join: this step no longer exists.');
+  const had = me.step.sameName;
+  await setSame(resId, stepId, t.res.id, t.step.id);
+  if (had !== undefined && me.step.sameAs) { delete me.step.sameName; try { await save(); } catch (e) { me.step.sameName = had; throw e; } }
+}
+async function createGroup(resId, stepId, name) {
+  const me = stepAt(`${resId}-${stepId}`);
+  if (!me) throw new Error('Could not create the group: this step no longer exists.');
+  const text = String(name || '').trim().slice(0, 80);
+  if (!text) throw new Error('Type a name for the new group first.');
+  if (me.step.sameAs) throw new Error('This step is already in a group. Leave that group first.');
+  if (groupsAll().some((g) => g.name.toLowerCase() === text.toLowerCase())) throw new Error('A group with that name already exists. Choose it from the list instead.');
+  const before = me.step.sameName;
+  me.step.sameName = text;
+  try { await save(); } catch (e) { if (before === undefined) delete me.step.sameName; else me.step.sameName = before; _same = null; throw e; }
+  _same = null;
+}
+async function leaveGroup(resId, stepId) {
+  const me = stepAt(`${resId}-${stepId}`); if (!me) throw new Error('Could not leave the group: this step no longer exists.');
+  const grp = sameMembers(me.res, me.step);
+  const named = !me.step.sameAs && !grp && me.step.sameName;
+  if (!grp && !me.step.sameAs && !named) throw new Error('This step is not in a group.');
+  const touched = []; const snap = (st) => { if (!touched.some((x) => x[0] === st)) touched.push([st, st.sameAs, st.sameName]); };
+  if (named) { snap(me.step); delete me.step.sameName; }
+  else if (me.step.sameAs) { snap(me.step); delete me.step.sameAs; }
+  else {   // I lead the group: the next step takes over, and the name goes with it
+    const rest = grp.filter((m) => m.step !== me.step), lead = rest[0];
+    snap(lead.step); rest.slice(1).forEach((m) => snap(m.step)); snap(me.step);
+    if (me.step.sameName) { lead.step.sameName = me.step.sameName; delete me.step.sameName; }
+    delete lead.step.sameAs; rest.slice(1).forEach((m) => { m.step.sameAs = stepRef(lead.res, lead.step); });
+  }
+  try { await save(); } catch (e) { touched.reverse().forEach(([st, a, n]) => { if (a === undefined) delete st.sameAs; else st.sameAs = a; if (n === undefined) delete st.sameName; else st.sameName = n; }); _same = null; throw e; }
+  _same = null;
+}
+
+// ---- milestones ----------------------------------------------------------------------------------------------------------
+const milestoneNames = () => [...new Set((project().resources || []).flatMap((r) => (r.steps || []).filter((x) => x && !x.isArchived && x.milestone).map((x) => String(x.milestoneName || x.name || '').trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+async function setMilestone(resId, stepId, name) {   // name = null removes it
+  const res = (project().resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save the milestone: that step was not found.');
+  const before = [st.milestone, st.milestoneName];
+  if (name === null) { st.milestone = false; delete st.milestoneName; }
+  else {
+    const text = String(name || '').trim();
+    if (!text) throw new Error('Type a name for the milestone first.');
+    st.milestone = true; if (text === (st.name || '')) delete st.milestoneName; else st.milestoneName = text;
+  }
+  try { await save(); } catch (e) { st.milestone = before[0]; if (before[1] === undefined) delete st.milestoneName; else st.milestoneName = before[1]; throw e; }
+}
+
+// ---- the Actions and "What happens next" blocks of the step panel ---------------------------------------------------------------
+function actionsHtml(route, res, st, { FIELD, SEC, LBL }) {
+  const k = (n) => `${n}|${res.id}|${st.id}`;
+  const open = (n) => !!S.openUI[k(n)];
+  const pill = (n, icon, text, on) => `<button type="button" data-fm2="open-toggle" data-key="${esc(k(n))}" aria-expanded="${open(n)}" aria-pressed="${on}" style="${BTN}${open(n) ? 'border-color:var(--accent);' : ''}${on ? 'background:rgba(56,189,248,0.14);' : ''}">${ICON(icon, 13)} ${text}</button>`;
+  const grp = groupOf(res, st), others = (sameMembers(res, st) || []).filter((m) => m.step !== st);
+  const g = stepGraph(res), sid = String(st.id);
+  const moved = splitsFrom(route.wf, res.id).find((r) => String(r.stepId) === sid);
+  const canSplit = !g.entries.includes(sid) && g.preds.get(sid) && !moved && !splitsInto(route.wf, res.id).length;
+  const groups = groupsAll();
+  const ms = milestoneNames();
+  const box = 'display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:8px;border:1px solid var(--line);';
+  const sel = (id, cur, first, opts, extra) => `<select id="${id}" aria-label="${esc(first)}" style="${FIELD}"><option value="">${esc(first)}</option>${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}${extra || ''}</select>`;
+  const creating = (n) => !!S.openUI[`${n}-new|${res.id}|${st.id}`];
+  const groupBox = open('group') ? `<div style="${box}">
+      ${grp ? `<div style="font-size:13px;overflow-wrap:anywhere;"><span style="${LBL}">In group: </span><b>${esc(grp.name)}</b> (${grp.count} ${grp.count === 1 ? 'step' : 'steps'})</div>
+        ${others.map((m) => `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere;"><b>${esc(m.step.name || 'Untitled step')}</b><div style="opacity:.75;">${esc(m.res.name || 'Untitled resource')}${stepApp(m.step) ? ` &middot; ${esc(stepApp(m.step))}` : ''}</div></div>`).join('')}
+        <button type="button" data-fm2="same-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('unlink', 13)} Leave group</button>` : ''}
+      <label style="display:flex;flex-direction:column;gap:5px;${LBL}">${grp ? 'Move to another group' : 'Add to a group'}
+        ${sel('fm2-group-pick', grp ? grp.ref : '', 'Choose a group', groups.filter((x) => !grp || x.ref !== grp.ref).map((x) => [x.ref, `${x.name} (${x.count} ${x.count === 1 ? 'step' : 'steps'})`]), '<option value="__new">+ New group...</option>')}</label>
+      ${creating('group') ? `<div style="display:flex;gap:8px;"><input id="fm2-group-new" type="text" maxlength="80" placeholder="New group name" aria-label="New group name" style="${FIELD}"><button type="button" data-fm2="group-create" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}flex-shrink:0;">Create group</button></div>` : ''}</div>` : '';
+  const msBox = open('ms') ? `<div style="${box}">
+      ${st.milestone ? `<div style="font-size:13px;overflow-wrap:anywhere;"><span style="${LBL}">Milestone: </span><b>${esc(st.milestoneName || st.name || 'Untitled step')}</b> (shown on the Timeline)</div>
+        <button type="button" data-fm2="ms-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('x', 13)} Remove milestone</button>` : ''}
+      <label style="display:flex;flex-direction:column;gap:5px;${LBL}">${st.milestone ? 'Use another milestone name' : 'Set as a milestone'}
+        ${sel('fm2-ms-pick', '', 'Choose a milestone', ms.filter((n) => !st.milestone || n !== (st.milestoneName || st.name)).map((n) => [n, n]), '<option value="__new">+ New milestone...</option>')}</label>
+      ${creating('ms') ? `<div style="display:flex;gap:8px;"><input id="fm2-ms-new" type="text" maxlength="80" placeholder="Milestone name" aria-label="Milestone name" value="${esc(st.name || '')}" style="${FIELD}"><button type="button" data-fm2="ms-create" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}flex-shrink:0;">Save milestone</button></div>` : ''}</div>` : '';
+  return `<div style="${SEC}">Actions</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      ${pill('group', 'link', 'Group with Another Step', !!grp)}
+      ${canSplit ? `<button type="button" data-fm2="split-start" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-name="${esc(st.name || '')}" style="${BTN}">${ICON('split', 13)} Move to Another Workflow</button>` : `<button type="button" disabled title="The first step of a route cannot be a move point, and a route that is already split cannot be split again here." style="${BTN}opacity:.5;cursor:default;">${ICON('split', 13)} Move to Another Workflow</button>`}
+      ${pill('ms', 'flag', st.milestone ? 'Milestone' : 'Set as Milestone', !!st.milestone)}</div>
+    ${groupBox}${msBox}`;
+}
+
+function addNextHtml(route, res, st, { FIELD, LBL }) {
+  const k = (n) => `${n}|${res.id}|${st.id}`;
+  const open = !!S.openUI[k('next')], same = !!S.openUI[k('next-same')];
+  const have = new Set(outLinks(res, st).filter((l) => !l.cross).map((l) => String(l.step && l.step.id)));
+  const opts = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(st.id) && !have.has(String(x.id)));
+  return `<div style="display:flex;flex-direction:column;gap:10px;">
+    <button type="button" data-fm2="open-toggle" data-key="${esc(k('next'))}" aria-expanded="${open}" aria-label="Add a next step" title="Add a next step" style="${BTN}align-self:flex-start;min-width:44px;min-height:44px;justify-content:center;">${ICON(open ? 'x' : 'plus', 16)}</button>
+    ${open ? `<div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button type="button" data-fm2="open-toggle" data-key="${esc(k('next-same'))}" aria-expanded="${same}" ${opts.length ? '' : 'disabled'} style="${BTN}${same ? 'border-color:var(--accent);' : ''}${opts.length ? '' : 'opacity:.5;cursor:default;'}">${ICON('arrow-right', 13)} Step in Same Resource</button>
+      <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('corner-down-right', 13)} Another Resource</button></div>
+      ${same && opts.length ? `<label style="display:flex;flex-direction:column;gap:5px;${LBL}">Which step in this resource?
+        <select data-fm2="link-same" aria-label="Add another next step in this resource" style="${FIELD}font-weight:400;"><option value="">Choose a step</option>${opts.map((x) => `<option value="${esc(x.id)}">${esc(x.name || 'Untitled step')}</option>`).join('')}</select></label>` : ''}` : ''}</div>`;
 }
 
 const viewLocked = (l) => !!(l.viewId && l.res && viewUsers(l.res, l.viewId).length > 1 && !S.allViews[l.viewId]);
@@ -1424,7 +1525,7 @@ function onClick(ev) {
   if (kind === 'close-panel') { S.sel = null; S.confirmRemove = null; return draw(); }
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'same-add') { S.picker = { mode: 'same', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
-  if (kind === 'same-remove') return run(async () => { await ungroup(el.dataset.res, el.dataset.step); S.notice = 'Step ungrouped.'; });
+  if (kind === 'same-remove') return run(async () => { await leaveGroup(el.dataset.res, el.dataset.step); S.notice = 'Left the group.'; });
   if (kind === 'view-save') {
     const name = (el.parentElement.querySelector('input[data-fm2="view-name"]') || {}).value;
     return run(async () => { await saveView(el.dataset.srcRes, el.dataset.srcStep, el.dataset.target, name); S.notice = 'View saved.'; });
@@ -1514,6 +1615,9 @@ function onClick(ev) {
       S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
   }
+  if (kind === 'group-create') return run(async () => { const v = (document.getElementById('fm2-group-new') || {}).value; await createGroup(el.dataset.res, el.dataset.step, v); delete S.openUI[`group-new|${el.dataset.res}|${el.dataset.step}`]; });
+  if (kind === 'ms-create') return run(async () => { const v = (document.getElementById('fm2-ms-new') || {}).value; await setMilestone(el.dataset.res, el.dataset.step, v); delete S.openUI[`ms-new|${el.dataset.res}|${el.dataset.step}`]; });
+  if (kind === 'ms-remove') return run(() => setMilestone(el.dataset.res, el.dataset.step, null));
   if (kind === 'open-toggle') { S.openUI[el.dataset.key] = !S.openUI[el.dataset.key]; return draw(); }
   if (kind === 'stop-here') return run(() => stopHere(el.dataset.wf, el.dataset.res, el.dataset.step));
   if (kind === 'pf-toggle') { S.pickMenu = S.pickMenu === el.dataset.filter ? '' : el.dataset.filter; return draw(); }
@@ -1596,12 +1700,18 @@ function onChange(ev) {
   const { resId, stepId } = S.sel;
   if (t.dataset && t.dataset.fm2 === 'link-view') return run(() => setLinkView(t.dataset.srcRes, t.dataset.srcStep, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-wait') return run(() => setLinkWait(resId, stepId, t.dataset.target, t.dataset.field, t.value));
-  if (t.dataset && t.dataset.fm2 === 'link-same') return t.value ? run(() => addSameLink(resId, stepId, t.value)) : undefined;
+  if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
-  if (t.id === 'fm2-milestone') return run(() => setStepField(resId, stepId, 'milestone', !!t.checked));
-  if (t.id === 'fm2-milestone-name') return run(() => setStepField(resId, stepId, 'milestoneName', t.value.trim()));
+  if (t.id === 'fm2-group-pick') {
+    if (t.value === '__new') { S.openUI[`group-new|${resId}|${stepId}`] = true; return draw(); }
+    return t.value ? run(() => joinGroup(resId, stepId, t.value)) : undefined;
+  }
+  if (t.id === 'fm2-ms-pick') {
+    if (t.value === '__new') { S.openUI[`ms-new|${resId}|${stepId}`] = true; return draw(); }
+    return t.value ? run(() => setMilestone(resId, stepId, t.value)) : undefined;
+  }
 }
 
 function onKey(ev) {
