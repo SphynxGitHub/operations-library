@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -1834,11 +1834,14 @@ function onClick(ev) {
     S.view = 'steps'; S.stage = '__all'; S.sel = { wfId: wf ? String(wf.id) : '', resId: el.dataset.res, stepId: el.dataset.step }; S.notice = ''; return draw();
   }
   if (kind === 'asset-open') { S.assetForm = { resId: el.dataset.res, stepId: el.dataset.step, mode: 'library', q: '' }; return draw(); }
+  if (kind === 'asset-type-menu') { if (S.assetForm) S.assetForm.menu = !S.assetForm.menu; return draw(); }
+  if (kind === 'asset-type') { if (S.assetForm) { const l = S.assetForm.types || [], v = el.dataset.value; S.assetForm.types = l.includes(v) ? l.filter((x) => x !== v) : l.concat(v); } return draw(); }
+  if (kind === 'asset-type-clear') { if (S.assetForm) { S.assetForm.types = []; S.assetForm.menu = false; } return draw(); }
   if (kind === 'asset-close') { S.assetForm = null; return draw(); }
   if (kind === 'asset-mode') { if (S.assetForm) S.assetForm.mode = el.dataset.mode; return draw(); }
   if (kind === 'asset-pick') {
     return run(async () => { const r = (project().resources || []).find((x) => String(x.id) === String(el.dataset.id)); if (!r) throw new Error('That library item no longer exists.');
-      await addAsset(project, save, el.dataset.res, el.dataset.step, { libId: r.id, name: r.name, kind: calloutKindForType(r.type) || 'other' }); S.assetForm = null; });
+      await addAsset(project, save, el.dataset.res, el.dataset.step, { libId: r.id, name: r.name, kind: calloutKindForType(r.type) || 'other' }); S.recentAssets = [String(r.id)].concat((S.recentAssets || []).filter((x) => String(x) !== String(r.id))).slice(0, 5); S.assetForm = null; });
   }
   if (kind === 'asset-add-hand') {
     return run(async () => { const g = (id) => { const e = document.getElementById(id); return e ? e.value : ''; };

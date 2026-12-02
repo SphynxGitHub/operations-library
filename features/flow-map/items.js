@@ -149,14 +149,22 @@ export function removeAsset(project, save, resId, stepId, calloutId) {
     if (!step.callouts.length) delete step.callouts;
   });
 }
-// library resources that can be attached to a step (anything that is not itself a flow)
-export function libraryAssets(project, query = '', step = null) {
+// library resources that can be attached to a step (anything that is not itself a flow). `types` narrows by resource type.
+export function libraryAssets(project, query = '', step = null, types = []) {
   const have = new Set(assetsOf(step).map((c) => String(c.libId || '')));
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const want = new Set((types || []).map((t) => String(t).toLowerCase()));
   return (project().resources || []).filter((r) => r && !r.isDeleted && !r.isArchived && r.name && !isFlowType(r.type) && !have.has(String(r.id)))
     .filter((r) => words.every((w) => `${r.name} ${r.type || ''}`.toLowerCase().includes(w)))
+    .filter((r) => !want.size || want.has(String(r.type || 'Resource').toLowerCase()))
     .map((r) => ({ id: r.id, name: r.name, type: r.type || 'Resource', kind: calloutKindForType(r.type) || 'other' }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+// how many library resources there are of each type for the current words (the numbers in the Type menu)
+export function assetTypeTotals(project, query = '', step = null) {
+  const totals = {};
+  libraryAssets(project, query, step, []).forEach((r) => { totals[r.type] = (totals[r.type] || 0) + 1; });
+  return totals;
 }
 
 // ---- html ------------------------------------------------------------------------------------------------------
@@ -202,9 +210,22 @@ export function stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SE
     const tab = (id, text) => `<button type="button" data-fm2="asset-mode" data-mode="${id}" aria-pressed="${mode === id}" style="${BTN}${mode === id ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${text}</button>`;
     let inner;
     if (mode === 'library') {
-      const found = libraryAssets(project, form.q, st);
+      const types = form.types || [];
+      const found = libraryAssets(project, form.q, st, types);
+      const narrowing = !!String(form.q || '').trim() || types.length > 0;
+      const recent = (S.recentAssets || []).map((id) => libraryAssets(project, '', st, []).find((r) => String(r.id) === String(id))).filter(Boolean);
+      const list = !narrowing && recent.length ? recent : found;
+      const LIMIT = 40;
+      let menu = '';
+      if (form.menu) {
+        const totals = assetTypeTotals(project, form.q, st); types.forEach((t) => { totals[t] = totals[t] || 0; });
+        menu = `<div style="border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;"><div style="font-size:12px;opacity:.8;">Show only these kinds of asset.</div><div style="display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;">${Object.keys(totals).sort().map((v) => { const on = types.includes(v); return `<button type="button" data-fm2="asset-type" data-value="${esc(v)}" aria-pressed="${on}" style="${BTN}${on ? 'background:var(--accent);color:#ffffff;' : ''}font-size:12px;">${esc(v)} (${totals[v]})</button>`; }).join('')}</div></div>`;
+      }
+      const label = !narrowing && recent.length ? 'Recently used' : !list.length ? 'Nothing matches. Try fewer words or clear a filter.' : list.length > LIMIT ? `Showing ${LIMIT} of ${list.length}. Add words or a filter to narrow.` : `${list.length} ${list.length === 1 ? 'match' : 'matches'}`;
       inner = `<input id="fm2-asset-q" type="text" value="${esc(form.q || '')}" placeholder="Search forms, email templates, sheets, documents, folders" aria-label="Search the library" style="${FIELD}">
-        <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;">${found.slice(0, 40).map((r) => `<button type="button" data-fm2="asset-pick" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(r.id)}" style="${BTN}justify-content:space-between;text-align:left;"><span style="min-width:0;overflow-wrap:anywhere;">${esc(r.name)}</span><span style="font-size:11px;opacity:.7;margin-left:8px;">${esc(r.type)}</span></button>`).join('') || '<div style="font-size:12px;opacity:.7;">Nothing in the library matches. Use "Add by hand" for a link that is not in the library.</div>'}${found.length > 40 ? `<div style="font-size:12px;opacity:.7;">${found.length - 40} more. Keep typing to narrow.</div>` : ''}</div>`;
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><button type="button" data-fm2="asset-type-menu" aria-expanded="${!!form.menu}" style="${BTN}${form.menu ? 'background:var(--accent);color:#ffffff;' : ''}">Type${types.length ? ` (${types.length})` : ''}</button>${types.map((v) => `<button type="button" data-fm2="asset-type" data-value="${esc(v)}" aria-label="Remove filter ${esc(v)}" style="${CHIP}cursor:pointer;">${esc(v)} ${ICON('x', 11)}</button>`).join('')}${types.length ? `<button type="button" data-fm2="asset-type-clear" style="${BTN}border:0;background:transparent;color:var(--accent);">Clear filters</button>` : ''}</div>${menu}
+        <div style="font-size:12px;opacity:.8;">${esc(label)}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;">${list.slice(0, LIMIT).map((r) => `<button type="button" data-fm2="asset-pick" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(r.id)}" style="${BTN}justify-content:space-between;text-align:left;"><span style="min-width:0;overflow-wrap:anywhere;">${esc(r.name)}</span><span style="font-size:11px;opacity:.7;margin-left:8px;">${esc(r.type)}</span></button>`).join('') || '<div style="font-size:12px;opacity:.7;">Nothing in the library matches. Use "Add by hand" for a link that is not in the library.</div>'}</div>`;
     } else {
       inner = `<select id="fm2-asset-kind" aria-label="What kind of asset" style="${FIELD}">${CALLOUT_KINDS.map((k) => `<option value="${k.key}"${((form.hand || {}).kind || 'email') === k.key ? ' selected' : ''}>${esc(k.label)}</option>`).join('')}</select>
         <input id="fm2-asset-name" type="text" value="${esc((form.hand || {}).name || '')}" placeholder="Name" aria-label="Asset name" style="${FIELD}">
