@@ -174,22 +174,25 @@ const splitHidden = (route) => RH.splitHiddenSet(route.wf, route.res, project().
 // manual = what the person unticked; hiddenOf also includes what a split moved elsewhere
 const manualHidden = (route) => new Set(((route.wf.routeHidden || {})[String(route.res.id)] || []).map(String));
 // Versions grouped together (step.stepGroup, set by Group versions): within a workflow the first member is drawn, with a "N versions" chip; the rest fold into it.
-let _gi = new Map();
+let _gAll = new Map();
+// Group versions: every member of a group (across the whole map) collapses into the first one drawn, which carries tags for the versions.
 function buildGroups(model) {
-  const out = new Map();
-  model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => {
-    const first = new Map(), count = new Map();
-    routes.forEach((r) => (r.res.steps || []).forEach((st) => {
-      if (!st.stepGroup || st.isArchived || st.hideOnMap) return;
-      const g = String(st.stepGroup); count.set(g, (count.get(g) || 0) + 1);
-      if (!first.has(g)) first.set(g, `${r.res.id}|${st.id}`);
-    }));
-    out.set(String(wf.id), { first, count });
-  }));
-  return out;
+  _gAll = new Map();
+  model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => routes.forEach((r) => (r.res.steps || []).forEach((st) => {
+    if (!st.stepGroup || st.isArchived || st.hideOnMap) return;
+    const g = String(st.stepGroup), key = `${r.res.id}|${st.id}`;
+    const e = _gAll.get(g) || { first: key, members: new Map() };
+    if (!e.members.has(key)) e.members.set(key, { res: r.res, wf });
+    _gAll.set(g, e);
+  }))));
 }
-const vGroupOf = (route, st) => { const gi = _gi.get(String(route.wf.id)); if (!gi || !st.stepGroup) return null; const g = String(st.stepGroup), n = gi.count.get(g) || 0; return n > 1 ? { name: g, n, lead: gi.first.get(g) === `${route.res.id}|${st.id}` } : null; };
-const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); (route.res.steps || []).forEach((st) => { const g = vGroupOf(route, st); if (g && !g.lead) h.add(String(st.id)); }); return h; };
+const vGroupOf = (route, st) => {
+  if (!st.stepGroup) return null;
+  const e = _gAll.get(String(st.stepGroup)); if (!e || e.members.size < 2) return null;
+  const key = `${route.res.id}|${st.id}`;
+  return { name: String(st.stepGroup), n: e.members.size, folds: e.first !== key && e.members.has(key), members: [...e.members.values()] };
+};
+const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); (route.res.steps || []).forEach((st) => { const g = vGroupOf(route, st); if (g && g.folds) h.add(String(st.id)); }); return h; };
 const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route))).map((f) => f.step);
 
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
@@ -210,8 +213,13 @@ function stepRefs(st) {
   return out;
 }
 function cardChips(route, st) {
-  const chips = [];
-  { const g = vGroupOf(route, st); if (g && g.lead) chips.push({ t: `${g.n} versions`, tip: `Group: ${g.name}`, bd: '#8a5300', bg: '#fdf0d5', fg: '#5c3b00' }); }
+  const chips = []; let lim = 3;
+  { const g = vGroupOf(route, st);
+    if (g && !g.folds) {
+      lim = 12;
+      chips.push({ t: `${g.n} versions`, tip: `Group: ${g.name}. ${g.n} versions shown as this one card.`, bd: '#8a5300', bg: '#fdf0d5', fg: '#5c3b00' });
+      if (S.showNames) g.members.forEach((m) => chips.push({ t: resName(m.res), tip: `Version in ${m.wf.name || 'a workflow'}`, bd: '#8a5300', bg: '#fff8e6', fg: '#5c3b00' }));
+    } }
   if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
   countChips(st).forEach((c) => chips.push(c));
   const names = new Set();
@@ -219,7 +227,7 @@ function cardChips(route, st) {
   if (_followKeys && _followKeys.has(`${route.res.id}|${st.id}`) && _followName) names.add(_followName);
   names.forEach((t) => chips.push({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
   if (!chips.length) return '';
-  const shown = chips.slice(0, 3), more = chips.length - shown.length;
+  const shown = chips.slice(0, lim), more = chips.length - shown.length;
   return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<span title="${esc(c.tip)}" style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</span>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
 }
 function treeCard(route, st, others, apps, owners) {
@@ -923,7 +931,7 @@ function draw() {
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
-  try { if (typeof OL().fvMergeTails === 'function') OL().fvMergeTails(project().resources || []); model = buildModel(project()); _gi = buildGroups(model); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
+  try { if (typeof OL().fvMergeTails === 'function') OL().fvMergeTails(project().resources || []); model = buildModel(project()); buildGroups(model); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
   if (S.mode === 'plan') {
     const ta = root.querySelector('#fm2-plan-text');
     const had = ta && document.activeElement === ta; const a = had ? ta.selectionStart : 0, b = had ? ta.selectionEnd : 0;
