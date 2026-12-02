@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, manage: false, dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -1618,16 +1618,46 @@ async function moveItem(kind, id, dir) {
   [list[i], list[j]] = [list[j], list[i]];
   try { await save(); } catch (e) { [list[i], list[j]] = [list[j], list[i]]; throw e; }
 }
+// Removes a workflow, or a stage with all its workflows. The resources stay in the library (they just are not placed any more).
+// Steps that had been moved into a removed workflow come back to the route they were moved from.
+async function deleteItem(kind, id) {
+  const d = project();
+  if (!Array.isArray(d.workflows)) d.workflows = [];
+  const gone = new Set();
+  if (kind === 'workflow') { if (!d.workflows.some((w) => String(w.id) === String(id))) throw new Error('Could not delete: that workflow no longer exists.'); gone.add(String(id)); }
+  else {
+    if (!(d.stages || []).some((x) => String(x.id) === String(id))) throw new Error('Could not delete: that stage no longer exists.');
+    d.workflows.filter((w) => String(w.stageId) === String(id)).forEach((w) => gone.add(String(w.id)));
+  }
+  const snap = { stages: (d.stages || []).slice(), workflows: d.workflows.slice(), splits: new Map(d.workflows.map((w) => [w, w.routeSplits === undefined ? undefined : JSON.parse(JSON.stringify(w.routeSplits))])) };
+  if (kind === 'stage') d.stages.splice(0, d.stages.length, ...d.stages.filter((x) => String(x.id) !== String(id)));
+  d.workflows.splice(0, d.workflows.length, ...d.workflows.filter((w) => !gone.has(String(w.id))));
+  d.workflows.forEach((w) => {
+    if (!w.routeSplits) return;
+    const next = {};
+    Object.keys(w.routeSplits).forEach((rid) => { const keep = (w.routeSplits[rid] || []).filter((x) => !gone.has(String(x.toWf))); if (keep.length) next[rid] = keep; });
+    if (Object.keys(next).length) w.routeSplits = next; else delete w.routeSplits;
+  });
+  try { await save(); } catch (e) {
+    if (kind === 'stage') d.stages.splice(0, d.stages.length, ...snap.stages);
+    d.workflows.splice(0, d.workflows.length, ...snap.workflows);
+    snap.splits.forEach((v, w) => { if (v === undefined) delete w.routeSplits; else w.routeSplits = v; });
+    throw e;
+  }
+  if (S.sel && gone.has(String(S.sel.wfId))) S.sel = null;
+  if (kind === 'stage' && String(S.stage) === String(id)) S.stage = '__all';
+}
 function manageHtml(model) {
   const arrow = (kind, id, dir, off) => `<button type="button" data-fm2="manage-move" data-kind="${kind}" data-id="${esc(id)}" data-dir="${dir}" aria-label="Move ${dir < 0 ? 'up' : 'down'}" ${off ? 'disabled' : ''} style="${BTN}padding:6px 8px;${off ? 'opacity:.35;cursor:default;' : ''}">${ICON(dir < 0 ? 'arrow-up' : 'arrow-down', 13)}</button>`;
+  const del = (kind, id, extra) => { const on = S.manageAsk === `${kind}|${id}`; return `<button type="button" data-fm2="manage-delete" data-kind="${kind}" data-id="${esc(id)}" aria-label="Delete ${kind}" style="${BTN}${on ? 'background:#ef4444;border-color:#ef4444;color:#ffffff;' : ''}">${ICON('trash-2', 13)} ${on ? `Click again to delete${extra ? ` (${extra})` : ''}` : 'Delete'}</button>`; };
   const name = (kind, id, v, label) => `<input type="text" data-fm2="manage-name" data-kind="${kind}" data-id="${esc(id)}" value="${esc(v || '')}" aria-label="${label}" style="flex:1;min-width:0;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;">`;
   const rows = model.stageList.map((sg, si) => `<div style="margin-top:14px;">
-      <div style="display:flex;align-items:center;gap:8px;">${name('stage', sg.stage.id, sg.stage.name, 'Stage name')}${arrow('stage', sg.stage.id, -1, si === 0)}${arrow('stage', sg.stage.id, 1, si === model.stageList.length - 1)}</div>
-      ${sg.workflows.map((w, wi) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0 0 28px;">${name('workflow', w.wf.id, w.wf.name, 'Workflow name')}${arrow('workflow', w.wf.id, -1, wi === 0)}${arrow('workflow', w.wf.id, 1, wi === sg.workflows.length - 1)}</div>`).join('') || `<div style="margin:6px 0 0 28px;font-size:12px;opacity:.65;">No workflows in this stage.</div>`}</div>`).join('');
+      <div style="display:flex;align-items:center;gap:8px;">${name('stage', sg.stage.id, sg.stage.name, 'Stage name')}${arrow('stage', sg.stage.id, -1, si === 0)}${arrow('stage', sg.stage.id, 1, si === model.stageList.length - 1)}${del('stage', sg.stage.id, `its ${sg.workflows.length} ${sg.workflows.length === 1 ? 'workflow' : 'workflows'} too`)}</div>
+      ${sg.workflows.map((w, wi) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0 0 28px;">${name('workflow', w.wf.id, w.wf.name, 'Workflow name')}${arrow('workflow', w.wf.id, -1, wi === 0)}${arrow('workflow', w.wf.id, 1, wi === sg.workflows.length - 1)}${del('workflow', w.wf.id, `${w.routes.length} ${w.routes.length === 1 ? 'route comes' : 'routes come'} off the map`)}</div>`).join('') || `<div style="margin:6px 0 0 28px;font-size:12px;opacity:.65;">No workflows in this stage.</div>`}</div>`).join('');
   return `<div data-fm2="manage-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
     <div role="dialog" aria-label="Edit stages and workflows" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">Edit stages and workflows</div><button type="button" data-fm2="manage-close" style="${BTN}">${ICON('x', 13)} Done</button></div>
-      <div style="font-size:12px;opacity:.8;">Change a name and click away to save it. The arrows change the order. A workflow only moves within its own stage.</div>
+      <div style="font-size:12px;opacity:.8;">Change a name and click away to save it. The arrows change the order. A workflow only moves within its own stage. Deleting only takes things off the map: the resources and their steps stay in the library.</div>
       ${S.error ? `<div role="alert" style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}${rows || '<div style="font-size:12px;">No stages yet.</div>'}</div></div>`;
 }
 
@@ -1748,8 +1778,14 @@ function onClick(ev) {
   }
   if (kind === 'asset-remove') return run(() => removeAsset(project, save, el.dataset.res, el.dataset.step, el.dataset.id));
   if (kind === 'manage-open') { S.manage = true; S.error = ''; return draw(); }
-  if (kind === 'manage-close') { S.manage = false; S.error = ''; return draw(); }
+  if (kind === 'manage-close') { S.manage = false; S.manageAsk = ''; S.error = ''; return draw(); }
   if (kind === 'manage-bg') { if (ev.target === el) { S.manage = false; draw(); } return; }
+  if (kind === 'manage-delete') {
+    const key = `${el.dataset.kind}|${el.dataset.id}`;
+    if (S.manageAsk !== key) { S.manageAsk = key; return draw(); }
+    S.manageAsk = '';
+    return run(() => deleteItem(el.dataset.kind, el.dataset.id));
+  }
   if (kind === 'manage-move') return run(() => moveItem(el.dataset.kind, el.dataset.id, Number(el.dataset.dir)));
   if (kind === 'place-close') { S.place = null; return draw(); }
   if (kind === 'place-bg') { if (ev.target === el) { S.place = null; draw(); } return; }
