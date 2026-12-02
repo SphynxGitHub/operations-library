@@ -843,6 +843,7 @@ function draw() {
   const mapScroll = root.querySelector('#fm2-map');
   const top = mapScroll ? mapScroll.scrollTop : 0;
   const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
+  const dlgOld = root.querySelector('[data-fm2="manage-bg"] [role="dialog"], [data-fm2="tl-time-bg"] [role="dialog"]'); const dlgTop = dlgOld ? dlgOld.scrollTop : 0;   // an open editor keeps its place when it redraws
   const stageBtn = ([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`;
   // a few stages stay as buttons; many collapse into one dropdown so the toolbar does not wrap
   const stageOpts = model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name]);
@@ -861,8 +862,8 @@ function draw() {
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
-  if (S.tlTiming && S.view === 'timeline') root.insertAdjacentHTML('beforeend', timingHtml());
-  if (S.manage) root.insertAdjacentHTML('beforeend', manageHtml(model));
+  if (S.tlTiming && S.view === 'timeline') { root.insertAdjacentHTML('beforeend', timingHtml()); const dg = root.querySelector('[data-fm2="tl-time-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
+  if (S.manage) { root.insertAdjacentHTML('beforeend', manageHtml(model)); const dg = root.querySelector('[data-fm2="manage-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
   if (S.place) {
     root.insertAdjacentHTML('beforeend', placeHtml());
     const q = root.querySelector('#fm2-place-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
