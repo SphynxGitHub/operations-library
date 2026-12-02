@@ -37,7 +37,7 @@ import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js'
 const OL = () => window.OL;
 const ICON = (n, s = 14) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;pointer-events:none;flex-shrink:0;"></i>`;
 const ROOT_ID = 'fm2-root';
-const PANEL_W = 380;
+const PANEL_W = 460;
 let _watch = null;   // { onResize, ro } while the map is open
 
 const S = {
@@ -46,7 +46,7 @@ const S = {
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   fold: {},
-  showAssets: true, showData: false,
+  showAssets: true, showData: false, openUI: {},
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
   dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
@@ -487,17 +487,19 @@ function panelHtml(model) {
   const st = (res.steps || []).find((x) => String(x.id) === String(S.sel.stepId));
   if (!st) return `<div style="padding:18px;font-size:12px;color:#ef4444;">That step no longer exists.</div>`;
   const fromZap = !!st.zap;   // Zapier-owned settings stay read-only
-  const FIELD = 'width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text-main);font:inherit;font-size:12px;';
-  return `<div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+  const FIELD = 'width:100%;box-sizing:border-box;min-height:40px;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 11px;color:var(--text-main);font:inherit;font-size:13px;';
+  const SEC = 'margin-top:10px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;font-weight:800;';
+  const LBL = 'font-size:12px;font-weight:700;opacity:.9;';
+  return `<div style="padding:20px;display:flex;flex-direction:column;gap:14px;font-size:13px;">
     ${crumb(st.name || '')}
     <div style="font-size:11px;opacity:.75;overflow-wrap:anywhere;">${esc(res.name || 'Untitled resource')}</div>
     <button type="button" data-fm2="back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Back to route</button>
-    <label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
+    <label for="fm2-name" style="${LBL}">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
     ${(() => {
       const g = sameMembers(res, st); const o = g ? g.filter((m) => m.step !== st) : [];
-      return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Same step in another system</div>
+      return `<div style="${SEC}">Same step in another system</div>
       ${o.map((m) => `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere;"><b>${esc(m.step.name || 'Untitled step')}</b><div style="opacity:.75;">${esc(m.res.name || 'Untitled resource')}${stepApp(m.step) ? ` &middot; ${esc(stepApp(m.step))}` : ''}</div></div>`).join('') || '<div style="font-size:12px;opacity:.7;">Not grouped with any other step.</div>'}
       <div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" data-fm2="same-add" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('link', 13)} Group with a step in another resource</button>
       ${g ? `<button type="button" data-fm2="same-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('unlink', 13)} Ungroup this step</button>` : ''}</div>`;
@@ -505,45 +507,58 @@ function panelHtml(model) {
     <label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input id="fm2-milestone" type="checkbox" ${st.milestone ? 'checked' : ''}> Milestone (shown on the Timeline)</label>
     <input id="fm2-milestone-name" type="text" value="${esc(st.milestoneName || '')}" placeholder="Milestone name (optional)" style="${FIELD}">
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
-    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">What happens next</div>
+    <div style="${SEC}">What happens next</div>
     ${outLinks(res, st).map((l) => {
+      const ok = (k) => `${k}|${st.id}|${l.targetId}`;
+      const isOpen = (k) => !!S.openUI[ok(k)];
+      const toggle = (k, t) => `<button type="button" data-fm2="open-toggle" data-key="${esc(ok(k))}" aria-expanded="${isOpen(k)}" style="${BTN}padding:5px 10px;flex-shrink:0;">${isOpen(k) ? 'Done' : t}</button>`;
       const label = l.cross ? `${esc(l.res ? (l.res.name || 'Untitled resource') : 'A resource that no longer exists')}${l.step ? ` &rsaquo; ${esc(l.step.name || 'Untitled step')}` : ''}` : esc(l.step ? (l.step.name || 'Untitled step') : l.targetId);
       const locked = fromZap && !l.cross;   // path conditions on a Zap step belong to Zapier
-      return `<div style="display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line);border-radius:8px;">
-        <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
+      return `<div style="display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(127,127,127,0.05);">
+        <div style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;line-height:1.35;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
           ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
+        <div style="display:flex;flex-direction:column;gap:5px;"><label for="fm2-rule-${esc(l.targetId)}" style="${LBL}">Condition (optional)</label>
+          <input id="fm2-rule-${esc(l.targetId)}" type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'For example: Moving forward'}" style="${FIELD}${locked ? 'opacity:.7;' : ''}"></div>
+        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
+        ${(() => {
+          const anchored = !!l.delayAnchor;
+          const sel = (field, opts, cur, label) => `<select data-fm2="link-wait" data-field="${field}" data-target="${esc(l.targetId)}" aria-label="${label}" style="${FIELD}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+          const sum = waitText(l) || 'No wait';
+          return `<div role="group" aria-label="Wait on this link" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div style="min-width:0;overflow-wrap:anywhere;"><span style="${LBL}">Wait: </span><span>${esc(sum)}</span></div>${toggle('wait', 'Edit wait')}</div>
+            ${isOpen('wait') ? `<div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:8px;border:1px solid var(--line);">
+              <div style="display:flex;flex-direction:column;gap:5px;"><span style="${LBL}">Counts from</span>${sel('when', [['next', 'After the previous step'], ['before', 'Before an event'], ['after', 'After an event']], anchored ? l.delayAnchor : 'next', 'When the wait counts from')}</div>
+              <div style="display:flex;gap:10px;align-items:flex-end;">
+                <div style="display:flex;flex-direction:column;gap:5px;flex:1 1 50%;min-width:0;"><label for="fm2-wv-${esc(l.targetId)}" style="${LBL}">How long</label><input id="fm2-wv-${esc(l.targetId)}" type="text" inputmode="decimal" data-fm2="link-wait" data-field="value" data-target="${esc(l.targetId)}" value="${esc(l.delayValue || '')}" placeholder="Blank = no set length" style="${FIELD}"></div>
+                <div style="display:flex;flex-direction:column;gap:5px;flex:1 1 50%;min-width:0;"><span style="${LBL}">Unit</span>${sel('unit', WAIT_UNITS.map((u) => [u, u]), l.delayUnit || 'days', 'Unit')}</div></div>
+              ${anchored ? `<div style="display:flex;flex-direction:column;gap:5px;"><label for="fm2-we-${esc(l.targetId)}" style="${LBL}">Event name</label><input id="fm2-we-${esc(l.targetId)}" type="text" data-fm2="link-wait" data-field="event" data-target="${esc(l.targetId)}" value="${esc(l.delayAnchorName || '')}" placeholder="For example: intro call" style="${FIELD}"></div>` : ''}</div>` : ''}</div>`;
+        })()}
         ${l.cross && l.res ? (() => {
           const live = (l.res.steps || []).filter((x) => x && !x.isArchived);
           const paths = pathsOf(l.res, effOutFn, refSplitFn);
           const opt = (id, t) => `<option value="${esc(id)}" ${l.step && String(l.step.id) === String(id) ? 'selected' : ''}>${esc(t)}</option>`;
-          return `<label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">Enters ${esc(l.res.name || 'the other resource')} at
-            <select data-fm2="link-entry" data-target="${esc(l.targetId)}" aria-label="Where this link enters the other resource" style="${FIELD}">
-              ${live[0] ? `<optgroup label="Start">${opt(live[0].id, 'The start of the resource')}</optgroup>` : ''}
-              ${paths.length ? `<optgroup label="A path">${paths.map((p) => opt(p.targetId, `${'\u00a0\u00a0'.repeat(p.depth)}${p.name}`)).join('')}</optgroup>` : ''}
-              <optgroup label="A specific step">${live.map((x, i) => opt(x.id, `${i + 1}. ${x.name || 'Untitled step'}`)).join('')}</optgroup>
-            </select></label>`;
+          const curView = (l.res.views || []).find((v) => String(v.id) === l.viewId);
+          const hiddenN = (l.off || []).length;
+          const sum = `Enters at "${l.step ? (l.step.name || 'Untitled step') : 'the start'}". ${curView ? `View: ${curView.name}.` : 'This link only.'} ${hiddenN ? `${hiddenN} ${hiddenN === 1 ? 'step' : 'steps'} left out.` : 'All paths run.'}`;
+          return `<div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;"><div style="min-width:0;overflow-wrap:anywhere;"><span style="${LBL}">Where it enters and which paths run: </span><span>${esc(sum)}</span></div>${toggle('more', 'Change')}</div>
+            ${isOpen('more') ? `<div style="display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:8px;border:1px solid var(--line);">
+              <label style="display:flex;flex-direction:column;gap:5px;${LBL}">Enters ${esc(l.res.name || 'the other resource')} at
+                <select data-fm2="link-entry" data-target="${esc(l.targetId)}" aria-label="Where this link enters the other resource" style="${FIELD}font-weight:400;">
+                  ${live[0] ? `<optgroup label="Start">${opt(live[0].id, 'The start of the resource')}</optgroup>` : ''}
+                  ${paths.length ? `<optgroup label="A path">${paths.map((p) => opt(p.targetId, `${'  '.repeat(p.depth)}${p.name}`)).join('')}</optgroup>` : ''}
+                  <optgroup label="A specific step">${live.map((x, i) => opt(x.id, `${i + 1}. ${x.name || 'Untitled step'}`)).join('')}</optgroup>
+                </select></label>
+              ${viewBlock(res, st, l)}
+              ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
-        ${l.cross && l.res ? viewBlock(res, st, l) : ''}
-        ${l.cross && l.res ? pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) }) : ''}
-        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
-        ${(() => {
-          const anchored = !!l.delayAnchor;
-          const sel = (field, opts, cur, label) => `<select data-fm2="link-wait" data-field="${field}" data-target="${esc(l.targetId)}" aria-label="${label}" style="${FIELD}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-          return `<div role="group" aria-label="Wait on this link" style="display:flex;flex-direction:column;gap:4px;">
-            <div style="font-size:11px;font-weight:700;opacity:.85;">Wait before this happens</div>
-            ${sel('when', [['next', 'After the previous step'], ['before', 'Before an event'], ['after', 'After an event']], anchored ? l.delayAnchor : 'next', 'When the wait counts from')}
-            <div style="display:flex;gap:6px;"><input type="text" inputmode="decimal" data-fm2="link-wait" data-field="value" data-target="${esc(l.targetId)}" value="${esc(l.delayValue || '')}" placeholder="How long (blank = no set length)" aria-label="How long" style="${FIELD}flex:1 1 auto;min-width:0;">
-              ${sel('unit', WAIT_UNITS.map((u) => [u, u]), l.delayUnit || 'days', 'Unit')}</div>
-            ${anchored ? `<input type="text" data-fm2="link-wait" data-field="event" data-target="${esc(l.targetId)}" value="${esc(l.delayAnchorName || '')}" placeholder="Event name, for example intro call" aria-label="Event name" style="${FIELD}">` : ''}</div>`;
-        })()}
-        <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     ${(() => {
       const have = new Set(outLinks(res, st).filter((l) => !l.cross).map((l) => String(l.step && l.step.id)));
       const opts = (res.steps || []).filter((x) => x && !x.isArchived && String(x.id) !== String(st.id) && !have.has(String(x.id)));
-      return opts.length ? `<label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">Also lead to another step in this resource
-        <select data-fm2="link-same" aria-label="Add another next step in this resource" style="${FIELD}"><option value="">Choose a step</option>${opts.map((x) => `<option value="${esc(x.id)}">${esc(x.name || 'Untitled step')}</option>`).join('')}</select></label>` : '';
+      return opts.length ? `<label style="display:flex;flex-direction:column;gap:5px;${LBL}">Also lead to another step in this resource
+        <select data-fm2="link-same" aria-label="Add another next step in this resource" style="${FIELD}font-weight:400;"><option value="">Choose a step</option>${opts.map((x) => `<option value="${esc(x.id)}">${esc(x.name || 'Untitled step')}</option>`).join('')}</select></label>` : '';
     })()}
     <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
     ${(() => {
@@ -614,8 +629,8 @@ function pathsPanel(route, lk = null) {
         <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button></div>` : ''}
     </div>`;
   }).join('');
-  return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} this link runs` : 'Paths on this route'}</div>
-    <div style="font-size:11px;opacity:.7;">${inLink ? 'Untick a path to leave it out of what this link runs. Another link into the same resource keeps its own choice.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
+  return `<div style="font-size:12px;font-weight:700;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} this link runs` : 'Paths on this route'}</div>
+    <div style="font-size:12px;opacity:.8;">${inLink ? 'Untick a path to leave it out of what this link runs. Another link into the same resource keeps its own choice.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
     ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="${K}show-all" ${A} style="${BTN}">Show all paths</button></div>` : ''}
     <div>${rowsHtml}</div>`;
 }
@@ -1499,6 +1514,7 @@ function onClick(ev) {
       S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
   }
+  if (kind === 'open-toggle') { S.openUI[el.dataset.key] = !S.openUI[el.dataset.key]; return draw(); }
   if (kind === 'stop-here') return run(() => stopHere(el.dataset.wf, el.dataset.res, el.dataset.step));
   if (kind === 'pf-toggle') { S.pickMenu = S.pickMenu === el.dataset.filter ? '' : el.dataset.filter; return draw(); }
   if (kind === 'pf-pick') { const l = S.pickFilters[el.dataset.filter], v = el.dataset.value; S.pickFilters[el.dataset.filter] = l.includes(v) ? l.filter((x) => x !== v) : l.concat(v); return draw(); }
