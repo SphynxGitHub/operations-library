@@ -21,6 +21,7 @@
 // before — they just remain plain assignments onto the global OL object.
 
 import { shortRule } from './rule-short.js';
+import { hiddenSteps as routeHiddenSteps } from '../flow-map/route-hide.js';
 import { state, esc, val, uid, getActiveClient, persist } from '../../core/data.js';
 import { isLaneResource, layoutLanes, isLaneLayout, stackColumns, mapSectionParts } from '../zap-layout.js';
 import { buildListTree, nestsKid, inLine } from './list-tree.js';
@@ -1132,10 +1133,6 @@ export function renderVisualizer() {
       </div>
 
         <div class="fv-divider"></div>
-        <button class="fv-btn" style="gap:6px;" title="Frame out a process quickly: type steps, see the chain" onclick="OL.openFrameOut()">
-            <i data-lucide="pen-line" style="width:13px;height:13px;"></i>
-            Frame out
-        </button>
         <button class="fv-btn" style="gap:6px;" title="Every question, action item and note from your review sessions" onclick="OL.fvToggleItemsDrawer()">
             <i data-lucide="flag" style="width:13px;height:13px;"></i>
             Questions &amp; actions
@@ -2485,6 +2482,18 @@ function fvInstanceOf(res, wfId) {
   }), enumerable: true, writable: true });
   return inst;
 }
+// A copy of a resource (or of one of its copies) for one route: the steps in `hidden` are hidden on the map, the rest are untouched.
+// It keeps the same DOM key, because it stands in the same place as the resource it copies.
+function fvRouteInstance(res, hidden) {
+  const inst = Object.create(res);
+  Object.defineProperty(inst, 'steps', { value: (res.steps || []).map((st) => {
+    if (!hidden.has(String(st.id)) || st.hideOnMap) return st;
+    const c = Object.create(st);
+    Object.defineProperty(c, 'hideOnMap', { value: true, enumerable: true, writable: true, configurable: true });
+    return c;
+  }), enumerable: true, writable: true });
+  return inst;
+}
 // MAP SECTIONS: a Zap whose steps carry section names is drawn as one column group per section, each a light copy of the real Zap that
 // shows only that section's steps (the others are hidden in the copy). The Zap itself is untouched. A section can be shown in another
 // workflow (res.sectionWf[firstStepId] = workflow id). Copies share the real id, so selecting, editing and the step panel work as usual.
@@ -2804,6 +2813,12 @@ export function _fvRenderSteps(resources) {
           wfRes.push(inst);
         } });
       });
+      // Steps the new map's route choices leave off this route (unticked paths, parts moved to another workflow) are hidden here too, so the
+      // two maps and the printout agree. They are hidden the same way a Zap section hides the steps outside it (hideOnMap).
+      for (let i = 0; i < wfRes.length; i++) {
+        const hid = routeHiddenSteps(wf, wfRes[i], wfAll, (st, rr) => OL._fvGetEffectiveOut(st, rr), (ref) => OL._refSplitIdx(ref));
+        if (hid.size) wfRes[i] = fvRouteInstance(wfRes[i], hid);
+      }
       if (OL._fv.flowOrder !== false) { const _fo = fvFlowOrder(wfRes); wfRes.splice(0, wfRes.length, ..._fo); }   // resources in the order the flow runs: a Zap that hands off to another comes first
       if (_only) { for (let i = wfRes.length - 1; i >= 0; i--) if (String(wfRes[i].id) !== _only) wfRes.splice(i, 1); if (!wfRes.length) return; }
       // Empty workflows and stages are kept on screen (not in print) so they can be renamed, deleted or added to.

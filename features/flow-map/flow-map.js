@@ -31,6 +31,7 @@ import { esc } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
 import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
+import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
@@ -155,46 +156,14 @@ const CHIP = 'display:inline-flex;align-items:center;gap:4px;padding:1px 7px;bor
 //   workflow.routeSplits = { [resId]: [{ stepId, toWf, added }] }   on the workflow the route starts in.
 // The first workflow hides those steps and shows a "Continues in ..." box; the other shows the route from that step on.
 // Nothing is copied: it is one resource, so step edits show in both places.
-function stepGraph(res) {
-  const steps = (res.steps || []).filter((x) => x && !x.isArchived); const ids = new Set(steps.map((x) => String(x.id)));
-  const out = new Map(); const preds = new Map(steps.map((x) => [String(x.id), 0]));
-  steps.forEach((x) => {
-    const to = [];
-    OL()._fvGetEffectiveOut(x, res).forEach((l) => { const ref = String(l.targetId); const k = OL()._refSplitIdx(ref); if (k < 0 || ref.substring(0, k) !== String(res.id)) return; const t = ref.substring(k + 1); if (ids.has(t) && t !== String(x.id)) { to.push(t); preds.set(t, preds.get(t) + 1); } });
-    out.set(String(x.id), to);
-  });
-  const entries = steps.filter((x) => preds.get(String(x.id)) === 0).map((x) => String(x.id));
-  if (!entries.length && steps.length) entries.push(String(steps[0].id));
-  return { out, entries, preds };
-}
-function reachFrom(g, starts, block) {
-  const seen = new Set(); const stack = starts.slice();
-  while (stack.length) { const id = stack.pop(); if (seen.has(id) || id === block) continue; seen.add(id); (g.out.get(id) || []).forEach((t) => stack.push(t)); }
-  return seen;
-}
-const splitsFrom = (wf, resId) => ((wf.routeSplits || {})[String(resId)] || []);
-function splitsInto(wf, resId) {
-  const out = [];
-  (project().workflows || []).forEach((w) => splitsFrom(w, resId).forEach((rec) => { if (String(rec.toWf) === String(wf.id)) out.push({ from: w, rec }); }));
-  return out;
-}
+const stepGraph = (res) => RH.stepGraph(res, effOutFn, refSplitFn);
+const reachFrom = RH.reachFrom;
+const splitsFrom = RH.splitsFrom;
+const splitsInto = (wf, resId) => RH.splitsInto(wf, resId, project().workflows);
 const wfLabel = (wfId) => { const d = project(); const w = (d.workflows || []).find((x) => String(x.id) === String(wfId)); const st = w && (d.stages || []).find((x) => String(x.id) === String(w.stageId)); return w ? `${st ? st.name : 'Stage'} > ${w.name || 'Workflow'}` : 'another workflow'; };
 // Everything that can follow a step, through any number of links (what "everything after it" means for a move point).
-function movedBy(route) {
-  const g = stepGraph(route.res); const moved = new Map();   // stepId -> workflow it moved to
-  splitsFrom(route.wf, route.res.id).forEach((rec) => reachFrom(g, [String(rec.stepId)], null).forEach((id) => { if (!moved.has(id)) moved.set(id, String(rec.toWf)); }));
-  return moved;
-}
-function splitHidden(route) {
-  const hide = new Set(movedBy(route).keys());   // moved away: the step and everything after it
-  const into = splitsInto(route.wf, route.res.id);
-  if (into.length) {   // moved here: the step and everything that follows it
-    const g = stepGraph(route.res); const keep = new Set();
-    into.forEach(({ rec }) => reachFrom(g, [String(rec.stepId)], null).forEach((id) => keep.add(id)));
-    (route.res.steps || []).forEach((x) => { if (x && !keep.has(String(x.id))) hide.add(String(x.id)); });
-  }
-  return hide;
-}
+const movedBy = (route) => RH.movedMap(route.wf, route.res, effOutFn, refSplitFn);
+const splitHidden = (route) => RH.splitHiddenSet(route.wf, route.res, project().workflows, effOutFn, refSplitFn);
 // manual = what the person unticked; hiddenOf also includes what a split moved elsewhere
 const manualHidden = (route) => new Set(((route.wf.routeHidden || {})[String(route.res.id)] || []).map(String));
 const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); return h; };
