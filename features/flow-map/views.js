@@ -76,7 +76,7 @@ export function createViews(deps) {
   const flatOf = (route) => stepsOf(route);
 
   // ---- Timeline ----
-  function timelineHtml(list) {
+  function timelineHtml(list, opts = {}) {
     const cols = [{ id: 'start', name: 'Start' }];
     list.forEach((sg) => sg.workflows.forEach((w) => w.routes.forEach((r) => flatOf(r).forEach((st) => {
       if (st.milestone) { const id = `${r.res.id}-${st.id}`; if (!cols.some((c) => c.id === id)) cols.push({ id, name: st.milestoneName || st.name || 'Milestone' }); }
@@ -101,11 +101,11 @@ export function createViews(deps) {
       rows.push({ stage: sg.stage, w, cells });
     }));
     if (!rows.length) return `<div style="margin-top:24px;font-size:12px;">Nothing with steps here yet.</div>`;
-    const cw = 250;
+    const cw = opts.wide ? 520 : 250;
     const head = `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Workflow</div>${cols.map((c) => `<div style="font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px;">${c.id === 'start' ? '' : ICON('flag', 12)}<span style="overflow-wrap:anywhere;">${esc(c.name)}</span></div>`).join('')}`;
     const body = rows.map((row) => `<div style="padding-top:8px;border-top:1px solid var(--line);"><div style="font-size:13px;font-weight:800;overflow-wrap:anywhere;">${esc(row.w.wf.name || 'Workflow')}</div><div style="font-size:10px;opacity:.65;">${esc(row.stage.name)}</div></div>${cols.map((c) => {
       const items = row.cells.get(c.id);
-      return `<div style="padding-top:2px;border-top:1px solid var(--line);min-width:0;">${items.join('') || `<div style="font-size:11px;opacity:.45;padding-top:8px;">Nothing here</div>`}</div>`;
+      return `<div style="padding-top:2px;border-top:1px solid var(--line);min-width:0;">${items.length && opts.wide ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 10px;">${items.join('')}</div>` : items.join('') || `<div style="font-size:11px;opacity:.45;padding-top:8px;">Nothing here</div>`}</div>`;
     }).join('')}`).join('');
     return `${anyMilestone ? '' : `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">No milestones marked yet. Open a step and turn on Milestone to start a column here.</div>`}
       <div style="margin-top:14px;display:grid;grid-template-columns:200px repeat(${cols.length},${cw}px);gap:8px 14px;width:max-content;">${head}${body}</div>`;

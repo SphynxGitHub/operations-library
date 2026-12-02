@@ -49,7 +49,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  manage: false, dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  tlMode: '', tlWide: false, tlTiming: null, manage: false, dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -406,11 +406,50 @@ function overview(model) {
 let _views = null;
 const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
 
+// ---- Timeline controls: mark milestones, set timings, width --------------------------------------------------------------------
+function timelineBar(list) {
+  const pill = (kind, text, on) => `<button type="button" data-fm2="${kind}" aria-pressed="${on}" style="${BTN}${on ? BTN_ON : ''}">${text}</button>`;
+  const marked = [];
+  list.forEach((sg) => sg.workflows.forEach((w) => w.routes.forEach((r) => routeSteps(r).forEach((st) => { if (st.milestone && !marked.some((m) => m.res === r.res && m.st === st)) marked.push({ res: r.res, st }); }))));
+  const help = S.tlMode === 'time' ? 'Click a step to set, change or remove the wait before it.' : S.tlMode === 'mark' ? 'Click any step to make it a milestone. Click it again to remove it.' : 'Each column holds what happens from that milestone until the next one.';
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;">
+      <span role="group" aria-label="Timeline width" style="display:inline-flex;gap:6px;">${pill('tl-wide-off', 'Collapsed', !S.tlWide)}${pill('tl-wide-on', 'Expanded', !!S.tlWide)}</span>
+      ${pill('tl-mark', S.tlMode === 'mark' ? 'Done marking milestones' : 'Mark milestones', S.tlMode === 'mark')}
+      ${pill('tl-time', S.tlMode === 'time' ? 'Done setting timings' : 'Set timings', S.tlMode === 'time')}</div>
+    <div style="margin-top:6px;font-size:12px;opacity:.8;">${help}</div>
+    ${S.tlMode === 'mark' && marked.length ? `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">${marked.map((m) => `<div style="flex:1 1 280px;display:flex;flex-direction:column;gap:4px;font-size:12px;"><div style="opacity:.75;">${esc(m.st.name || 'Untitled step')}</div>
+      <div style="display:flex;gap:6px;"><input type="text" data-fm2="tl-mname" data-res="${esc(m.res.id)}" data-step="${esc(m.st.id)}" value="${esc(m.st.milestoneName || m.st.name || '')}" placeholder="Short milestone name" aria-label="Milestone name for ${esc(m.st.name || 'this step')}" style="flex:1;min-width:0;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;">
+      <button type="button" data-fm2="tl-mremove" data-res="${esc(m.res.id)}" data-step="${esc(m.st.id)}" style="${BTN}">Remove</button></div></div>`).join('')}</div>` : ''}`;
+}
+// every link that leads into a step of the same resource: [{ fromId, fromName, targetId, link }]
+function incomingLinks(res, st) {
+  const out = []; const me = `${res.id}-${st.id}`;
+  (res.steps || []).forEach((p) => { if (!p || p.isArchived || String(p.id) === String(st.id)) return;
+    OL()._fvGetEffectiveOut(p, res).forEach((l) => { if (String(l.targetId) === me) out.push({ fromId: p.id, fromName: p.name || 'Untitled step', targetId: l.targetId, link: l }); }); });
+  return out;
+}
+function timingHtml() {
+  const t = S.tlTiming; const res = (project().resources || []).find((r) => String(r.id) === String(t.resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(t.stepId));
+  const ins = st ? incomingLinks(res, st) : [];
+  const rows = ins.map((x) => `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;">
+      <div style="flex:1 1 220px;font-size:13px;font-weight:600;overflow-wrap:anywhere;">After ${esc(x.fromName)}</div>
+      <input type="text" inputmode="decimal" data-fm2="tl-amount" data-res="${esc(res.id)}" data-from="${esc(x.fromId)}" data-target="${esc(x.targetId)}" value="${esc(x.link.delayValue == null ? '' : x.link.delayValue)}" placeholder="No set length" aria-label="Wait length" style="width:120px;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;">
+      <select data-fm2="tl-unit" data-res="${esc(res.id)}" data-from="${esc(x.fromId)}" data-target="${esc(x.targetId)}" aria-label="Wait unit" style="${BTN}">${WAIT_UNITS.map((u) => `<option value="${u}"${(x.link.delayUnit || 'days') === u ? ' selected' : ''}>${u}</option>`).join('')}</select>
+      <button type="button" data-fm2="tl-amount-clear" data-res="${esc(res.id)}" data-from="${esc(x.fromId)}" data-target="${esc(x.targetId)}" style="${BTN}">Remove timing</button></div>`).join('');
+  return `<div data-fm2="tl-time-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
+    <div role="dialog" aria-label="Set timing" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">Timing before &ldquo;${esc(st ? st.name || 'this step' : 'this step')}&rdquo;</div><button type="button" data-fm2="tl-time-close" style="${BTN}">${ICON('x', 13)} Done</button></div>
+      <div style="font-size:12px;opacity:.8;">The wait sits on the link into this step. Change it and click away to save.</div>
+      ${S.error ? `<div role="alert" style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
+      ${rows || '<div style="font-size:12px;">Nothing leads into this step in its own resource, so there is no wait to set. Link a step to it first.</div>'}</div></div>`;
+}
+
 function mapHtml(model) {
   if (S.view === 'data') return dataHtml(dataModel(project()), S);
   if (S.stage === '__overview') return overview(model);
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
-  if (S.view === 'timeline') return views().timelineHtml(list);
+  if (S.view === 'timeline') return timelineBar(list) + views().timelineHtml(list, { wide: S.tlWide });
   if (S.view === 'lanes') return views().lanesHtml(list);
   const html = list.map((sg) => `<div style="display:flex;align-items:center;min-height:44px;margin:18px 0 8px;padding:0 12px;border-radius:8px;background:#14212b;color:#ffffff;font-size:14px;font-weight:700;">${esc(sg.stage.name)}</div>` + sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
   return html || `<div style="margin-top:24px;font-size:12px;">Nothing to show here yet.</div>`;
@@ -805,6 +844,7 @@ function draw() {
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
+  if (S.tlTiming && S.view === 'timeline') root.insertAdjacentHTML('beforeend', timingHtml());
   if (S.manage) root.insertAdjacentHTML('beforeend', manageHtml(model));
   if (S.place) {
     root.insertAdjacentHTML('beforeend', placeHtml());
@@ -1766,6 +1806,17 @@ function onClick(ev) {
   if (kind === 'd-hand-remove') return run(async () => { await removeHandEntry(el.dataset.res, el.dataset.step, Number(el.dataset.index)); S.follow = ''; draw(); });
   if (kind === 'view') { S.view = el.dataset.view; return draw(); }
   if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'step' && S.view === 'timeline' && S.tlMode === 'mark') {
+    return run(async () => { const res = (project().resources || []).find((r) => String(r.id) === String(el.dataset.res)); const st = res && (res.steps || []).find((x) => String(x.id) === String(el.dataset.step));
+      if (!st) throw new Error('That step no longer exists.'); await setMilestone(res.id, st.id, st.milestone ? null : (st.name || 'Milestone')); });
+  }
+  if (kind === 'step' && S.view === 'timeline' && S.tlMode === 'time') { S.tlTiming = { resId: el.dataset.res, stepId: el.dataset.step }; S.error = ''; return draw(); }
+  if (kind === 'tl-wide-on' || kind === 'tl-wide-off') { S.tlWide = kind === 'tl-wide-on'; return draw(); }
+  if (kind === 'tl-mark' || kind === 'tl-time') { const m = kind === 'tl-mark' ? 'mark' : 'time'; S.tlMode = S.tlMode === m ? '' : m; return draw(); }
+  if (kind === 'tl-mremove') return run(() => setMilestone(el.dataset.res, el.dataset.step, null));
+  if (kind === 'tl-time-close') { S.tlTiming = null; S.error = ''; return draw(); }
+  if (kind === 'tl-time-bg') { if (ev.target === el) { S.tlTiming = null; draw(); } return; }
+  if (kind === 'tl-amount-clear') return run(() => setLinkWait(el.dataset.res, el.dataset.from, el.dataset.target, 'value', ''));
   if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'back') { if (S.sel) S.sel.stepId = null; return draw(); }
   if (kind === 'empty') { if (S.sel) { S.sel = null; S.confirmRemove = null; draw(); } return; }   // a click anywhere on the map that is not a route, step or button closes the panel
@@ -1803,6 +1854,9 @@ function onInput(ev) {
 
 function onChange(ev) {
   const t = ev.target;
+  if (t.dataset && t.dataset.fm2 === 'tl-mname') return run(() => setMilestone(t.dataset.res, t.dataset.step, t.value));
+  if (t.dataset && t.dataset.fm2 === 'tl-amount') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'value', t.value));
+  if (t.dataset && t.dataset.fm2 === 'tl-unit') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'unit', t.value));
   if (t.dataset && t.dataset.fm2 === 'manage-name') return run(() => renameItem(t.dataset.kind, t.dataset.id, t.value));
   if (t.dataset && t.dataset.fm2 === 'stage-pick') { if (!t.value) return; S.stage = t.value; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (t.dataset && t.dataset.fm2 === 'view-rename') return run(() => renameView(t.dataset.res, t.dataset.view, t.value));
