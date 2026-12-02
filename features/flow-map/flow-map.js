@@ -34,7 +34,7 @@ import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
-import { addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
+import { addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
 const OL = () => window.OL;
@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], itemPop: null, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -365,6 +365,27 @@ function treeBody(route, ctx) {
   return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
 }
 
+// The hover box for questions, actions and notes: sits beside the step card it belongs to.
+function itemPopHtml() {
+  const p = S.itemPop; if (!p) return '';
+  const res = (project().resources || []).find((r) => String(r.id) === String(p.resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(p.stepId)); if (!st) return '';
+  const FIELD = 'width:100%;box-sizing:border-box;min-height:40px;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 11px;color:var(--text-main);font:inherit;font-size:13px;', SEC = '', LBL = '';
+  return `<div id="fm2-itempop" role="dialog" aria-label="Questions, actions and notes" style="position:fixed;z-index:60;width:380px;max-width:calc(100vw - 16px);box-sizing:border-box;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 36px rgba(20,33,43,.28);">
+    <div style="display:flex;align-items:flex-start;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);"><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:800;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</div><div style="font-size:12px;opacity:.7;overflow-wrap:anywhere;">${esc(resName(res))}</div></div>
+      <button type="button" data-fm2="item-pop-close" aria-label="Close" style="${BTN}padding:3px 6px;">${ICON('x', 14)}</button></div>
+    ${stepItemsHtml(res, st, S, { ICON, BTN, CHIP, FIELD, SEC, LBL })}</div>`;
+}
+function placeItemPop() {
+  const pop = document.getElementById('fm2-itempop'); const p = S.itemPop; if (!pop || !p) return;
+  const card = [...document.querySelectorAll('#fm2-map [data-fm2="step"]')].find((c) => c.dataset.res === String(p.resId) && c.dataset.step === String(p.stepId));
+  const vw = window.innerWidth || 1200, vh = window.innerHeight || 800, w = pop.offsetWidth || 380, h = pop.offsetHeight || 300;
+  const r = card ? card.getBoundingClientRect() : { left: 40, right: 40, top: 80, width: 0 };
+  let left = r.right + 8; if (left + w > vw - 8) left = Math.max(8, r.left - w - 8);
+  let top = Math.min(Math.max(8, r.top), Math.max(8, vh - h - 8));
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+}
+
 // The head of a route in the tree: its name centred, with Collapse / Expand on a route that continues from another.
 function treeHead(r, nested, folded) {
   const on = isSel(r, null);
@@ -527,7 +548,7 @@ function panelHtml(model) {
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
     ${actionsHtml(route, res, st, { FIELD, SEC, LBL })}
     ${stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
-    ${stepItemsHtml(res, st, S, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
+    ${stepItemsSummaryHtml(res, st, { ICON, BTN, SEC })}
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     <div style="${SEC}">What happens next</div>
     ${outLinks(res, st).map((l) => {
@@ -879,6 +900,8 @@ function draw() {
     root.insertAdjacentHTML('beforeend', pickerHtml(model));
     const q = root.querySelector('#fm2-pick-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
   }
+  if (S.itemPop && !(S.sel && String(S.sel.stepId) === String(S.itemPop.stepId) && String(S.sel.resId) === String(S.itemPop.resId))) S.itemPop = null;
+  if (S.itemPop) { const ph = itemPopHtml(); if (ph) { root.insertAdjacentHTML('beforeend', ph); placeItemPop(); } else S.itemPop = null; }
   if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
   if (window.lucide) window.lucide.createIcons();
 }
@@ -1812,6 +1835,9 @@ function onClick(ev) {
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
+  if (kind === 'item-pop') { S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; return draw(); }
+  if (kind === 'item-pop-close') { S.itemPop = null; return draw(); }
+  if (kind === 'item-suggest') { S.itemKind = 'question'; S.itemDraft = { ...(S.itemDraft || {}), text: el.dataset.text }; S.focusAt = 'fm2-item-text'; return draw(); }
   if (kind === 'item-kind') { S.itemKind = el.dataset.kind; return draw(); }
   if (kind === 'item-add') {
     return run(async () => {
@@ -1973,7 +1999,7 @@ function onClick(ev) {
     const hit = addHit(ev, el);
     if (hit) {
       S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = '';
-      if (hit === 'item') S.focusAt = 'fm2-item-text';
+      if (hit === 'item') { S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; }
       else { S.assetForm = { resId: el.dataset.res, stepId: el.dataset.step, mode: 'library', q: '' }; S.focusAt = 'fm2-asset-q'; }
       return draw();
     }
@@ -1991,7 +2017,7 @@ function onClick(ev) {
   if (kind === 'tl-amount-clear') return run(() => setLinkWait(el.dataset.res, el.dataset.from, el.dataset.target, 'value', ''));
   if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'back') { if (S.sel) S.sel.stepId = null; return draw(); }
-  if (kind === 'empty') { if (S.sel) { S.sel = null; S.confirmRemove = null; draw(); } return; }   // a click anywhere on the map that is not a route, step or button closes the panel
+  if (kind === 'empty') { if (ev.target && ev.target.closest && ev.target.closest('#fm2-itempop')) return; if (S.sel) { S.sel = null; S.confirmRemove = null; draw(); } return; }   // a click anywhere on the map that is not a route, step or button closes the panel
   if (kind === 'open-resource') { const f = OL().openResourceModal; if (typeof f !== 'function') return run(async () => { throw new Error('The full resource view is not available.'); }); return f(el.dataset.res); }
   if (kind === 'remove-route') {
     const key = `${el.dataset.wf}|${el.dataset.res}`;
@@ -2080,7 +2106,7 @@ function onKey(ev) {
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
   if (ev.key === 'Enter' && ev.target && /^fm2-(newstage|newwf-.+)$/.test(ev.target.id || '')) { ev.preventDefault(); const b = ev.target.id === 'fm2-newstage' ? document.querySelector('[data-fm2="manage-add-stage"]') : ev.target.parentElement.querySelector('[data-fm2="manage-add-wf"]'); if (b) b.click(); return; }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'fm2-item-text') { ev.preventDefault(); const b = document.querySelector('[data-fm2="item-add"]'); if (b) b.click(); return; }
-  if (ev.key === 'Escape') { if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
+  if (ev.key === 'Escape') { if (S.itemPop) { S.itemPop = null; draw(); } else if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
 

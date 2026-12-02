@@ -186,12 +186,23 @@ export function stepItemsHtml(res, st, S, { ICON, BTN, CHIP, FIELD, SEC, LBL }) 
         <div style="display:flex;align-items:center;gap:6px;">${kindChip(KIND[i.kind] || KIND.note)}<input type="text" data-fm2="item-text" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" value="${esc(i.text)}" aria-label="${esc((KIND[i.kind] || KIND.note).label)} text" style="${FIELD}padding:5px 8px;${i.done ? 'text-decoration:line-through;' : ''}"></div>
         ${i.kind === 'action' && (i.who || i.due) ? `<div style="font-size:11px;opacity:.8;">${esc([i.who || '', i.due ? `due ${fmtDue(i.due)}` : ''].filter(Boolean).join(', '))}</div>` : ''}</div>
       <button type="button" data-fm2="item-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="Remove" style="${BTN}padding:3px 6px;">${ICON('trash-2', 13)}</button></div>`;
+  const chip = (t) => `<button type="button" data-fm2="item-suggest" data-text="${esc(t)}" style="padding:3px 8px;border:1px dashed var(--line);border-radius:99px;background:transparent;color:inherit;font:inherit;font-size:11px;opacity:.85;cursor:pointer;">${esc(t)}</button>`;
+  return `<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;border-bottom:1px solid var(--line);">
+    ${list.length ? list.map(row).join('') : '<div style="font-size:12px;opacity:.7;padding:6px 0;">Nothing yet. Add a question to ask, an action to assign, or a note.</div>'}</div>
+    <div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;" role="group" aria-label="What to add">${KINDS.map((k) => `<button type="button" data-fm2="item-kind" data-kind="${k.key}" aria-pressed="${kind === k.key}" style="${BTN}border-radius:99px;font-weight:700;${kind === k.key ? 'background:#f2b400;border-color:#f2b400;color:#14212b;' : ''}">${k.label}</button>`).join('')}</div>
+    ${kind === 'question' ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${['Who completes this step?', 'What tool is used for this?', 'What triggers this?', 'How often does this happen?', 'What does done look like?'].map(chip).join('')}</div>` : ''}
+    ${kind === 'action' ? `<div style="display:flex;flex-wrap:wrap;gap:6px;"><input id="fm2-item-who" type="text" value="${esc((S.itemDraft || {}).who || '')}" placeholder="Who" aria-label="Who owns the action" style="${FIELD}flex:1 1 120px;"><input id="fm2-item-due" type="date" value="${esc((S.itemDraft || {}).due || '')}" aria-label="Due date" style="${FIELD}flex:1 1 120px;"></div>` : ''}
+    <div style="display:flex;gap:8px;"><input id="fm2-item-text" type="text" value="${esc((S.itemDraft || {}).text || '')}" placeholder="${kind === 'question' ? 'Ask it the way you would in the session' : kind === 'action' ? 'What needs to be done' : 'Jot a note'}" aria-label="New ${kind}" style="${FIELD}flex:1;min-width:0;">
+    <button type="button" data-fm2="item-add" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}background:#0a7bbd;border-color:#0a7bbd;color:#fff;font-weight:700;padding:6px 16px;">Add</button></div></div>`;
+}
+
+// the step panel: a short summary with a button that opens the hover editor
+export function stepItemsSummaryHtml(res, st, { ICON, BTN, SEC }) {
+  const n = itemsOf(st).length, open = itemsOf(st).filter((i) => !i.done).length;
   return `<div style="${SEC}">Questions, actions and notes</div>
-    ${list.length ? `<div style="display:flex;flex-direction:column;gap:6px;">${list.map(row).join('')}</div>` : '<div style="font-size:12px;opacity:.7;">Nothing on this step yet.</div>'}
-    <div style="display:flex;flex-wrap:wrap;gap:6px;" role="group" aria-label="What to add">${KINDS.map((k) => `<button type="button" data-fm2="item-kind" data-kind="${k.key}" aria-pressed="${kind === k.key}" style="${BTN}${kind === k.key ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${k.sym} ${k.label}</button>`).join('')}</div>
-    <input id="fm2-item-text" type="text" value="${esc((S.itemDraft || {}).text || '')}" placeholder="${kind === 'question' ? 'Ask a question about this step' : kind === 'action' ? 'What needs to be done' : 'Jot a note'}" aria-label="New ${kind}" style="${FIELD}">
-    ${kind === 'action' ? `<div style="display:flex;flex-wrap:wrap;gap:6px;"><input id="fm2-item-who" type="text" value="${esc((S.itemDraft || {}).who || '')}" placeholder="Who" aria-label="Who owns the action" style="${FIELD}flex:1 1 140px;"><input id="fm2-item-due" type="date" value="${esc((S.itemDraft || {}).due || '')}" aria-label="Due date" style="${FIELD}flex:1 1 140px;"></div>` : ''}
-    <button type="button" data-fm2="item-add" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Add ${kind}</button>`;
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;opacity:.8;">${n ? `${n} on this step, ${open} open` : 'Nothing on this step yet.'}</span>
+    <button type="button" data-fm2="item-pop" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}">${ICON('message-square-plus', 13)} ${n ? 'Open' : 'Add'}</button></div>`;
 }
 
 // the step panel: assets on this step and the buttons to add one
