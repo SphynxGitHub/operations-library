@@ -752,7 +752,7 @@ function pathsPanel(route, lk = null) {
       ${p.nested.length ? `<button type="button" data-fm2="${K}all" ${A} data-path="${esc(p.key)}" ${lk && lk.locked ? 'disabled' : ''} style="${BTN}align-self:flex-start;margin-left:24px;border:0;padding:2px 4px;color:var(--accent);">Select all below</button>` : ''}
       ${on && leaf && !lk && p.ends.length ? `<div style="margin-left:24px;display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.95;">
         ${links.map((c) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">Continues to: ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}</span><button type="button" data-fm2="path-unlink" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('')}
-        <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button></div>` : ''}
+        <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue</button></div>` : ''}
     </div>`;
   }).join('');
   return `<div style="font-size:12px;font-weight:700;">${inLink ? `Which paths of ${esc(resName(route.res))} this link runs` : 'Paths on this route'}</div>
