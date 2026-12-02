@@ -341,6 +341,17 @@ function panelHtml(model) {
       return `<div style="display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line);border-radius:8px;">
         <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
           ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
+        ${l.cross && l.res ? (() => {
+          const live = (l.res.steps || []).filter((x) => x && !x.isArchived);
+          const paths = pathsOf(l.res, effOutFn, refSplitFn);
+          const opt = (id, t) => `<option value="${esc(id)}" ${l.step && String(l.step.id) === String(id) ? 'selected' : ''}>${esc(t)}</option>`;
+          return `<label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">Enters ${esc(l.res.name || 'the other resource')} at
+            <select data-fm2="link-entry" data-target="${esc(l.targetId)}" aria-label="Where this link enters the other resource" style="${FIELD}">
+              ${live[0] ? `<optgroup label="Start">${opt(live[0].id, 'The start of the resource')}</optgroup>` : ''}
+              ${paths.length ? `<optgroup label="A path">${paths.map((p) => opt(p.targetId, `${'\u00a0\u00a0'.repeat(p.depth)}${p.name}`)).join('')}</optgroup>` : ''}
+              <optgroup label="A specific step">${live.map((x, i) => opt(x.id, `${i + 1}. ${x.name || 'Untitled step'}`)).join('')}</optgroup>
+            </select></label>`;
+        })() : ''}
         ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${hiddenOf(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
@@ -645,6 +656,30 @@ async function setLinkRule(resId, stepId, targetId, rule) {
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
 
+// Re-points a link into another resource at a different step of that resource (the start, a path, or any step).
+async function setLinkEntry(resId, stepId, targetRef, entryId) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not change where the link enters: that step was not found.');
+  const old = String(targetRef); const k = OL()._refSplitIdx(old);
+  const target = (d.resources || []).find((r) => String(r.id) === old.substring(0, k));
+  if (!target) throw new Error('Could not change where the link enters: the other resource no longer exists.');
+  const entry = (target.steps || []).find((x) => x && !x.isArchived && String(x.id) === String(entryId));
+  if (!entry) throw new Error('Could not change where the link enters: that step no longer exists in the other resource.');
+  const ref = `${target.id}-${entry.id}`;
+  if (ref === old) return;
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === old);
+  if (!link) throw new Error('Could not change where the link enters: that link was not found on this step.');
+  if (out.some((l) => String(l.targetId) === ref)) throw new Error('This step already continues to that step.');
+  out.forEach((l) => { delete l._implicit; });
+  link.targetId = ref;
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
+
 async function removeLink(resId, stepId, targetId) { return removeLinks(resId, [stepId], targetId); }
 
 async function removeLinks(resId, stepIds, targetId) {
@@ -873,6 +908,7 @@ function onChange(ev) {
   const t = ev.target;
   if (!S.sel || S.sel.stepId == null) return;
   const { resId, stepId } = S.sel;
+  if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
   if (t.id === 'fm2-milestone') return run(() => setStepField(resId, stepId, 'milestone', !!t.checked));
