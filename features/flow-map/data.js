@@ -216,5 +216,6 @@ export function dataHtml(model, st) {
   const none = !model.withRefs && (st.dataTab || 'data') !== 'add' && (st.dataTab || 'data') !== 'gaps'
     ? `<div style="${BOX}background:#fdf0d5;border-color:#e0b861;"><b>No field connections are saved yet.</b><div style="${SUB}">Re-sync a Zap from Zapier and its fields appear here. Data added by hand shows already.</div></div>` : '';
   const body = { data: followTab, dest: destTab, add: addTab, gaps: gapsTab }[st.dataTab || 'data'](model, st);
-  return `<div style="display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px 0;"><div style="display:flex;flex-wrap:wrap;gap:6px;">${tabs}</div>${none}${body}</div>`;
+  const shows = [['showData', 'All data tags'], ['showAssets', 'References']].map(([k, t]) => pickBtn(`data-fm2="d-show" data-key="${k}"`, !!st[k], `${st[k] ? 'Hide' : 'Show'} ${t.toLowerCase()} on cards`)).join('');
+  return `<div style="display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px 0;"><div style="display:flex;flex-wrap:wrap;gap:6px;">${tabs}</div><div style="display:flex;flex-wrap:wrap;gap:6px;">${shows}</div>${none}${body}</div>`;
 }

@@ -46,6 +46,7 @@ const S = {
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   fold: {},
+  showAssets: true, showData: false,
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
   dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
@@ -202,7 +203,31 @@ const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
 
 // A step card as the mock-up draws it: the app in small type above the name, the people below.
-let _followKeys = null;
+let _followKeys = null, _followName = '';
+// What a step references (forms, emails, documents saved on it) and the data it handles, drawn as small chips on its card.
+function stepRefs(st) {
+  const d = project(), seen = new Set(), out = [];
+  const add = (id, name, kind) => {
+    const key = String(id || name || ''); if (!key || seen.has(key)) return; seen.add(key);
+    const lib = id ? (d.resources || []).find((r) => String(r.id) === String(id)) : null;
+    const label = String(name || (lib && lib.name) || '').trim();
+    if (label) out.push({ label, kind: String(kind || (lib && lib.type) || 'Reference') });
+  };
+  (st.links || []).forEach((l) => l && add(l.id, l.name, l.type));
+  (st.callouts || []).forEach((c) => c && c.libId && add(c.libId, c.name, c.kind));
+  return out;
+}
+function cardChips(route, st) {
+  const chips = [];
+  if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
+  const names = new Set();
+  if (S.showData) tagsOf(st).forEach((t) => names.add(t));
+  if (_followKeys && _followKeys.has(`${route.res.id}|${st.id}`) && _followName) names.add(_followName);
+  names.forEach((t) => chips.push({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
+  if (!chips.length) return '';
+  const shown = chips.slice(0, 3), more = chips.length - shown.length;
+  return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<span title="${esc(c.tip)}" style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</span>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
+}
 function treeCard(route, st, others, apps, owners) {
   const on = isSel(route, st.id);
   const hit = !!(_followKeys && _followKeys.has(`${route.res.id}|${st.id}`));
@@ -211,6 +236,7 @@ function treeCard(route, st, others, apps, owners) {
     ${apps.length ? `<div style="font-size:11px;color:#4a5a68;">${apps.map(esc).join(' &middot; ')}</div>` : ''}
     <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? ICON('flag', 12) : ''}<span>${esc(st.name || 'Untitled step')}</span></div>
     ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(m.res.name || 'Untitled resource')})`).join('; ')}</span></div>` : ''}
+    ${cardChips(route, st)}
     ${owners.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${owners.slice(0, 2).map((o) => `<span style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#e0eefa;color:#1f6fb5;">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
 }
@@ -650,7 +676,7 @@ async function setPaths(wfId, resId, nextTicked) {
 
 function draw() {
   _same = null;
-  try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; } catch (e) { _followKeys = null; }
+  try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; _followName = fe ? fe.name : ''; } catch (e) { _followKeys = null; }
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
@@ -1485,6 +1511,7 @@ function onClick(ev) {
     return run(async () => { await addRoute(pk.wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
   }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'd-show') { S[el.dataset.key] = !S[el.dataset.key]; return draw(); }
   if (kind === 'd-tab') { S.dataTab = el.dataset.tab; S.dataError = ''; return draw(); }
   if (kind === 'd-pick') { S.dataPick = el.dataset.id; S.dataSource = ''; S.dataDraft = ''; S.dataError = ''; return draw(); }
   if (kind === 'd-dest') { S.destPick = el.dataset.id; return draw(); }
