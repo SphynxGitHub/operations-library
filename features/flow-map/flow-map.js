@@ -962,7 +962,7 @@ function draw() {
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
-  root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
+  root.innerHTML = shell(`<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model), `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}`);
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
   if (S.tlTiming && S.view === 'timeline') { root.insertAdjacentHTML('beforeend', timingHtml()); const dg = root.querySelector('[data-fm2="tl-time-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
   if (S.manage) { root.insertAdjacentHTML('beforeend', manageHtml(model)); const dg = root.querySelector('[data-fm2="manage-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
@@ -976,6 +976,7 @@ function draw() {
   }
   if (S.itemPop && !(S.sel && String(S.sel.stepId) === String(S.itemPop.stepId) && String(S.sel.resId) === String(S.itemPop.resId))) S.itemPop = null;
   if (S.itemPop) { const ph = itemPopHtml(); if (ph) { root.insertAdjacentHTML('beforeend', ph); placeItemPop(); } else S.itemPop = null; }
+  root.querySelectorAll('textarea[data-fm2="item-text"]').forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
   if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
   if (window.lucide) window.lucide.createIcons();
 }
@@ -989,10 +990,10 @@ function headerHtml() {
       <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>`;
 }
 
-function shell(mapInner, panelInner) {
-  return `<style>${SCROLL_CSS}${TREE_CSS}${ADD_CSS}</style>${headerHtml()}
+function shell(mapInner, panelInner, bar = '') {
+  return `<style>${SCROLL_CSS}${TREE_CSS}${ADD_CSS}</style>${headerHtml()}${bar ? `<div id="fm2-bar" style="flex:0 0 auto;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:20;">${bar}</div>` : ''}
     <div style="flex:1;min-height:0;display:flex;">
-      <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
+      <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:4px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
     </div>`;
 }
@@ -2113,6 +2114,7 @@ function onClick(ev) {
 }
 
 function onInput(ev) {
+  if (ev.target && ev.target.tagName === 'TEXTAREA' && ev.target.dataset && ev.target.dataset.fm2 === 'item-text') { ev.target.style.height = 'auto'; ev.target.style.height = ev.target.scrollHeight + 'px'; }
   if (S.mode === 'plan') { planUI.onInput(ev); return; }
   const t = ev.target;
   if (t && /^fm2-(newstage|newwf-.+)$/.test(t.id || '')) { S.manageDraft = { ...(S.manageDraft || {}), [t.id.slice(4)]: t.value }; return; }
@@ -2191,6 +2193,7 @@ function onDragEnd() { S.drag = null; document.querySelectorAll('[data-fm2="mana
 function onKey(ev) {
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
   if (ev.key === 'Enter' && ev.target && /^fm2-(newstage|newwf-.+)$/.test(ev.target.id || '')) { ev.preventDefault(); const b = ev.target.id === 'fm2-newstage' ? document.querySelector('[data-fm2="manage-add-stage"]') : ev.target.parentElement.querySelector('[data-fm2="manage-add-wf"]'); if (b) b.click(); return; }
+  if (ev.key === 'Enter' && !ev.shiftKey && ev.target && ev.target.dataset && ev.target.dataset.fm2 === 'item-text') { ev.preventDefault(); ev.target.blur(); return; }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'fm2-item-text') { ev.preventDefault(); const b = document.querySelector('[data-fm2="item-add"]'); if (b) b.click(); return; }
   if (ev.key === 'Escape') { if (S.printMenu) { S.printMenu = false; draw(); } else if (S.itemPop) { S.itemPop = null; draw(); } else if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }

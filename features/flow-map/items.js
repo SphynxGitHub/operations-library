@@ -69,6 +69,7 @@ export function itemsText(entries, title = 'Questions and Action Items') {
 }
 
 // ---- writing ---------------------------------------------------------------------------------------------------
+const addedBy = (i) => { const d = fmtDue(String(i.createdAt || '').slice(0, 10)); const who = i.author ? `Added by ${i.author}` : 'Added'; return i.author || d ? `${who}${d ? `${i.author ? ', ' : ' '}${d}` : ''}` : ''; };
 const today = () => new Date().toISOString().slice(0, 10);
 function find(project, resId, stepId) {
   const res = (project().resources || []).find((r) => String(r.id) === String(resId));
@@ -183,7 +184,8 @@ export function stepItemsHtml(res, st, S, { ICON, BTN, CHIP, FIELD, SEC, LBL }) 
   const row = (i) => `<div style="display:flex;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;${i.done ? 'opacity:.6;' : ''}">
       <button type="button" data-fm2="item-done" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="${i.done ? 'Mark open again' : 'Mark done'}" style="${BTN}padding:3px 6px;">${ICON(i.done ? 'check-square' : 'square', 14)}</button>
       <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
-        <div style="display:flex;align-items:center;gap:6px;">${kindChip(KIND[i.kind] || KIND.note)}<input type="text" data-fm2="item-text" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" value="${esc(i.text)}" aria-label="${esc((KIND[i.kind] || KIND.note).label)} text" style="${FIELD}padding:5px 8px;${i.done ? 'text-decoration:line-through;' : ''}"></div>
+        <div style="display:flex;align-items:flex-start;gap:6px;">${kindChip(KIND[i.kind] || KIND.note)}<textarea rows="1" data-fm2="item-text" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="${esc((KIND[i.kind] || KIND.note).label)} text" style="${FIELD}padding:5px 8px;min-height:0;resize:none;overflow:hidden;line-height:1.35;${i.done ? 'text-decoration:line-through;' : ''}">${esc(i.text)}</textarea></div>
+        ${addedBy(i) ? `<div style="font-size:11px;opacity:.65;padding-left:26px;">${esc(addedBy(i))}</div>` : ''}
         ${i.kind === 'action' && (i.who || i.due) ? `<div style="font-size:11px;opacity:.8;">${esc([i.who || '', i.due ? `due ${fmtDue(i.due)}` : ''].filter(Boolean).join(', '))}</div>` : ''}</div>
       <button type="button" data-fm2="item-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(i.id)}" aria-label="Remove" style="${BTN}padding:3px 6px;">${ICON('trash-2', 13)}</button></div>`;
   const chip = (t) => `<button type="button" data-fm2="item-suggest" data-text="${esc(t)}" style="padding:3px 8px;border:1px dashed var(--line);border-radius:99px;background:transparent;color:inherit;font:inherit;font-size:11px;opacity:.85;cursor:pointer;">${esc(t)}</button>`;
@@ -266,7 +268,8 @@ export function itemsViewHtml(model, S, { ICON, BTN }) {
       <button type="button" data-fm2="item-done" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" data-id="${esc(e.item.id)}" aria-pressed="${!!e.item.done}" aria-label="${e.item.done ? 'Mark open again' : 'Mark done'}" style="${BTN}padding:3px 6px;">${ICON(e.item.done ? 'check-square' : 'square', 14)}</button>
       <span style="min-width:28px;font-size:11px;font-weight:800;opacity:.7;padding-top:6px;">${esc(e.label)}</span>
       <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
-        <input type="text" data-fm2="item-text" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" data-id="${esc(e.item.id)}" value="${esc(e.item.text)}" aria-label="${esc(e.label)} text" style="width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:var(--text-main);font:inherit;font-size:13px;${e.item.done ? 'text-decoration:line-through;' : ''}">
+        <textarea rows="1" data-fm2="item-text" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" data-id="${esc(e.item.id)}" aria-label="${esc(e.label)} text" style="resize:none;overflow:hidden;line-height:1.35;width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:var(--text-main);font:inherit;font-size:13px;${e.item.done ? 'text-decoration:line-through;' : ''}">${esc(e.item.text)}</textarea>
+        ${addedBy(e.item) ? `<div style="font-size:11px;opacity:.65;">${esc(addedBy(e.item))}</div>` : ''}
         <div style="font-size:11px;opacity:.75;display:flex;flex-wrap:wrap;gap:8px;"><span>${esc(e.res.name || 'Untitled resource')} &rsaquo; ${esc(e.step.name || 'Untitled step')}</span>${e.workflow ? `<span>${esc(e.workflow)}</span>` : ''}${e.kind === 'action' && (e.item.who || e.item.due) ? `<span>${esc([e.item.who || '', e.item.due ? `due ${fmtDue(e.item.due)}` : ''].filter(Boolean).join(', '))}</span>` : ''}</div></div>
       <button type="button" data-fm2="item-jump" data-wf="" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" style="${BTN}">Go to step</button>
       <button type="button" data-fm2="item-remove" data-res="${esc(e.res.id)}" data-step="${esc(e.step.id)}" data-id="${esc(e.item.id)}" aria-label="Remove ${esc(e.label)}" style="${BTN}padding:3px 6px;">${ICON('trash-2', 13)}</button></div>`;
