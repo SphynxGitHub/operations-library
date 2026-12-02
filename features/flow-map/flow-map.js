@@ -833,6 +833,8 @@ function planShell(inner) {
 
 const planUI = createPlanUI({
   esc, ICON, BTN, CHIP, project, save: () => save(), redraw: () => draw(), getPlan: () => S.plan,
+  people: () => { const o = []; (project().resources || []).forEach((r) => (r.steps || []).forEach((s) => ownersOf(s).forEach((n) => { if (!o.includes(n)) o.push(n); }))); return o; },
+  tags: () => { try { return dataModel(project()).catalog.filter((e) => e.status !== 'unnamed').map((e) => e.name); } catch (e) { return []; } },
 });
 
 // ---- links to another resource ------------------------------------------------------------------------------------------
@@ -1835,6 +1837,7 @@ export function openFlowMap2() {
   root.addEventListener('change', onChange);
   root.addEventListener('input', onInput);
   root.addEventListener('keydown', onKey);
+  ['keyup', 'mouseup', 'focusin'].forEach((t) => root.addEventListener(t, (ev) => { if (S.mode === 'plan') planUI.onCursor(ev); }));
   document.body.appendChild(root);
   placeRoot();
   const onResize = () => placeRoot();

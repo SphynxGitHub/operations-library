@@ -24,7 +24,7 @@ const rand = () => Math.random().toString(36).slice(2, 10);
 export const PLAN_TYPE = 'Planned process';
 
 export function emptyPlan() {
-  return { text: '', name: '', draftId: '', confirmed: {}, view: 'flow', msg: null, openAsk: '', deleteAsk: '', clearAsk: false };
+  return { text: '', name: '', draftId: '', confirmed: {}, view: 'flow', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], cursor: null };
 }
 
 // ---- parsing -------------------------------------------------------------------------------------------------------------
@@ -206,6 +206,7 @@ const EXAMPLE = 'Send intake form @Jen #Client intake form\nAdvisor reviews resp
 
 export function createPlanUI(deps) {
   const { esc, ICON, BTN, CHIP, project, save, redraw, getPlan } = deps;
+  const peopleOf = deps.people || (() => []), tagsOfApp = deps.tags || (() => []);
   const FIELD = 'width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;';
   const parsedNow = () => { const p = getPlan(); const d = project(); return parsePlan(p.text, p.confirmed, knownResources(d, p.draftId)); };
 
@@ -267,6 +268,63 @@ export function createPlanUI(deps) {
     }).join('');
   }
 
+  // ---- typing help: @ people, # resources, * data tags (as in the mock-up) -----------------------------------------------------
+  const SYM = {
+    '@': { rx: /(^|\s)@([^@#+*]*)$/, key: 'people', ask: 'Who?', add: 'Saved for this plan' },
+    '#': { rx: /(^|\s)#([^#@+*]*)$/, key: 'resources', ask: 'Resource?', add: 'Goes on the still-to-build list' },
+    '*': { rx: /(^|[\s,])\*([^*@#+]*)$/, key: 'tags', ask: 'Data tag?', add: 'New data tag' },
+  };
+  // what is being typed at the cursor: { sym, typed, at (where the symbol is), pos }, or null
+  function typingAt(p) {
+    const v = String(p.text || ''); const pos = p.cursor == null ? v.length : Math.min(p.cursor, v.length);
+    const ls = v.lastIndexOf('\n', pos - 1) + 1, before = v.slice(ls, pos);
+    for (const sym of ['@', '#', '*']) {
+      const m = SYM[sym].rx.exec(before);
+      if (m) return { sym, typed: m[2].replace(/^\s+/, '').replace(/\s+$/, ''), at: ls + m.index + m[1].length, pos, line: v.slice(0, pos).split('\n').length - 1 };
+    }
+    return null;
+  }
+  function suggestions(p, t) {
+    const d = project(), parsed = parsePlan(p.text, p.confirmed, knownResources(d, p.draftId));
+    const pool = []; const addPool = (name, sub) => { if (name && !pool.some((x) => x.t.toLowerCase() === name.toLowerCase())) pool.push({ t: name, sub }); };
+    const others = parsed.rows.filter((r) => r.line !== t.line);
+    if (t.sym === '@') { others.forEach((r) => addPool(r.who, 'Used in this plan')); (p.people || []).forEach((w) => addPool(w, 'Added by you')); peopleOf().forEach((w) => addPool(w, 'Owner on a step in the app')); }
+    else if (t.sym === '*') { others.forEach((r) => r.tags.forEach((x) => addPool(x, 'Used in this plan'))); (p.tags || []).forEach((w) => addPool(w, 'Added by you')); tagsOfApp().forEach((w) => addPool(w, 'Data tag in the app')); }
+    else { others.forEach((r) => r.resList.forEach((x) => addPool(x.t, 'Used in this plan'))); (p.resources || []).forEach((w) => addPool(w, 'Added by you, still to build')); Object.values(knownResources(d, p.draftId)).forEach((w) => addPool(w, 'Resource in the app')); }
+    const q = t.typed.toLowerCase();
+    return { pool, matches: pool.filter((w) => w.t.toLowerCase().includes(q)) };
+  }
+  function suggestHtml() {
+    const p = getPlan(); const t = typingAt(p);
+    if (!t || p.closedAt === t.at) return '';
+    const { pool, matches } = suggestions(p, t);
+    const btn = (name, sub, add) => `<button type="button" data-fm2="plan-pick" data-name="${esc(name)}" data-add="${add ? '1' : ''}" style="${BTN}justify-content:flex-start;text-align:left;${add ? 'background:var(--accent);border-color:var(--accent);color:#ffffff;' : ''}"><span style="min-width:0;overflow-wrap:anywhere;">${add ? 'Add new: ' : ''}${esc(name)}</span>${sub ? `<span style="font-size:11px;opacity:.75;margin-left:8px;">${esc(sub)}</span>` : ''}</button>`;
+    const rows = matches.slice(0, 12).map((w) => btn(w.t, w.sub, false));
+    const more = matches.length > 12 ? `<div style="font-size:12px;opacity:.75;">${matches.length - 12} more. Keep typing to narrow.</div>` : '';
+    const addNew = t.typed && !pool.some((w) => w.t.toLowerCase() === t.typed.toLowerCase()) ? btn(t.typed, SYM[t.sym].add, true) : '';
+    if (!rows.length && !addNew) return '';
+    return `<div role="group" aria-label="${SYM[t.sym].ask}" style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;"><div style="font-size:12px;font-weight:700;">${SYM[t.sym].ask}</div>${rows.join('')}${more}${addNew}</div>`;
+  }
+  function refreshSuggest() { const box = document.getElementById('fm2-plan-suggest'); if (box) box.innerHTML = suggestHtml(); }
+  function pickSuggestion(name, add) {
+    const p = getPlan(); const t = typingAt(p); const ta = document.getElementById('fm2-plan-text');
+    if (!t || !ta) return;
+    const close = /\s/.test(name) || t.sym !== '@' ? t.sym : '';
+    const ins = `${t.sym}${name}${close} `;
+    if (add) { const key = SYM[t.sym].key; p[key] = (p[key] || []).concat(name); }
+    const text = p.text.slice(0, t.at) + ins + p.text.slice(t.pos);
+    const at = t.at + ins.length;
+    ta.value = text; ta.focus(); ta.setSelectionRange(at, at);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    p.closedAt = t.at; refreshSuggest();
+  }
+  function onCursor(ev) {
+    const ta = ev.target;
+    if (!ta || ta.id !== 'fm2-plan-text') return false;
+    const p = getPlan(); p.cursor = ta.selectionStart; refreshSuggest();
+    return true;
+  }
+
   function screen() {
     const p = getPlan();
     const open = p.draftId ? draftsOf(project()).find((r) => String(r.id) === String(p.draftId)) : null;
@@ -282,6 +340,7 @@ export function createPlanUI(deps) {
         <div style="flex:0 0 42%;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow-y:auto;border-right:1px solid var(--line);">
           <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d</b> or <b>+1w</b> the wait after the step before. Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
           <textarea id="fm2-plan-text" spellcheck="false" aria-label="Plan text" placeholder="Send intake form @Jen" style="${FIELD}min-height:240px;flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5;resize:vertical;">${esc(p.text)}</textarea>
+          <div id="fm2-plan-suggest">${suggestHtml()}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" data-fm2="plan-example" style="${BTN}">Fill in an example</button>
             <button type="button" data-fm2="plan-clear" style="${BTN}">${p.clearAsk ? 'Click again to clear everything typed' : 'Clear this plan'}</button></div>
@@ -298,6 +357,7 @@ export function createPlanUI(deps) {
   // returns true when the click was a plan action
   function onClick(kind, el) {
     const p = getPlan();
+    if (kind === 'plan-pick') { pickSuggestion(el.dataset.name, !!el.dataset.add); return true; }
     if (kind === 'plan-view') { p.view = el.dataset.view; redraw(); return true; }
     if (kind === 'plan-confirm') { const k = el.dataset.key; if (!k) return true; if (p.confirmed[k]) delete p.confirmed[k]; else p.confirmed[k] = true; redraw(); return true; }
     if (kind === 'plan-example') { p.text = EXAMPLE; redraw(); return true; }
@@ -328,7 +388,9 @@ export function createPlanUI(deps) {
     const t = ev.target; const p = getPlan();
     if (t.id === 'fm2-plan-text') {
       p.text = t.value; p.clearAsk = false;
+      p.cursor = t.selectionStart; p.closedAt = null;
       const box = document.getElementById('fm2-plan-preview'); if (box) box.innerHTML = previewHtml();
+      refreshSuggest();
       return true;
     }
     if (t.id === 'fm2-plan-name') { p.name = t.value; return true; }
@@ -356,5 +418,5 @@ export function createPlanUI(deps) {
     return false;
   }
 
-  return { screen, onClick, onInput, onKey, previewHtml };
+  return { screen, onClick, onInput, onKey, onCursor, previewHtml, suggestHtml };
 }
