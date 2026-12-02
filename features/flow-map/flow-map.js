@@ -356,8 +356,8 @@ function treeBody(route, ctx) {
         ? `<div class="fm2t-kid">${lab(c.rule)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
         : `<div class="fm2t-kid">${lab(c.rule)}${box}</div>`);
     });
-    // The end of a path with nothing after it: while this route is open, a dashed box offers to continue into another resource.
-    if (!kids.length && S.sel && String(S.sel.wfId) === String(route.wf.id) && String(S.sel.resId) === String(route.res.id)) {
+    // The end of a path with nothing after it: a dashed box offers to continue into another resource.
+    if (!kids.length) {
       kids.push(`<div class="fm2t-kid"><button type="button" data-fm2="add-link" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(n.step.id)}" style="width:${NODE_W}px;box-sizing:border-box;min-height:44px;border:2px dashed #0f6f68;border-radius:8px;background:#ffffff;color:#0f6f68;font:inherit;font-size:12px;font-weight:600;cursor:pointer;">+ Continue</button></div>`);
     }
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
