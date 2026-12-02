@@ -214,10 +214,12 @@ export function createPlanUI(deps) {
     const bg = r.q ? 'rgba(245,184,0,0.14)' : r.branch ? 'rgba(127,127,127,0.10)' : 'rgba(127,127,127,0.05)';
     const border = r.ok || r.q || r.branch ? '1px solid var(--line)' : '1px dashed var(--line)';
     return `<div style="margin-left:${r.depth * 22}px;margin-top:6px;padding:8px 10px;border-radius:8px;border:${border};background:${bg};">
-      <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
-        <span style="opacity:.6;font-size:11px;min-width:18px;">${r.n}</span>
-        <span style="min-width:0;flex:1;overflow-wrap:anywhere;">${r.q ? '? ' : ''}${esc(r.name || '(no name yet)')}${r.branch ? ' (branch)' : ''}</span>
-        ${!r.q && !r.branch && r.name ? `<button type="button" data-fm2="plan-confirm" data-key="${esc(r.key)}" aria-pressed="${r.ok}" style="${BTN}padding:2px 8px;${r.ok ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${r.ok ? 'Confirmed' : 'Not confirmed'}</button>` : ''}
+      <div style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:18px;">
+          <span style="opacity:.6;font-size:11px;">${r.n}</span>
+          ${!r.q && !r.branch && r.name ? `<button type="button" data-fm2="plan-confirm" data-key="${esc(r.key)}" aria-pressed="${r.ok}" aria-label="${r.ok ? 'Confirmed' : 'Not confirmed'}" title="${r.ok ? 'Confirmed (click to undo)' : 'Not confirmed (click to confirm)'}" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:6px;border:1px solid var(--line);background:transparent;cursor:pointer;color:inherit;opacity:.7;${r.ok ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);opacity:1;' : ''}">${ICON(r.ok ? 'square-check' : 'square', 14)}</button>` : ''}
+        </div>
+        <span style="min-width:0;flex:1;overflow-wrap:break-word;word-break:normal;">${r.q ? '? ' : ''}${esc(r.name || '(no name yet)')}${r.branch ? ' (branch)' : ''}</span>
       </div>
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
@@ -454,20 +456,15 @@ export function drawLaneLines(root) {
   const cells = [...g.querySelectorAll('[data-lane-n]')].sort((a, b) => a.dataset.laneN - b.dataset.laneN);
   if (cells.length < 2) return;
   const gr = g.getBoundingClientRect(), cols = g.dataset.flip === '1', NS = 'http://www.w3.org/2000/svg';
-  let d = '';
+  const segs = [];
   for (let i = 0; i < cells.length - 1; i++) {
     const a = (cells[i].querySelector('div:last-child') || cells[i]).getBoundingClientRect(), b = (cells[i + 1].querySelector('div:last-child') || cells[i + 1]).getBoundingClientRect();
-    if (cols) { const x1 = a.left + a.width / 2 - gr.left, y1 = a.bottom - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top, m = (y1 + y2) / 2; d += `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2 - 5} `; }
-    else { const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left - gr.left, y2 = b.top + b.height / 2 - gr.top, m = (x1 + x2) / 2; d += `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2 - 5},${y2} `; }
+    if (cols) { const x1 = a.left + a.width / 2 - gr.left, y1 = a.bottom - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top; segs.push(`M${x1},${y1} L${x2},${y2}`); }
+    else { const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left - gr.left, y2 = b.top + b.height / 2 - gr.top; segs.push(`M${x1},${y1} L${x2},${y2}`); }
   }
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'fm2-lane-svg'); svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('style', `position:absolute;left:0;top:0;width:${g.scrollWidth}px;height:${g.scrollHeight}px;pointer-events:none;overflow:visible;`);
-  svg.innerHTML = '<defs><marker id="fm2-lane-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--accent)"/></marker></defs>';
-  const p = document.createElementNS(NS, 'path');
-  p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'var(--accent)'); p.setAttribute('stroke-width', '1.6'); p.setAttribute('marker-end', 'url(#fm2-lane-ah)');
-  // one marker per segment: split the path so every arrow gets a head
-  svg.appendChild(p);
-  d.trim().split(/ (?=M)/).forEach((seg, i) => { if (i === 0) { p.setAttribute('d', seg); return; } const q = p.cloneNode(); q.setAttribute('d', seg); svg.appendChild(q); });
+  segs.forEach((d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'var(--accent)'); p.setAttribute('stroke-width', '1.6'); svg.appendChild(p); });
   g.appendChild(svg);
 }
