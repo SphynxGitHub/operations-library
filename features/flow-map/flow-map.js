@@ -175,15 +175,18 @@ function splitsInto(wf, resId) {
   return out;
 }
 const wfLabel = (wfId) => { const d = project(); const w = (d.workflows || []).find((x) => String(x.id) === String(wfId)); const st = w && (d.stages || []).find((x) => String(x.id) === String(w.stageId)); return w ? `${st ? st.name : 'Stage'} > ${w.name || 'Workflow'}` : 'another workflow'; };
+// Everything that can follow a step, through any number of links (what "everything after it" means for a move point).
+function movedBy(route) {
+  const g = stepGraph(route.res); const moved = new Map();   // stepId -> workflow it moved to
+  splitsFrom(route.wf, route.res.id).forEach((rec) => reachFrom(g, [String(rec.stepId)], null).forEach((id) => { if (!moved.has(id)) moved.set(id, String(rec.toWf)); }));
+  return moved;
+}
 function splitHidden(route) {
-  const hide = new Set(); const g = stepGraph(route.res);
-  splitsFrom(route.wf, route.res.id).forEach((rec) => {   // moved away: the step and what only it leads to
-    const sid = String(rec.stepId); const below = reachFrom(g, [sid], null); const other = reachFrom(g, g.entries, sid);
-    below.forEach((id) => { if (!other.has(id)) hide.add(id); });
-  });
+  const hide = new Set(movedBy(route).keys());   // moved away: the step and everything after it
   const into = splitsInto(route.wf, route.res.id);
-  if (into.length) {   // moved here: only the step and what follows it
-    const keep = new Set(); into.forEach(({ rec }) => reachFrom(g, [String(rec.stepId)], null).forEach((id) => keep.add(id)));
+  if (into.length) {   // moved here: the step and everything that follows it
+    const g = stepGraph(route.res); const keep = new Set();
+    into.forEach(({ rec }) => reachFrom(g, [String(rec.stepId)], null).forEach((id) => keep.add(id)));
     (route.res.steps || []).forEach((x) => { if (x && !keep.has(String(x.id))) hide.add(String(x.id)); });
   }
   return hide;
@@ -280,13 +283,12 @@ function treeBody(route, ctx) {
       }
       kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}${node(k.key)}</div>`);
     });
-    const sp = splitsFrom(route.wf, route.res.id);
-    if (sp.length) effOutFn(n.step, route.res).forEach((l) => {   // a link into a step that moved to another workflow
+    const moved = splitsFrom(route.wf, route.res.id).length ? movedBy(route) : null;
+    if (moved) effOutFn(n.step, route.res).forEach((l) => {   // a link into a step that moved to another workflow
       const ref = String(l.targetId); const k = refSplitFn(ref); if (k < 0 || ref.substring(0, k) !== String(route.res.id)) return;
-      sp.filter((r) => String(r.stepId) === ref.substring(k + 1)).forEach((r) => {
-        const rl = String(l.rule || '').trim();
-        kids.push(`<div class="fm2t-kid">${rl ? label(rl) : ''}<button type="button" data-fm2="jump" data-wf="${esc(r.toWf)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(r.toWf))}</button></div>`);
-      });
+      const to = moved.get(ref.substring(k + 1)); if (!to) return;
+      const rl = String(l.rule || '').trim();
+      kids.push(`<div class="fm2t-kid">${rl ? label(rl) : ''}<button type="button" data-fm2="jump" data-wf="${esc(to)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
