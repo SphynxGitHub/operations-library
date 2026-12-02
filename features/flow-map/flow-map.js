@@ -31,6 +31,7 @@ import { esc } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
 import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
+import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
 const OL = () => window.OL;
@@ -45,6 +46,7 @@ const S = {
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   fold: {},
+  dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -199,10 +201,12 @@ const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
 
 // A step card as the mock-up draws it: the app in small type above the name, the people below.
+let _followKeys = null;
 function treeCard(route, st, others, apps, owners) {
   const on = isSel(route, st.id);
+  const hit = !!(_followKeys && _followKeys.has(`${route.res.id}|${st.id}`));
   return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
-      style="box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:8px;border:${on ? '2px solid var(--accent)' : '1px solid #b7c3cc'};background:${on ? '#e6f4fb' : '#ffffff'};color:#14212b;font-size:12px;line-height:15px;overflow-wrap:anywhere;">
+      style="box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:8px;border:${on ? '2px solid var(--accent)' : hit ? '2px solid #b7791f' : '1px solid #b7c3cc'};background:${on ? '#e6f4fb' : hit ? '#fff4d6' : '#ffffff'};color:#14212b;font-size:12px;line-height:15px;overflow-wrap:anywhere;">
     ${apps.length ? `<div style="font-size:11px;color:#4a5a68;">${apps.map(esc).join(' &middot; ')}</div>` : ''}
     <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? ICON('flag', 12) : ''}<span>${esc(st.name || 'Untitled step')}</span></div>
     ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(m.res.name || 'Untitled resource')})`).join('; ')}</span></div>` : ''}
@@ -391,6 +395,7 @@ let _views = null;
 const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
 
 function mapHtml(model) {
+  if (S.view === 'data') return dataHtml(dataModel(project()), S);
   if (S.stage === '__overview') return overview(model);
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
   if (S.view === 'timeline') return views().timelineHtml(list);
@@ -618,6 +623,7 @@ async function setPaths(wfId, resId, nextTicked) {
 
 function draw() {
   _same = null;
+  try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; } catch (e) { _followKeys = null; }
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
@@ -635,7 +641,7 @@ function draw() {
   const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
   const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages'], ...model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name])]
     .map(([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`).join('');
-  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3']]
+  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
     + `<button type="button" data-fm2="plan-enter" style="${BTN}margin-left:8px;">${ICON('pencil-line', 13)} Plan a process</button>`;
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
@@ -823,6 +829,51 @@ async function addSameLink(resId, stepId, toStepId) {
   out.push({ targetId, type: 'next', types: ['next'], rule: '' });
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
+
+// ---- Data tab: names and hand entries ------------------------------------------------------------------------------------
+async function nameSources(srcIds, name) {
+  const text = String(name || '').trim();
+  if (!text) throw new Error('Type a name first.');
+  const model = dataModel(project());
+  const same = model.catalog.find((c) => c.name.toLowerCase() === text.toLowerCase() && c.status === 'approved');
+  const use = same ? same.name : text;
+  const snap = [];
+  srcIds.forEach((sid) => {
+    const s = model.sources[sid];
+    if (!s) throw new Error('Could not name it: that source was not found.');
+    snap.push([s.res, s.res.dataNames ? JSON.parse(JSON.stringify(s.res.dataNames)) : undefined]);
+    s.res.dataNames = { ...(s.res.dataNames || {}), [`${s.step.zap.stepId}|${s.path}`]: use };
+  });
+  try { await save(); } catch (e) { snap.forEach(([r, v]) => { if (v === undefined) delete r.dataNames; else r.dataNames = v; }); throw e; }
+  return use;
+}
+async function clearName(srcId) {
+  const s = dataModel(project()).sources[srcId];
+  if (!s) throw new Error('Could not remove the name: that source was not found.');
+  const before = s.res.dataNames ? JSON.parse(JSON.stringify(s.res.dataNames)) : undefined;
+  const next = { ...(s.res.dataNames || {}) }; delete next[`${s.step.zap.stepId}|${s.path}`];
+  s.res.dataNames = next;
+  try { await save(); } catch (e) { if (before === undefined) delete s.res.dataNames; else s.res.dataNames = before; throw e; }
+}
+async function addHandEntry(a) {
+  const name = String(a.name || '').trim();
+  const res = (project().resources || []).find((r) => String(r.id) === String(a.res));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(a.step));
+  if (!st || !name) throw new Error('Pick a step and type the data name.');
+  const model = dataModel(project());
+  const same = model.catalog.find((c) => c.name.toLowerCase() === name.toLowerCase() && c.status !== 'unnamed');
+  const before = st.datapoints ? JSON.parse(JSON.stringify(st.datapoints)) : undefined;
+  st.datapoints = [...(st.datapoints || []), { name: same ? same.name : name, action: DATA_ACTIONS.includes(a.action) ? a.action : 'Collects', to: String(a.to || '').trim(), byMap: true }];
+  try { await save(); } catch (e) { if (before === undefined) delete st.datapoints; else st.datapoints = before; throw e; }
+}
+async function removeHandEntry(resId, stepId, index) {
+  const res = (project().resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st || !st.datapoints || !st.datapoints[index]) throw new Error('Could not remove it: that entry was not found.');
+  const before = JSON.parse(JSON.stringify(st.datapoints));
+  st.datapoints = st.datapoints.filter((_, i) => i !== index);
+  try { await save(); } catch (e) { st.datapoints = before; throw e; }
 }
 
 async function setLinkRule(resId, stepId, targetId, rule) {
@@ -1320,6 +1371,31 @@ function onClick(ev) {
     return run(async () => { await addRoute(pk.wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
   }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'd-tab') { S.dataTab = el.dataset.tab; S.dataError = ''; return draw(); }
+  if (kind === 'd-pick') { S.dataPick = el.dataset.id; S.dataSource = ''; S.dataDraft = ''; S.dataError = ''; return draw(); }
+  if (kind === 'd-dest') { S.destPick = el.dataset.id; return draw(); }
+  if (kind === 'd-follow') { S.follow = S.follow === el.dataset.id ? '' : el.dataset.id; if (S.follow) { S.view = 'steps'; } return draw(); }
+  if (kind === 'd-rename') { const s = dataModel(project()).sources[el.dataset.src]; S.dataSource = el.dataset.src; S.dataDraft = s && s.approved ? s.approved : ''; S.dataError = ''; return draw(); }
+  if (kind === 'd-cancel') { S.dataSource = ''; S.dataError = ''; return draw(); }
+  if (kind === 'd-approve' || kind === 'd-approve-twins') {
+    const m0 = dataModel(project()); const s0 = m0.sources[el.dataset.src];
+    const ids = [el.dataset.src].concat(kind === 'd-approve-twins' && s0 ? Object.values(m0.sources).filter((o) => o.id !== s0.id && o.path === s0.path && !o.approved).map((o) => o.id) : []);
+    return run(async () => {
+      try { const use = await nameSources(ids, S.dataDraft); S.dataSource = ''; S.dataError = ''; S.dataPick = `n:${use.toLowerCase()}`; if (S.follow) S.follow = S.dataPick; draw(); }
+      catch (e) { S.dataError = e.message || String(e); draw(); }
+    });
+  }
+  if (kind === 'd-clear') return run(async () => { await clearName(el.dataset.src); S.dataPick = ''; S.follow = ''; S.dataSource = ''; draw(); });
+  if (kind === 'd-add-res') { S.add = { ...S.add, res: el.dataset.id, step: '' }; S.dataError = ''; return draw(); }
+  if (kind === 'd-add-step') { S.add = { ...S.add, step: el.dataset.id }; S.dataError = ''; return draw(); }
+  if (kind === 'd-add-action') { S.add = { ...S.add, action: el.dataset.id }; return draw(); }
+  if (kind === 'd-add-save') {
+    return run(async () => {
+      try { await addHandEntry(S.add); S.add = { ...S.add, name: '', to: '' }; S.dataError = ''; draw(); }
+      catch (e) { S.dataError = e.message || String(e); draw(); }
+    });
+  }
+  if (kind === 'd-hand-remove') return run(async () => { await removeHandEntry(el.dataset.res, el.dataset.step, Number(el.dataset.index)); S.follow = ''; draw(); });
   if (kind === 'view') { S.view = el.dataset.view; return draw(); }
   if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
@@ -1341,6 +1417,14 @@ function onInput(ev) {
     const tmp = document.createElement('div'); tmp.innerHTML = placeHtml();
     const list = document.getElementById('fm2-place-results'), nl = tmp.querySelector('#fm2-place-results'); if (list && nl) list.innerHTML = nl.innerHTML;
     const btn = document.querySelector('[data-fm2="place-confirm"]'), nb = tmp.querySelector('[data-fm2="place-confirm"]'); if (btn && nb) btn.replaceWith(nb);
+    return;
+  }
+  if (t && t.id === 'fm2-data-name') { S.dataDraft = t.value; return; }
+  if (t && t.id === 'fm2-add-name') { S.add.name = t.value; return; }
+  if (t && t.id === 'fm2-add-to') { S.add.to = t.value; return; }
+  if (t && t.id === 'fm2-data-q') {   // redraw the tab, then put the cursor back in the search box
+    S.dataSearch = t.value; const at = t.selectionStart; draw();
+    const q = document.getElementById('fm2-data-q'); if (q) { q.focus(); try { q.setSelectionRange(at, at); } catch (e) { /* not a text field */ } }
     return;
   }
   if (!S.picker || !t || t.id !== 'fm2-pick-q') return;

@@ -61,6 +61,36 @@ function cleanAppName(app) {
 const mapping = (step, field) => (step.mappings || []).find((m) => m.field === field);
 const mappingValue = (step, field) => { const m = mapping(step, field); return m ? String(m.value) : undefined; };
 
+// Every place a step's fields pull a value out of an earlier step: [{ field, from: <zap step id>, path: 'a__b', check }].
+// `check` is true when the value is only tested (a filter or a path condition) and nothing is written with it.
+// Saved on the step so the flow map's Data tab can follow a piece of data from where it is made to where it is used.
+export function extractDataRefs(step) {
+  const out = [], seen = new Set();
+  const add = (field, from, path, check) => {
+    const k = `${field}|${from}|${path}|${check}`;
+    if (seen.has(k)) return;
+    seen.add(k); out.push({ field, from: String(from), path, check });
+  };
+  const scan = (text, field, check) => {
+    const s = String(text == null ? '' : text);
+    for (const m of s.matchAll(/\{\{=\s*(?:gives|output)\[\s*\\*["'](\d+)\\*["']\s*\]((?:\s*\[\s*\\*["'](?:[^"'\\\]\[]|\[\])+\\*["']\s*\])*)\s*\}\}/g)) {
+      const parts = [...m[2].matchAll(/\[\s*\\*["']((?:[^"'\\\]\[]|\[\])+)\\*["']\s*\]/g)].map((x) => x[1]);
+      add(field, m[1], parts.join('__'), check);
+    }
+    for (const m of s.matchAll(/\{\{\s*(\d+)__([^}\s]+?)\s*\}\}/g)) add(field, m[1], m[2], check);
+    const bare = s.match(/^(\d+)__(.+)$/);
+    if (bare) add(field, bare[1], bare[2], check);
+  };
+  for (const m of step.mappings || []) {
+    if (!m || typeof m.field !== 'string') continue;
+    if (m.field === 'filter_criteria') {
+      let rules; try { rules = typeof m.value === 'string' ? JSON.parse(m.value) : m.value; } catch { rules = null; }
+      (Array.isArray(rules) ? rules : []).forEach((r) => { if (r && typeof r === 'object') { scan(r.key, 'condition', true); scan(r.value, 'condition', true); } });
+    } else scan(m.value, m.field, false);
+  }
+  return out;
+}
+
 // ---------- plain English ----------------------------------------------------------------------
 
 const OPERATORS = {
@@ -302,6 +332,7 @@ export function zapToResource(zap, opts = {}) {
       connectionId: s.connectionId, connectionLabel: s.connectionLabel,
       hookKey: s.hookKey, hasAutomaticIssues: s.hasAutomaticIssues || undefined,
       summary: summarizeStep(s, byId),
+      dataRefs: (() => { const r = extractDataRefs(s); return r.length ? r : undefined; })(),   // which earlier step each field pulls data from (flow map Data tab)
       refs: (() => { const r = extractExternalRefs(s); return r.length ? r : undefined; })(),   // forms, event types, templates this step uses (core/external-sync.js)
     },
   }));
