@@ -34,7 +34,7 @@ import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
-import { addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
+import { itemsOf, addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
 const OL = () => window.OL;
@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], itemPop: null, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -363,6 +363,51 @@ function treeBody(route, ctx) {
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
   };
   return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
+}
+
+// Print what is on the map right now, from a hidden frame so a popup blocker can't stop it.
+function printMap(orientation = 'landscape') {
+  const map = document.getElementById('fm2-map');
+  if (!map) throw new Error('There is no map on screen to print.');
+  const cs = window.getComputedStyle ? window.getComputedStyle(root) : null;
+  const css = [...root.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+  const vars = '--text-main:#14212b;--text-dim:#55616c;--line:#c8d1d9;--panel:#ffffff;--accent:#0f6f68;--bg:#ffffff;';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Flow map</title><style>${css}
+    :root{${vars}} html,body{margin:0;background:#fff;color:#14212b;font-family:${(cs && cs.fontFamily) || 'system-ui,sans-serif'};-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    #fm2-print{padding:12px;} #fm2-print *{overflow:visible !important;max-height:none !important;} @page{size:${orientation};margin:10mm;}
+    #fm2-print [data-fm2="step"]::before,#fm2-print [data-fm2="step"]::after{display:none !important;} button{cursor:default;}</style></head><body><div id="fm2-print">${map.innerHTML}</div></body></html>`;
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true'); frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(frame);
+  const doc = frame.contentWindow.document; doc.open(); doc.write(html); doc.close();
+  setTimeout(() => { try {
+    const el = doc.getElementById('fm2-print'), avail = (orientation === 'portrait' ? 794 : 1123) - 76;
+    if (el && el.scrollWidth > avail) el.style.zoom = String(Math.max(0.2, avail / el.scrollWidth));   // shrink to the page width
+    frame.contentWindow.focus(); frame.contentWindow.print(); } finally { setTimeout(() => frame.remove(), 60000); } }, 400);
+}
+
+// Board, List and Steps print through the library's own printout (the same one the old map used).
+function printOld(view) {
+  const fn = window.OL && window.OL.printFlowMap;
+  if (typeof fn !== 'function') throw new Error('The printout is not loaded, so it cannot be printed. Refresh the page and try again.');
+  fn(view);
+}
+
+// Export the steps on screen (the chosen stage, or all) as a CSV file.
+function exportCsv(model) {
+  const list = S.stage === '__all' || S.stage === '__overview' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
+  const rows = [['Stage', 'Workflow', 'Resource', 'Step number', 'Step', 'App', 'Assigned to', 'Questions, actions and notes', 'Assets']];
+  list.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => routes.forEach((r) => (r.res.steps || []).forEach((st, i) => {
+    const items = itemsOf(st).map((it) => `${it.kind}${it.done ? ' (done)' : ''}: ${it.text}${it.who ? ` [${it.who}${it.due ? `, due ${it.due}` : ''}]` : ''}`).join(' | ');
+    rows.push([sg.stage.name || '', wf.name || '', resName(r.res), i + 1, st.name || '', stepApp(st), S.showWho ? ownersOf(st).join(', ') : '', items, assetsOf(st).map((a) => a.name || 'Untitled').join(' | ')]);
+  }))));
+  if (rows.length === 1) throw new Error('There are no steps to export here.');
+  const q = (v) => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const csv = '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
+  const url = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `flow-map-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => window.URL.revokeObjectURL(url), 5000);
+  S.notice = `Exported ${rows.length - 1} steps to a CSV file.`; draw();
 }
 
 // The hover box for questions, actions and notes: sits beside the step card it belongs to.
@@ -881,6 +926,7 @@ function draw() {
       : stageOpts.map(stageBtn).join(''));
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['items', 'Questions & actions', 'list-checks'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
+    + `<span style="position:relative;display:inline-flex;margin-left:8px;"><button type="button" data-fm2="print-menu" aria-haspopup="menu" aria-expanded="${!!S.printMenu}" style="${BTN}">${ICON('printer', 13)} Print</button>${S.printMenu ? `<div role="menu" style="position:absolute;top:calc(100% + 6px);right:0;z-index:70;min-width:230px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);">${[['flowchart', 'columns-3', 'Board View'], ['list', 'list', 'List View'], ['steps', 'hexagon', 'Steps View'], ['diagram-portrait', 'workflow', 'Flow diagram (portrait)'], ['diagram-landscape', 'workflow', 'Flow diagram (landscape)']].map(([v, ic, lb]) => `<button type="button" role="menuitem" data-fm2="print-go" data-v="${v}" style="display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:7px;background:transparent;color:var(--text-main);font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-align:left;">${ICON(ic, 13)}<span>${lb}</span></button>`).join('')}</div>` : ''}</span><button type="button" data-fm2="export-map" style="${BTN}">${ICON('download', 13)} Export</button>`
     + `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`
     + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
   const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references']]
@@ -1792,8 +1838,9 @@ function addHit(ev, card) {
 
 function onClick(ev) {
   const el = ev.target.closest('[data-fm2]');
-  if (!el) return;
+  if (!el) { if (S.printMenu) { S.printMenu = false; draw(); } return; }
   const kind = el.dataset.fm2;
+  if (S.printMenu && kind !== 'print-menu' && kind !== 'print-go') S.printMenu = false;
   if (kind === 'close') return closeFlowMap2();
   if (kind === 'plan-enter') { S.mode = 'plan'; S.picker = null; S.sel = null; S.notice = ''; return draw(); }
   if (kind === 'plan-exit') { S.mode = 'map'; return draw(); }
@@ -1835,6 +1882,15 @@ function onClick(ev) {
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
+  if (kind === 'print-menu') { S.printMenu = !S.printMenu; return draw(); }
+  if (kind === 'print-go') {
+    const v = el.dataset.v; S.printMenu = false;
+    return run(async () => {
+      if (v === 'diagram-portrait' || v === 'diagram-landscape') { S.view = 'steps'; S.sel = null; S.itemPop = null; draw(); printMap(v === 'diagram-portrait' ? 'portrait' : 'landscape'); }
+      else { draw(); printOld(v); }
+    });
+  }
+  if (kind === 'export-map') return run(async () => { exportCsv(buildModel(project())); });
   if (kind === 'item-pop') { S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; return draw(); }
   if (kind === 'item-pop-close') { S.itemPop = null; return draw(); }
   if (kind === 'item-suggest') { S.itemKind = 'question'; S.itemDraft = { ...(S.itemDraft || {}), text: el.dataset.text }; S.focusAt = 'fm2-item-text'; return draw(); }
@@ -2106,7 +2162,7 @@ function onKey(ev) {
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
   if (ev.key === 'Enter' && ev.target && /^fm2-(newstage|newwf-.+)$/.test(ev.target.id || '')) { ev.preventDefault(); const b = ev.target.id === 'fm2-newstage' ? document.querySelector('[data-fm2="manage-add-stage"]') : ev.target.parentElement.querySelector('[data-fm2="manage-add-wf"]'); if (b) b.click(); return; }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'fm2-item-text') { ev.preventDefault(); const b = document.querySelector('[data-fm2="item-add"]'); if (b) b.click(); return; }
-  if (ev.key === 'Escape') { if (S.itemPop) { S.itemPop = null; draw(); } else if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
+  if (ev.key === 'Escape') { if (S.printMenu) { S.printMenu = false; draw(); } else if (S.itemPop) { S.itemPop = null; draw(); } else if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
 
