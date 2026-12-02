@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -507,6 +507,12 @@ function workflowBlock(stage, w, view) {
     ctx.drawn.add(r.key); frames.push(drawBase(r));
   });
   w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
+  const shape = S.shape;
+  if (typeof shape === 'number' && shape >= 1) {   // up to N routes in a row; the rest drop to the next row
+    const rows = []; for (let i = 0; i < frames.length; i += shape) rows.push(frames.slice(i, i + shape));
+    return head + rows.map((row) => `<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:18px;">${row.join('')}</div>`).join('');
+  }
+  if (shape === 'auto') return head + `<div style="display:flex;flex-wrap:wrap;gap:24px 40px;align-items:flex-start;padding-bottom:10px;">${frames.join('')}</div>`;   // as many as fit the window, then wrap
   return head + `<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
 }
 
@@ -978,6 +984,7 @@ function draw() {
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['items', 'Questions & actions', 'list-checks'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
     + `<span style="position:relative;display:inline-flex;margin-left:8px;"><button type="button" data-fm2="print-menu" aria-haspopup="menu" aria-expanded="${!!S.printMenu}" style="${BTN}">${ICON('printer', 13)} Print / Export</button>${S.printMenu ? `<div role="menu" style="position:absolute;top:calc(100% + 6px);right:0;z-index:70;min-width:230px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);">${[['flowchart', 'columns-3', 'Board View'], ['list', 'list', 'List View'], ['steps', 'hexagon', 'Steps View'], ['diagram-portrait', 'workflow', 'Flow diagram (portrait)'], ['diagram-landscape', 'workflow', 'Flow diagram (landscape)']].map(([v, ic, lb]) => `<button type="button" role="menuitem" data-fm2="print-go" data-v="${v}" style="display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:7px;background:transparent;color:var(--text-main);font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-align:left;">${ICON(ic, 13)}<span>${lb}</span></button>`).join('')}<div style="height:1px;background:var(--line);margin:4px 6px;"></div><button type="button" role="menuitem" data-fm2="export-map" style="display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:7px;background:transparent;color:var(--text-main);font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-align:left;">${ICON('download', 13)}<span>Export steps (CSV)</span></button></div>` : ''}</span>`
+    + `<select data-fm2="shape" aria-label="Map size" title="How many routes sit side by side" style="${BTN}padding:5px 8px;margin-left:8px;"><option value="auto" ${S.shape === 'auto' ? 'selected' : ''}>Fit window</option><option value="wide" ${S.shape === 'wide' ? 'selected' : ''}>All in one row</option>${[6, 5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${S.shape === n ? 'selected' : ''}>Up to ${n} column${n === 1 ? '' : 's'}</option>`).join('')}</select>`
     + `<button type="button" data-fm2="merge-repeats" aria-pressed="${mergeOn()}" title="Draw the copies of the same steps that follow each fallback once" style="${BTN}margin-left:8px;${mergeOn() ? BTN_ON : ''}">${ICON('merge', 13)} Merge repeats</button><button type="button" data-fm2="group-versions" title="Combine the matching steps of several versions of one flow" style="${BTN}">${ICON('git-merge', 13)} Group versions</button>`
     + `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`
     + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
@@ -2178,6 +2185,7 @@ function onInput(ev) {
 
 function onChange(ev) {
   const t = ev.target;
+  if (t.dataset && t.dataset.fm2 === 'shape') { const v = t.value; S.shape = v === 'auto' || v === 'wide' ? v : Number(v); return draw(); }
   if (t.dataset && t.dataset.fm2 === 'item-text') return run(() => updateItem(project, save, t.dataset.res, t.dataset.step, t.dataset.id, { text: t.value }));
   if (t.dataset && t.dataset.fm2 === 'tl-mname') return run(() => setMilestone(t.dataset.res, t.dataset.step, t.value));
   if (t.dataset && t.dataset.fm2 === 'tl-amount') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'value', t.value));
