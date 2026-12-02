@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -1606,15 +1606,32 @@ async function renameItem(kind, id, name) {
   const before = it.name; it.name = text;
   try { await save(); } catch (e) { it.name = before; throw e; }
 }
-async function moveItem(kind, id, dir) {
-  const d = project(); const list = kind === 'stage' ? d.stages : d.workflows;
-  const i = (list || []).findIndex((x) => String(x.id) === String(id));
-  if (i < 0) throw new Error(`Could not move: that ${kind} no longer exists.`);
-  const same = (x) => kind === 'stage' || String(x.stageId) === String(list[i].stageId);   // workflows only move among the workflows of their own stage
-  let j = i + dir; while (j >= 0 && j < list.length && !same(list[j])) j += dir;
-  if (j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]];
-  try { await save(); } catch (e) { [list[i], list[j]] = [list[j], list[i]]; throw e; }
+// Drag and drop: the dragged item takes the place of the one it is dropped on (a stage among stages; a workflow among workflows,
+// joining the stage of the workflow it lands on). A workflow dropped on a stage's own row goes to the end of that stage.
+async function dropItem(kind, id, onKind, onId) {
+  const d = project(); if (String(id) === String(onId) && kind === onKind) return;
+  if (kind === 'stage') {
+    if (onKind !== 'stage') return;
+    const list = d.stages || []; const from = list.findIndex((x) => String(x.id) === String(id)), to = list.findIndex((x) => String(x.id) === String(onId));
+    if (from < 0 || to < 0) throw new Error('Could not move: that stage no longer exists.');
+    const before = list.slice(); const [it] = list.splice(from, 1); list.splice(to, 0, it);
+    try { await save(); } catch (e) { list.splice(0, list.length, ...before); throw e; }
+    return;
+  }
+  const list = d.workflows || []; const from = list.findIndex((x) => String(x.id) === String(id));
+  if (from < 0) throw new Error('Could not move: that workflow no longer exists.');
+  const w = list[from]; const before = list.slice(), stageBefore = w.stageId;
+  if (onKind === 'stage') {
+    if (!(d.stages || []).some((x) => String(x.id) === String(onId))) throw new Error('Could not move: that stage no longer exists.');
+    list.splice(from, 1);
+    let last = -1; list.forEach((x, k) => { if (String(x.stageId) === String(onId)) last = k; });
+    w.stageId = onId; list.splice(last < 0 ? list.length : last + 1, 0, w);
+  } else {
+    const to = list.findIndex((x) => String(x.id) === String(onId));
+    if (to < 0) throw new Error('Could not move: that workflow no longer exists.');
+    const target = list[to]; list.splice(from, 1); w.stageId = target.stageId; list.splice(to, 0, w);
+  }
+  try { await save(); } catch (e) { list.splice(0, list.length, ...before); w.stageId = stageBefore; throw e; }
 }
 // Removes a workflow, or a stage with all its workflows. The resources stay in the library (they just are not placed any more).
 // Steps that had been moved into a removed workflow come back to the route they were moved from.
@@ -1646,16 +1663,16 @@ async function deleteItem(kind, id) {
   if (kind === 'stage' && String(S.stage) === String(id)) S.stage = '__all';
 }
 function manageHtml(model) {
-  const arrow = (kind, id, dir, off) => `<button type="button" data-fm2="manage-move" data-kind="${kind}" data-id="${esc(id)}" data-dir="${dir}" aria-label="Move ${dir < 0 ? 'up' : 'down'}" ${off ? 'disabled' : ''} style="${BTN}padding:6px 8px;${off ? 'opacity:.35;cursor:default;' : ''}">${ICON(dir < 0 ? 'arrow-up' : 'arrow-down', 13)}</button>`;
+  const grip = (kind) => `<span draggable="true" data-fm2="manage-grip" title="Drag to rearrange" aria-label="Drag to rearrange this ${kind}" style="display:inline-flex;align-items:center;padding:8px 6px;cursor:grab;opacity:.7;">${ICON('grip-vertical', 16)}</span>`;
   const del = (kind, id, extra) => { const on = S.manageAsk === `${kind}|${id}`; return `<button type="button" data-fm2="manage-delete" data-kind="${kind}" data-id="${esc(id)}" aria-label="Delete ${kind}" style="${BTN}${on ? 'background:#ef4444;border-color:#ef4444;color:#ffffff;' : ''}">${ICON('trash-2', 13)} ${on ? `Click again to delete${extra ? ` (${extra})` : ''}` : 'Delete'}</button>`; };
   const name = (kind, id, v, label) => `<input type="text" data-fm2="manage-name" data-kind="${kind}" data-id="${esc(id)}" value="${esc(v || '')}" aria-label="${label}" style="flex:1;min-width:0;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;">`;
   const rows = model.stageList.map((sg, si) => `<div style="margin-top:14px;">
-      <div style="display:flex;align-items:center;gap:8px;">${name('stage', sg.stage.id, sg.stage.name, 'Stage name')}${arrow('stage', sg.stage.id, -1, si === 0)}${arrow('stage', sg.stage.id, 1, si === model.stageList.length - 1)}${del('stage', sg.stage.id, `its ${sg.workflows.length} ${sg.workflows.length === 1 ? 'workflow' : 'workflows'} too`)}</div>
-      ${sg.workflows.map((w, wi) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0 0 28px;">${name('workflow', w.wf.id, w.wf.name, 'Workflow name')}${arrow('workflow', w.wf.id, -1, wi === 0)}${arrow('workflow', w.wf.id, 1, wi === sg.workflows.length - 1)}${del('workflow', w.wf.id, `${w.routes.length} ${w.routes.length === 1 ? 'route comes' : 'routes come'} off the map`)}</div>`).join('') || `<div style="margin:6px 0 0 28px;font-size:12px;opacity:.65;">No workflows in this stage.</div>`}</div>`).join('');
+      <div data-fm2="manage-row" data-kind="stage" data-id="${esc(sg.stage.id)}" style="display:flex;align-items:center;gap:8px;border-radius:8px;">${grip('stage')}${name('stage', sg.stage.id, sg.stage.name, 'Stage name')}${del('stage', sg.stage.id, `its ${sg.workflows.length} ${sg.workflows.length === 1 ? 'workflow' : 'workflows'} too`)}</div>
+      ${sg.workflows.map((w, wi) => `<div data-fm2="manage-row" data-kind="workflow" data-id="${esc(w.wf.id)}" style="display:flex;align-items:center;gap:8px;margin:6px 0 0 28px;border-radius:8px;">${grip('workflow')}${name('workflow', w.wf.id, w.wf.name, 'Workflow name')}${del('workflow', w.wf.id, `${w.routes.length} ${w.routes.length === 1 ? 'route comes' : 'routes come'} off the map`)}</div>`).join('') || `<div style="margin:6px 0 0 28px;font-size:12px;opacity:.65;">No workflows in this stage.</div>`}</div>`).join('');
   return `<div data-fm2="manage-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
     <div role="dialog" aria-label="Edit stages and workflows" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">Edit stages and workflows</div><button type="button" data-fm2="manage-close" style="${BTN}">${ICON('x', 13)} Done</button></div>
-      <div style="font-size:12px;opacity:.8;">Change a name and click away to save it. The arrows change the order. A workflow only moves within its own stage. Deleting only takes things off the map: the resources and their steps stay in the library.</div>
+      <div style="font-size:12px;opacity:.8;">Change a name and click away to save it. Drag the grip at the left of a row to rearrange. Drop a stage on another stage to reorder it; drop a workflow on another workflow to put it there (even in a different stage), or on a stage to put it at the end of that stage. Deleting only takes things off the map: the resources and their steps stay in the library.</div>
       ${S.error ? `<div role="alert" style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}${rows || '<div style="font-size:12px;">No stages yet.</div>'}</div></div>`;
 }
 
@@ -1784,7 +1801,6 @@ function onClick(ev) {
     S.manageAsk = '';
     return run(() => deleteItem(el.dataset.kind, el.dataset.id));
   }
-  if (kind === 'manage-move') return run(() => moveItem(el.dataset.kind, el.dataset.id, Number(el.dataset.dir)));
   if (kind === 'place-close') { S.place = null; return draw(); }
   if (kind === 'place-bg') { if (ev.target === el) { S.place = null; draw(); } return; }
   if (kind === 'place-pick') { if (S.place) S.place.to = el.dataset.wf; return draw(); }
@@ -1972,6 +1988,24 @@ function onChange(ev) {
   }
 }
 
+// ---- drag and drop in the stage editor ----------------------------------------------------------------------------------------
+const dropRow = (ev) => { const r = ev.target && ev.target.closest ? ev.target.closest('[data-fm2="manage-row"]') : null; return r && S.drag && (S.drag.kind === r.dataset.kind || (S.drag.kind === 'workflow' && r.dataset.kind === 'stage')) ? r : null; };
+function onDragStart(ev) {
+  const g = ev.target && ev.target.closest ? ev.target.closest('[data-fm2="manage-grip"]') : null; if (!g) return;
+  const row = g.closest('[data-fm2="manage-row"]'); if (!row) return;
+  S.drag = { kind: row.dataset.kind, id: row.dataset.id };
+  if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', row.dataset.id); if (ev.dataTransfer.setDragImage) ev.dataTransfer.setDragImage(row, 10, 10); } catch (e) { /* some browsers refuse; the drag still works */ } }
+  row.style.opacity = '.5';
+}
+function onDragOver(ev) { const r = dropRow(ev); if (!r) return; ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'; r.style.outline = '2px solid var(--accent)'; }
+function onDragLeave(ev) { const r = ev.target && ev.target.closest ? ev.target.closest('[data-fm2="manage-row"]') : null; if (r) r.style.outline = ''; }
+function onDrop(ev) {
+  const r = dropRow(ev); if (!r) return; ev.preventDefault(); r.style.outline = '';
+  const d = S.drag; S.drag = null;
+  run(() => dropItem(d.kind, d.id, r.dataset.kind, r.dataset.id));
+}
+function onDragEnd() { S.drag = null; document.querySelectorAll('[data-fm2="manage-row"]').forEach((r) => { r.style.opacity = ''; r.style.outline = ''; }); }
+
 function onKey(ev) {
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'fm2-item-text') { ev.preventDefault(); const b = document.querySelector('[data-fm2="item-add"]'); if (b) b.click(); return; }
@@ -2032,6 +2066,7 @@ export function openFlowMap2() {
   root.addEventListener('change', onChange);
   root.addEventListener('input', onInput);
   root.addEventListener('keydown', onKey);
+  root.addEventListener('dragstart', onDragStart); root.addEventListener('dragover', onDragOver); root.addEventListener('dragleave', onDragLeave); root.addEventListener('drop', onDrop); root.addEventListener('dragend', onDragEnd);
   ['keyup', 'mouseup', 'focusin'].forEach((t) => root.addEventListener(t, (ev) => { if (S.mode === 'plan') planUI.onCursor(ev); }));
   document.body.appendChild(root);
   placeRoot();
