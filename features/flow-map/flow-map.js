@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -301,16 +301,11 @@ const ADD_CSS = `#fm2-map [data-fm2="step"]{position:relative;}
 #fm2-map [data-fm2="step"]:hover::before,#fm2-map [data-fm2="step"]:hover::after{opacity:1;pointer-events:auto;cursor:pointer;}`;
 const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;}
 .fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:16px;}
-.fm2t-kids:before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:2px solid ${TREE_LINE};}
+.fm2t-kids:before{display:none;}
 .fm2t-kid{position:relative;padding:12px 12px 0;display:flex;flex-direction:column;align-items:center;}
-.fm2t-kid:before,.fm2t-kid:after{content:"";position:absolute;top:0;width:50%;height:12px;border-top:2px solid ${TREE_LINE};}
-.fm2t-kid:before{right:50%;}
-.fm2t-kid:after{left:50%;border-left:2px solid ${TREE_LINE};}
-.fm2t-kid:only-child{padding-top:0;}
-.fm2t-kid:only-child:before,.fm2t-kid:only-child:after{display:none;}
-.fm2t-kid:first-child:before{border:0 none;}
-.fm2t-kid:last-child:after{border:0 none;}
-.fm2t-kid:last-child:before{border-right:2px solid ${TREE_LINE};}
+.fm2t-kid:before,.fm2t-kid:after{display:none;}
+.fm2t-svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;}
+.fm2t-svg path{fill:none;stroke:${TREE_LINE};stroke-width:2;stroke-linecap:round;}
 .fm2t-roots{display:flex;flex-direction:column;gap:16px;align-items:center;}`;
 const NODE_W = 200;
 // The chip for a path that has no condition yet. Clicking it opens the step the path leaves, where the condition is typed.
@@ -486,7 +481,7 @@ function treeHead(r, nested, folded) {
 // Only a route that continues from another is framed, as in the mock-up; a route that starts a workflow stands without a frame.
 function routeFrame(r, ctx, nested = false) {
   const folded = nested && !!S.fold[r.key];
-  return `<div style="flex:0 0 auto;box-sizing:border-box;${nested ? 'border:2px solid #0f6f68;border-radius:12px;background:#f3faf9;color:#14212b;padding:16px;' : 'padding:0 0 16px;'}min-width:${NODE_W + (nested ? 32 : 0)}px;">${treeHead(r, nested, folded)}${folded ? '' : treeBody(r, ctx)}</div>`;
+  return `<div style="flex:0 0 auto;box-sizing:border-box;${nested && S.showFrames ? 'border:2px solid #0f6f68;border-radius:12px;background:#f3faf9;color:#14212b;padding:16px;' : 'padding:0 0 16px;'}min-width:${NODE_W + (nested && S.showFrames ? 32 : 0)}px;">${treeHead(r, nested, folded)}${folded ? '' : treeBody(r, ctx)}</div>`;
 }
 
 function workflowBlock(stage, w, view) {
@@ -937,6 +932,23 @@ async function setPaths(wfId, resId, nextTicked) {
   try { await save(); } catch (e) { if (before === undefined) delete wf.routeHidden; else wf.routeHidden = before; throw e; }
 }
 
+// Soft connectors: a curved line from the bottom of each step to the top of what follows, drawn over the tree (measured after layout).
+function drawCurves() {
+  const kidsEls = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
+  const plans = kidsEls.map((k) => {
+    const kr = k.getBoundingClientRect(); if (!kr.width) return null;
+    const x0 = kr.width / 2;
+    const ends = [...k.children].filter((c) => c.classList.contains('fm2t-kid')).map((c) => { const t = (c.firstElementChild || c).getBoundingClientRect(); return { x: t.left + t.width / 2 - kr.left, y: Math.max(8, t.top - kr.top) }; });
+    return { k, x0, ends };
+  }).filter(Boolean);
+  plans.forEach(({ k, x0, ends }) => {
+    const d = ends.map((e) => { const m = e.y / 2; return `M${x0},0 C${x0},${m} ${e.x},${m} ${e.x},${e.y}`; }).join(' ');
+    let svg = k.querySelector(':scope > .fm2t-svg');
+    if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-svg'); svg.setAttribute('aria-hidden', 'true'); svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')); k.insertBefore(svg, k.firstChild); }
+    svg.firstChild.setAttribute('d', d);
+  });
+}
+
 function draw() {
   _same = null;
   try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; _followName = fe ? fe.name : ''; } catch (e) { _followKeys = null; }
@@ -969,7 +981,7 @@ function draw() {
     + `<button type="button" data-fm2="merge-repeats" aria-pressed="${mergeOn()}" title="Draw the copies of the same steps that follow each fallback once" style="${BTN}margin-left:8px;${mergeOn() ? BTN_ON : ''}">${ICON('merge', 13)} Merge repeats</button><button type="button" data-fm2="group-versions" title="Combine the matching steps of several versions of one flow" style="${BTN}">${ICON('git-merge', 13)} Group versions</button>`
     + `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`
     + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
-  const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references']]
+  const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references'], ['showFrames', 'resource boxes']]
     .map(([k, t]) => `<button type="button" data-fm2="show-toggle" data-key="${k}" aria-pressed="${!!S[k]}" style="${BTN}${S[k] ? BTN_ON : ''}">${ICON(S[k] ? 'eye' : 'eye-off', 13)} ${S[k] ? 'Hide' : 'Show'} ${t}</button>`).join('');
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
@@ -992,6 +1004,7 @@ function draw() {
   root.querySelectorAll('textarea[data-fm2="item-text"]').forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
   if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
   if (window.lucide) window.lucide.createIcons();
+  try { drawCurves(); } catch (e) { S.error = `Could not draw the connector lines: ${e.message || e}`; }
 }
 
 // Scroll bars that stay visible, so it is clear the map can be scrolled across and down.
@@ -1923,7 +1936,7 @@ function onClick(ev) {
     const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' });
     return;
   }
-  if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
+  if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets', 'showFrames'].includes(k)) return; S[k] = !S[k]; return draw(); }
   if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
   if (kind === 'ver-toggle') { const g = el.dataset.g; S.verOpen = { ...(S.verOpen || {}), [g]: !(S.verOpen || {})[g] }; return draw(); }
@@ -2275,7 +2288,7 @@ export function openFlowMap2() {
   ['keyup', 'mouseup', 'focusin'].forEach((t) => root.addEventListener(t, (ev) => { if (S.mode === 'plan') planUI.onCursor(ev); }));
   document.body.appendChild(root);
   placeRoot();
-  const onResize = () => placeRoot();
+  const onResize = () => { placeRoot(); try { drawCurves(); } catch (e) { /* redrawn on the next change */ } };
   window.addEventListener('resize', onResize);
   let ro = null;
   const sb = document.querySelector('.sidebar');
