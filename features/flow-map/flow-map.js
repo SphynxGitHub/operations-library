@@ -200,6 +200,7 @@ const NODE_W = 220;
 
 function treeBody(route, ctx) {
   const hide = hiddenOf(route);
+  if (route.extraHide) route.extraHide.forEach((id) => hide.add(String(id)));
   if (route.scope) (route.res.steps || []).forEach((x) => { if (x && !route.scope.has(String(x.id))) hide.add(String(x.id)); });   // a link that enters partway shows only from there
   const tree = routeTree(route.res, false, hide);
   if (!tree.roots.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
@@ -220,17 +221,25 @@ function treeBody(route, ctx) {
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
-      // A link that enters partway (at a path or a step) draws only from there, so two links into one route can each show their own part.
+      // Each link into a route draws its own copy when it enters partway or has its own path choice, or when another link already
+      // drew the route, so two links into one route can follow different paths of it.
       const target = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id)) : null;
       const entryId = c.step ? String(c.step.id) : '';
       const firstLive = c.res && (c.res.steps || []).find((x) => x && !x.isArchived);
+      const partial = !!(entryId && firstLive && String(firstLive.id) !== entryId);
+      const off = new Set((c.off || []).map(String));
+      const gk = target ? `${target.key}>${entryId}` : '';
       let next = null;
-      if (target && entryId && firstLive && String(firstLive.id) !== entryId) {
-        const k = `${target.key}>${entryId}`;
-        if (!ctx.active.has(k)) { next = { ...target, key: k, scope: new Set([entryId, ...stepsAfter(c.res, entryId)]), entry: c.step }; ctx.touched.add(target.key); }
-      } else if (target && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
+      if (target && !ctx.active.has(gk)) {
+        if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
+        else {
+          next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off };
+          if (partial) { next.scope = new Set([entryId, ...stepsAfter(c.res, entryId)]); next.entry = c.step; }
+          ctx.touched.add(target.key);
+        }
+      }
       let nextHtml = '';
-      if (next) { if (next.scope) ctx.active.add(next.key); nextHtml = routeFrame(next, ctx); if (next.scope) ctx.active.delete(next.key); }
+      if (next) { ctx.active.add(gk); nextHtml = routeFrame(next, ctx); ctx.active.delete(gk); }
       const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px dashed var(--accent);font-size:11px;font-weight:700;color:var(--accent);display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
@@ -257,6 +266,7 @@ function workflowBlock(stage, w, view) {
   }
   // A route that another route in this workflow continues into is drawn under that route, not beside it.
   const ctx = { routes: w.routes, drawn: new Set(), touched: new Set(), active: new Set() };
+  const drawBase = (r) => { const f0 = (r.res.steps || []).find((x) => x && !x.isArchived); const g = `${r.key}>${f0 ? f0.id : ''}`; ctx.active.add(g); const h = routeFrame(r, ctx); ctx.active.delete(g); return h; };
   const targeted = new Set();
   w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
     if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
@@ -265,9 +275,9 @@ function workflowBlock(stage, w, view) {
   const frames = [];
   w.routes.forEach((r) => {
     if (targeted.has(String(r.res.id)) || ctx.drawn.has(r.key)) return;
-    ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx));
+    ctx.drawn.add(r.key); frames.push(drawBase(r));
   });
-  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx)); } });   // routes that continue into each other in a loop
+  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
   return head + `<div style="display:flex;gap:18px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
 }
 
@@ -363,7 +373,7 @@ function panelHtml(model) {
               <optgroup label="A specific step">${live.map((x, i) => opt(x.id, `${i + 1}. ${x.name || 'Untitled step'}`)).join('')}</optgroup>
             </select></label>`;
         })() : ''}
-        ${l.cross && l.res ? pathsPanel({ wf: route.wf, res: l.res }, true) : ''}
+        ${l.cross && l.res ? pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)) }) : ''}
         ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${hiddenOf(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
@@ -378,15 +388,18 @@ function panelHtml(model) {
 const effOutFn = (st, r) => OL()._fvGetEffectiveOut(st, r);
 const refSplitFn = (r) => OL()._refSplitIdx(r);
 
-function pathsPanel(route, inLink = false) {
+function pathsPanel(route, lk = null) {
+  const inLink = !!lk;
   const paths = pathsOf(route.res, effOutFn, refSplitFn);
   if (!paths.length) return inLink ? '' : `<div style="font-size:11px;opacity:.7;">This route has no paths that split on a condition, so there is nothing to switch on or off.</div>`;
-  const ticked = tickedPaths(paths, hiddenOf(route));
+  const ticked = tickedPaths(paths, lk ? lk.off : hiddenOf(route));
+  const A = lk ? `data-src-res="${esc(lk.srcRes)}" data-src-step="${esc(lk.srcStep)}" data-target="${esc(lk.targetRef)}"` : `data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}"`;
+  const K = lk ? 'link-path-' : 'path-';
   const rowsHtml = paths.map((p) => {
     const on = ticked.has(p.key);
     const leaf = !p.nested.length;
     const links = [];
-    if (on && leaf) {
+    if (on && leaf && !lk) {
       const seen = new Set();
       p.ends.forEach((id) => {
         const st = (route.res.steps || []).find((x) => String(x.id) === id);
@@ -395,17 +408,17 @@ function pathsPanel(route, inLink = false) {
     }
     return `<div style="padding-left:${p.depth * 18}px;display:flex;flex-direction:column;">
       <label style="display:flex;gap:8px;align-items:center;min-height:30px;font-size:13px;cursor:pointer;">
-        <input type="checkbox" data-fm2="path-toggle" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" ${on ? 'checked' : ''}>
+        <input type="checkbox" data-fm2="${K}toggle" ${A} data-path="${esc(p.key)}" ${on ? 'checked' : ''}>
         <span title="${esc(p.name)}" style="min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${esc(p.name)}</span><span style="${CHIP}flex-shrink:0;">${p.steps.size} ${p.steps.size === 1 ? 'step' : 'steps'}</span></label>
-      ${p.nested.length ? `<button type="button" data-fm2="path-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;margin-left:24px;border:0;padding:2px 4px;color:var(--accent);">Select all below</button>` : ''}
-      ${on && leaf && p.ends.length ? `<div style="margin-left:24px;display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.95;">
+      ${p.nested.length ? `<button type="button" data-fm2="${K}all" ${A} data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;margin-left:24px;border:0;padding:2px 4px;color:var(--accent);">Select all below</button>` : ''}
+      ${on && leaf && !lk && p.ends.length ? `<div style="margin-left:24px;display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.95;">
         ${links.map((c) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">Continues to: ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}</span><button type="button" data-fm2="path-unlink" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('')}
         <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button></div>` : ''}
     </div>`;
   }).join('');
-  return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} run` : 'Paths on this route'}</div>
-    <div style="font-size:11px;opacity:.7;">${inLink ? 'Untick a path to leave it out of this workflow.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
-    ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="path-show-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" style="${BTN}">Show all paths</button></div>` : ''}
+  return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} this link runs` : 'Paths on this route'}</div>
+    <div style="font-size:11px;opacity:.7;">${inLink ? 'Untick a path to leave it out of what this link runs. Another link into the same resource keeps its own choice.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
+    ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="${K}show-all" ${A} style="${BTN}">Show all paths</button></div>` : ''}
     <div>${rowsHtml}</div>`;
 }
 
@@ -534,7 +547,7 @@ function outLinks(res, st) {
     const rid = ref.substring(0, k), sid = ref.substring(k + 1);
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
-    return { targetId: ref, rule: l.rule || '', cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, rule: l.rule || '', off: Array.isArray(l.pathsOff) ? l.pathsOff : [], cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -664,6 +677,30 @@ async function setLinkRule(resId, stepId, targetId, rule) {
   link.rule = text;
   link.type = text ? 'condition' : 'next';
   link.types = text ? ['condition'] : ['next'];
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
+
+// Which paths of the other resource ONE link runs. Stored on the link (pathsOff = steps left out), so two links into the same
+// resource can follow different paths of it.
+async function setLinkPaths(srcResId, srcStepId, targetRef, key, mode) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(srcResId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(srcStepId));
+  if (!st) throw new Error('Could not save the paths: that step was not found.');
+  const ref = String(targetRef); const k = OL()._refSplitIdx(ref);
+  const target = (d.resources || []).find((r) => String(r.id) === ref.substring(0, k));
+  if (!target) throw new Error('Could not save the paths: the other resource no longer exists.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === ref);
+  if (!link) throw new Error('Could not save the paths: that link was not found on this step.');
+  const paths = pathsOf(target, effOutFn, refSplitFn);
+  const ticked = tickedPaths(paths, new Set((link.pathsOff || []).map(String)));
+  const next = mode === 'show-all' ? new Set(paths.map((p) => p.key)) : toggledTicks(paths, ticked, key, { all: mode === 'all' });
+  const hidden = hiddenForTicked(paths, next);
+  out.forEach((l) => { delete l._implicit; });
+  if (hidden.length) link.pathsOff = hidden; else delete link.pathsOff;
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
@@ -846,6 +883,10 @@ function onClick(ev) {
   if (kind === 'link-cut') {
     const { wf: wfId, res: resId, target } = el.dataset; const include = !!el.checked;
     return run(async () => { await setLinkIncluded(wfId, resId, target, include); });
+  }
+  if (kind === 'link-path-toggle' || kind === 'link-path-all' || kind === 'link-path-show-all') {
+    const dsx = el.dataset; const mode = kind === 'link-path-all' ? 'all' : kind === 'link-path-show-all' ? 'show-all' : 'toggle';
+    return run(() => setLinkPaths(dsx.srcRes, dsx.srcStep, dsx.target, dsx.path, mode));
   }
   if (kind === 'path-show-all') {
     const { wf: wfId, res: resId } = el.dataset;
