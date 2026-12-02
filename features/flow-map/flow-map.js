@@ -352,6 +352,7 @@ function panelHtml(model) {
               <optgroup label="A specific step">${live.map((x, i) => opt(x.id, `${i + 1}. ${x.name || 'Untitled step'}`)).join('')}</optgroup>
             </select></label>`;
         })() : ''}
+        ${l.cross && l.res ? pathsPanel({ wf: route.wf, res: l.res }, true) : ''}
         ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${hiddenOf(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
@@ -366,9 +367,9 @@ function panelHtml(model) {
 const effOutFn = (st, r) => OL()._fvGetEffectiveOut(st, r);
 const refSplitFn = (r) => OL()._refSplitIdx(r);
 
-function pathsPanel(route) {
+function pathsPanel(route, inLink = false) {
   const paths = pathsOf(route.res, effOutFn, refSplitFn);
-  if (!paths.length) return `<div style="font-size:11px;opacity:.7;">This route has no paths that split on a condition, so there is nothing to switch on or off.</div>`;
+  if (!paths.length) return inLink ? '' : `<div style="font-size:11px;opacity:.7;">This route has no paths that split on a condition, so there is nothing to switch on or off.</div>`;
   const ticked = tickedPaths(paths, hiddenOf(route));
   const rowsHtml = paths.map((p) => {
     const on = ticked.has(p.key);
@@ -391,8 +392,8 @@ function pathsPanel(route) {
         <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button></div>` : ''}
     </div>`;
   }).join('');
-  return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Paths on this route</div>
-    <div style="font-size:11px;opacity:.7;">Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.</div>
+  return `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} run` : 'Paths on this route'}</div>
+    <div style="font-size:11px;opacity:.7;">${inLink ? 'Untick a path to leave it out of this workflow.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
     ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="path-show-all" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" style="${BTN}">Show all paths</button></div>` : ''}
     <div>${rowsHtml}</div>`;
 }
