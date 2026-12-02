@@ -98,12 +98,10 @@ export function buildModel(d) {
   return { stageList, unplaced, problems, resourceCount: resources.length };
 }
 
-// resource names can be hidden (to share a map without client names): a type and number stand in
+// resource names can be hidden (to share a map without client names): nothing is shown in their place
 function resName(res) {
   if (!res) return 'A resource that no longer exists';
-  if (S.showNames) return res.name || 'Untitled resource';
-  const i = (project().resources || []).filter((r) => r && !r.isDeleted).findIndex((r) => String(r.id) === String(res.id));
-  return `${res.type || 'Resource'} ${i + 1}`;
+  return S.showNames ? (res.name || 'Untitled resource') : '';
 }
 const stepApp = (s) => String((s && (s.appName || (s.zap && s.zap.app))) || '').replace(/@.*$/, '').replace(/CLIAPI$/i, '');
 const ownersOf = (s) => (s.assignees || []).map((a) => a && a.name).filter(Boolean);
