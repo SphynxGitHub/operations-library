@@ -116,7 +116,7 @@ export function gvPick(id, on) { if (on) picked.add(String(id)); else picked.del
 export function gvRow(pos, on) { if (on) skip.delete(pos); else skip.add(pos); }
 export function gvSet(i) { picked = new Set(sets[i].cards.map((c) => String(c.id))); skip = new Set(); label = defaultLabel(); const l = document.getElementById('gv-list'); if (l) l.innerHTML = listHtml(); paint(); }
 export function gvFilter(q) { const t = String(q || '').trim().toLowerCase(); document.querySelectorAll('[data-gv-name]').forEach((r) => { r.style.display = !t || r.getAttribute('data-gv-name').includes(t) ? 'flex' : 'none'; }); }
-const redraw = () => { if (OL.closeModal) OL.closeModal(); if (typeof OL.renderVisualizer === 'function') OL.renderVisualizer(); };
+const redraw = () => { if (OL.closeModal) OL.closeModal(); if (typeof OL.renderVisualizer === 'function') OL.renderVisualizer(); if (typeof OL.fm2Redraw === 'function') OL.fm2Redraw(); };
 export function gvApply() {
     const cards = chosen(); if (cards.length < 2) { alert('Pick two or more versions first.'); return; }
     const rows = planVersionGroups(cards).rows.filter((r) => !skip.has(r.pos));

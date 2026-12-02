@@ -173,7 +173,23 @@ const movedBy = (route) => RH.movedMap(route.wf, route.res, effOutFn, refSplitFn
 const splitHidden = (route) => RH.splitHiddenSet(route.wf, route.res, project().workflows, effOutFn, refSplitFn);
 // manual = what the person unticked; hiddenOf also includes what a split moved elsewhere
 const manualHidden = (route) => new Set(((route.wf.routeHidden || {})[String(route.res.id)] || []).map(String));
-const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); return h; };
+// Versions grouped together (step.stepGroup, set by Group versions): within a workflow the first member is drawn, with a "N versions" chip; the rest fold into it.
+let _gi = new Map();
+function buildGroups(model) {
+  const out = new Map();
+  model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => {
+    const first = new Map(), count = new Map();
+    routes.forEach((r) => (r.res.steps || []).forEach((st) => {
+      if (!st.stepGroup || st.isArchived || st.hideOnMap) return;
+      const g = String(st.stepGroup); count.set(g, (count.get(g) || 0) + 1);
+      if (!first.has(g)) first.set(g, `${r.res.id}|${st.id}`);
+    }));
+    out.set(String(wf.id), { first, count });
+  }));
+  return out;
+}
+const vGroupOf = (route, st) => { const gi = _gi.get(String(route.wf.id)); if (!gi || !st.stepGroup) return null; const g = String(st.stepGroup), n = gi.count.get(g) || 0; return n > 1 ? { name: g, n, lead: gi.first.get(g) === `${route.res.id}|${st.id}` } : null; };
+const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); (route.res.steps || []).forEach((st) => { const g = vGroupOf(route, st); if (g && !g.lead) h.add(String(st.id)); }); return h; };
 const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route))).map((f) => f.step);
 
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
@@ -195,6 +211,7 @@ function stepRefs(st) {
 }
 function cardChips(route, st) {
   const chips = [];
+  { const g = vGroupOf(route, st); if (g && g.lead) chips.push({ t: `${g.n} versions`, tip: `Group: ${g.name}`, bd: '#8a5300', bg: '#fdf0d5', fg: '#5c3b00' }); }
   if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
   countChips(st).forEach((c) => chips.push(c));
   const names = new Set();
@@ -366,11 +383,14 @@ function treeBody(route, ctx) {
 }
 
 // Print what is on the map right now, from a hidden frame so a popup blocker can't stop it.
+const mergeOn = () => { try { return localStorage.getItem('fv_merge_tails') !== '0'; } catch (e) { return true; } };
 function printMap(orientation = 'landscape') {
   const map = document.getElementById('fm2-map');
   if (!map) throw new Error('There is no map on screen to print.');
-  const cs = window.getComputedStyle ? window.getComputedStyle(root) : null;
-  const css = [...root.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+  const rootEl = document.getElementById(ROOT_ID);
+  if (!rootEl) throw new Error('The map is not open, so there is nothing to print.');
+  const cs = window.getComputedStyle ? window.getComputedStyle(rootEl) : null;
+  const css = [...document.querySelectorAll('style')].map((s) => s.textContent).filter((t) => /fm2/.test(t)).join('\n');
   const vars = '--text-main:#14212b;--text-dim:#55616c;--line:#c8d1d9;--panel:#ffffff;--accent:#0f6f68;--bg:#ffffff;';
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Flow map</title><style>${css}
     :root{${vars}} html,body{margin:0;background:#fff;color:#14212b;font-family:${(cs && cs.fontFamily) || 'system-ui,sans-serif'};-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -593,7 +613,6 @@ function panelHtml(model) {
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
     ${actionsHtml(route, res, st, { FIELD, SEC, LBL })}
     ${stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
-    ${stepItemsSummaryHtml(res, st, { ICON, BTN, SEC })}
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     <div style="${SEC}">What happens next</div>
     ${outLinks(res, st).map((l) => {
@@ -904,7 +923,7 @@ function draw() {
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
-  try { model = buildModel(project()); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
+  try { if (typeof OL().fvMergeTails === 'function') OL().fvMergeTails(project().resources || []); model = buildModel(project()); _gi = buildGroups(model); } catch (e) { S.error = e.message || String(e); root.innerHTML = shell(`<div style="padding:24px;color:#ef4444;font-size:13px;">${esc(S.error)}</div>`, ''); return; }
   if (S.mode === 'plan') {
     const ta = root.querySelector('#fm2-plan-text');
     const had = ta && document.activeElement === ta; const a = had ? ta.selectionStart : 0, b = had ? ta.selectionEnd : 0;
@@ -927,6 +946,7 @@ function draw() {
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['items', 'Questions & actions', 'list-checks'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
     + `<span style="position:relative;display:inline-flex;margin-left:8px;"><button type="button" data-fm2="print-menu" aria-haspopup="menu" aria-expanded="${!!S.printMenu}" style="${BTN}">${ICON('printer', 13)} Print</button>${S.printMenu ? `<div role="menu" style="position:absolute;top:calc(100% + 6px);right:0;z-index:70;min-width:230px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);">${[['flowchart', 'columns-3', 'Board View'], ['list', 'list', 'List View'], ['steps', 'hexagon', 'Steps View'], ['diagram-portrait', 'workflow', 'Flow diagram (portrait)'], ['diagram-landscape', 'workflow', 'Flow diagram (landscape)']].map(([v, ic, lb]) => `<button type="button" role="menuitem" data-fm2="print-go" data-v="${v}" style="display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:7px;background:transparent;color:var(--text-main);font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-align:left;">${ICON(ic, 13)}<span>${lb}</span></button>`).join('')}</div>` : ''}</span><button type="button" data-fm2="export-map" style="${BTN}">${ICON('download', 13)} Export</button>`
+    + `<button type="button" data-fm2="merge-repeats" aria-pressed="${mergeOn()}" title="Draw the copies of the same steps that follow each fallback once" style="${BTN}margin-left:8px;${mergeOn() ? BTN_ON : ''}">${ICON('merge', 13)} Merge repeats</button><button type="button" data-fm2="group-versions" title="Combine the matching steps of several versions of one flow" style="${BTN}">${ICON('git-merge', 13)} Group versions</button>`
     + `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`
     + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
   const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references']]
@@ -1882,6 +1902,8 @@ function onClick(ev) {
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
+  if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
+  if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
   if (kind === 'print-menu') { S.printMenu = !S.printMenu; return draw(); }
   if (kind === 'print-go') {
     const v = el.dataset.v; S.printMenu = false;
@@ -2242,4 +2264,4 @@ export function closeFlowMap2() {
 }
 
 window.OL = window.OL || {};
-Object.assign(window.OL, { openFlowMap2, closeFlowMap2 });
+Object.assign(window.OL, { openFlowMap2, closeFlowMap2, fm2Redraw: () => { if (document.getElementById(ROOT_ID)) draw(); } });
