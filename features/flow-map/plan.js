@@ -232,11 +232,35 @@ export function createPlanUI(deps) {
     const p = getPlan(); const parsed = parsedNow(); const rows = parsed.rows;
     if (!rows.length) return `<div style="padding:18px;font-size:12px;opacity:.75;">Nothing typed yet. Type a step on each line, or use "Fill in an example".</div>`;
     let body = '';
-    if (p.view === 'lanes') {
-      const owners = [];
-      rows.forEach((r) => { const w = r.who || 'No owner yet'; if (!owners.includes(w)) owners.push(w); });
-      body = owners.map((w) => `<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.8;">${esc(w)}</div>
-        ${rows.filter((r) => (r.who || 'No owner yet') === w && !r.branch).map((r) => card({ ...r, depth: 0 })).join('') || '<div style="font-size:12px;opacity:.6;">Nothing yet.</div>'}</div>`).join('');
+    if (p.view === 'steps') {
+      // the plan as a flow: each step under the one before it, a decision splitting into its branches side by side
+      const stem = '<div style="width:2px;height:14px;background:var(--line);"></div>';
+      const seq = (list) => `<div style="display:flex;flex-direction:column;align-items:center;">${list.filter((r) => !r.branch).map((r, i) => `${i ? stem : ''}<div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? stem + seq(r.kids) : ''}`).join('')}</div>`;
+      body = `<div style="overflow-x:auto;padding:4px 0 10px;"><div style="width:max-content;min-width:100%;display:flex;justify-content:center;">${seq(rows.filter((r) => !r.parent))}</div></div>`;
+    } else if (p.view === 'lanes') {
+      // swimlanes: the steps in the order they happen, each in the lane of whoever does it. Rows by default; flip for columns.
+      const seqRows = rows.filter((r) => !r.branch);
+      const laneOf = (r) => r.who || 'No owner yet';
+      const lanes = []; seqRows.forEach((r) => { const l = laneOf(r); if (!lanes.includes(l)) lanes.push(l); });
+      const note = (r, i) => {
+        const prev = i > 0 ? laneOf(seqRows[i - 1]) : null;
+        const parts = [];
+        if (r.parent && r.parent.branch) parts.push(`${ICON('git-branch', 10)} ${esc(r.parent.name)}`);
+        if (prev !== null && prev !== laneOf(r)) parts.push(`${ICON('arrow-right-left', 10)} from ${esc(prev)}`);
+        return parts.length ? `<div style="font-size:10px;opacity:.7;margin-top:6px;">${parts.join(' &middot; ')}</div>` : '';
+      };
+      const cw = 210;
+      if (!p.flip) {
+        const labels = lanes.map((l, i) => `<div style="grid-column:1;grid-row:${i + 1};font-size:12px;font-weight:800;overflow-wrap:anywhere;padding-top:6px;position:sticky;left:0;">${esc(l)}</div>`).join('');
+        const bands = lanes.map((l, i) => `<div style="grid-column:1 / -1;grid-row:${i + 1};border-top:1px solid var(--line);pointer-events:none;"></div>`).join('');
+        const cells = seqRows.map((r, i) => `<div style="grid-column:${i + 2};grid-row:${lanes.indexOf(laneOf(r)) + 1};min-width:0;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
+        body = `<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:130px repeat(${seqRows.length},${cw}px);grid-auto-rows:minmax(48px,auto);gap:0 12px;width:max-content;">${bands}${labels}${cells}</div></div>`;
+      } else {
+        const heads = lanes.map((l, i) => `<div style="grid-column:${i + 1};grid-row:1;font-size:12px;font-weight:800;overflow-wrap:anywhere;padding:0 0 6px;border-bottom:1px solid var(--line);position:sticky;top:0;">${esc(l)}</div>`).join('');
+        const bands = lanes.map((l, i) => `<div style="grid-column:${i + 1};grid-row:1 / -1;border-left:1px solid var(--line);pointer-events:none;"></div>`).join('');
+        const cells = seqRows.map((r, i) => `<div style="grid-column:${lanes.indexOf(laneOf(r)) + 1};grid-row:${i + 2};min-width:0;padding:0 8px;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
+        body = `<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:repeat(${lanes.length},${cw + 30}px);grid-auto-rows:min-content;gap:0;width:max-content;">${bands}${heads}${cells}</div></div>`;
+      }
     } else if (p.view === 'time') {
       const days = [...new Set(rows.filter((r) => !r.branch).map((r) => r.day))].sort((a, b) => a - b);
       body = `<div style="display:flex;gap:12px;align-items:flex-start;width:max-content;">${days.map((dd) => `<div style="flex:0 0 240px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.8;">${dd === 0 ? 'Start' : 'Day ' + dd}</div>
@@ -328,13 +352,14 @@ export function createPlanUI(deps) {
   function screen() {
     const p = getPlan();
     const open = p.draftId ? draftsOf(project()).find((r) => String(r.id) === String(p.draftId)) : null;
-    const views = [['flow', 'Flow'], ['lanes', 'Who does what'], ['time', 'When']].map(([id, t]) => `<button type="button" data-fm2="plan-view" data-view="${id}" style="${BTN}${p.view === id ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${t}</button>`).join('');
+    const views = [['flow', 'Flow'], ['steps', 'Steps'], ['lanes', 'Swimlanes'], ['time', 'When']].map(([id, t]) => `<button type="button" data-fm2="plan-view" data-view="${id}" style="${BTN}${p.view === id ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${t}</button>`).join('');
+    const flip = p.view === 'lanes' ? `<button type="button" data-fm2="plan-flip" aria-pressed="${!!p.flip}" title="Switch between lanes as rows and lanes as columns" style="${BTN}">${ICON('arrow-left-right', 13)} Lanes as ${p.flip ? 'columns' : 'rows'}</button>` : '';
     return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);">
         <button type="button" data-fm2="plan-exit" style="${BTN}">${ICON('arrow-left', 13)} Back to the map</button>
         <input id="fm2-plan-name" type="text" value="${esc(p.name)}" placeholder="Name this plan" aria-label="Plan name" style="${FIELD}max-width:280px;">
         <button type="button" data-fm2="plan-save" style="${BTN}">${open ? 'Update draft' : 'Save as draft'}</button>
         ${open ? `<button type="button" data-fm2="plan-save-copy" style="${BTN}">Save as a copy</button>` : ''}
-        <span style="flex:1"></span>${views}</div>
+        <span style="flex:1"></span>${flip}${views}</div>
       ${p.msg ? `<div role="alert" style="margin:10px 18px 0;padding:10px 12px;border-radius:8px;font-size:12px;background:${p.msg.ok ? 'rgba(56,189,248,0.14)' : 'rgba(239,68,68,0.14)'};${p.msg.ok ? '' : 'color:#ef4444;'}">${esc(p.msg.text)}</div>` : ''}
       <div style="flex:1;min-height:0;display:flex;gap:0;">
         <div style="flex:0 0 42%;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow-y:auto;border-right:1px solid var(--line);">
@@ -358,6 +383,7 @@ export function createPlanUI(deps) {
   function onClick(kind, el) {
     const p = getPlan();
     if (kind === 'plan-pick') { pickSuggestion(el.dataset.name, !!el.dataset.add); return true; }
+    if (kind === 'plan-flip') { p.flip = !p.flip; redraw(); return true; }
     if (kind === 'plan-view') { p.view = el.dataset.view; redraw(); return true; }
     if (kind === 'plan-confirm') { const k = el.dataset.key; if (!k) return true; if (p.confirmed[k]) delete p.confirmed[k]; else p.confirmed[k] = true; redraw(); return true; }
     if (kind === 'plan-example') { p.text = EXAMPLE; redraw(); return true; }
