@@ -46,6 +46,7 @@ const S = {
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   fold: {},
+  recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
   dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
@@ -1088,9 +1089,38 @@ async function removeLinks(resId, stepIds, targetId) {
 // ---- resource picker ----------------------------------------------------------------------------------------------------
 const PICK_LIMIT = 60;
 
+const liveSteps = (r) => (r.steps || []).filter((x) => x && !x.isArchived);
+const triggerOf = (r) => { const f = liveSteps(r)[0]; return f ? `${stepApp(f) ? stepApp(f) + ': ' : ''}${f.name || 'Untitled step'}` : 'No steps yet'; };
 function resourceText(r) {
-  const apps = (r.steps || []).map((st) => (st && (st.appName || '')) || '').join(' ');
-  return `${r.name || ''} ${r.type || ''} ${apps}`.toLowerCase();
+  const apps = liveSteps(r).map((st) => stepApp(st)).join(' ');
+  return `${r.name || ''} ${r.type || ''} ${apps} ${triggerOf(r)}`.toLowerCase();
+}
+// The filters in the resource picker, as in the mock-up: type and trigger match any pick, apps must all be used.
+const PICK_FILTERS = [
+  { id: 'type', label: 'Resource type', hint: 'Shows any of the types you pick.', values: (r) => [r.type || 'Resource'], all: false },
+  { id: 'app', label: 'Apps used', hint: 'Shows only resources that use every app you pick.', values: (r) => [...new Set(liveSteps(r).map(stepApp).filter(Boolean))], all: true },
+  { id: 'start', label: 'Trigger', hint: 'Shows any of the triggers you pick.', values: (r) => [triggerOf(r)], all: false },
+];
+const passesFilters = (r, skip) => PICK_FILTERS.every((f) => {
+  const want = S.pickFilters[f.id];
+  if (f.id === skip || !want.length) return true;
+  const has = f.values(r);
+  return f.all ? want.every((w) => has.includes(w)) : want.some((w) => has.includes(w));
+});
+function pickFilterBar(base, words) {
+  const any = PICK_FILTERS.some((f) => S.pickFilters[f.id].length);
+  const open = PICK_FILTERS.find((f) => f.id === S.pickMenu);
+  const btn = (f) => { const n = S.pickFilters[f.id].length, on = S.pickMenu === f.id; return `<button type="button" data-fm2="pf-toggle" data-filter="${f.id}" aria-expanded="${on}" style="${BTN}${on ? 'background:var(--accent);color:#ffffff;' : ''}">${esc(f.label + (n ? ` (${n})` : ''))}</button>`; };
+  const chips = PICK_FILTERS.flatMap((f) => S.pickFilters[f.id].map((v) => `<button type="button" data-fm2="pf-pick" data-filter="${f.id}" data-value="${esc(v)}" aria-label="Remove filter ${esc(v)}" style="${CHIP}cursor:pointer;">${esc(v)} ${ICON('x', 11)}</button>`));
+  let menu = '';
+  if (open) {
+    const totals = {};
+    base.filter((r) => words.every((w) => resourceText(r).includes(w)) && passesFilters(r, open.all ? null : open.id)).forEach((r) => open.values(r).forEach((v) => { totals[v] = (totals[v] || 0) + 1; }));
+    S.pickFilters[open.id].forEach((v) => { totals[v] = totals[v] || 0; });
+    menu = `<div style="border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;"><div style="font-size:12px;opacity:.8;">${esc(open.hint)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;">${Object.keys(totals).sort().map((v) => { const on = S.pickFilters[open.id].includes(v); return `<button type="button" data-fm2="pf-pick" data-filter="${open.id}" data-value="${esc(v)}" aria-pressed="${on}" style="${BTN}${on ? 'background:var(--accent);color:#ffffff;' : ''}font-size:12px;">${esc(v)} (${totals[v]})</button>`; }).join('')}</div></div>`;
+  }
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;">${PICK_FILTERS.map(btn).join('')}${chips.join('')}${any ? `<button type="button" data-fm2="pf-clear" style="${BTN}border:0;background:transparent;color:var(--accent);">Clear filters</button>` : ''}</div>${menu}`;
 }
 
 function pickerResults() {
@@ -1107,9 +1137,12 @@ function pickerResults() {
   const used = new Map();
   (d.workflows || []).forEach((w) => (w.resourceIds || []).forEach((id) => used.set(String(id), (used.get(String(id)) || 0) + 1)));
   const words = (S.picker.query || '').toLowerCase().split(/\s+/).filter(Boolean);
-  let all = (d.resources || []).filter((r) => !r.isArchived && words.every((w) => resourceText(r).includes(w)) && !(link && String(r.id) === String(S.picker.resId)));
+  const base = (d.resources || []).filter((r) => !r.isArchived && !(link && String(r.id) === String(S.picker.resId)));
+  const narrowing = words.length > 0 || PICK_FILTERS.some((f) => S.pickFilters[f.id].length);
+  const recent = S.picker.mode === 'link' ? [] : S.recent.map((id) => base.find((r) => String(r.id) === String(id))).filter(Boolean);
+  let all = !narrowing && recent.length ? recent : base.filter((r) => words.every((w) => resourceText(r).includes(w)) && passesFilters(r));
   // when continuing to another resource, the ones already on the map come first
-  if (S.picker.mode === 'link') all = all.map((r, i) => ({ r, i, rank: here.has(String(r.id)) ? 0 : used.get(String(r.id)) ? 1 : 2 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.r);
+  if (S.picker.mode === 'link' && (narrowing || !recent.length)) all = all.map((r, i) => ({ r, i, rank: here.has(String(r.id)) ? 0 : used.get(String(r.id)) ? 1 : 2 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.r);
   const rows = all.slice(0, PICK_LIMIT).map((r) => {
     const already = link ? linked.has(String(r.id)) : here.has(String(r.id));
     const n = used.get(String(r.id)) || 0;
@@ -1119,8 +1152,8 @@ function pickerResults() {
       <span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${esc(r.name || 'Untitled resource')}</span>
       <span style="display:flex;gap:6px;flex-shrink:0;"><span style="${CHIP}">${esc(r.type || 'Resource')}</span><span style="${CHIP}">${esc(tag)}</span></span></button>`;
   }).join('');
-  const label = !all.length ? 'Nothing matches. Try fewer words.' : all.length > PICK_LIMIT ? `Showing ${PICK_LIMIT} of ${all.length}. Add a word to narrow the list.` : `${all.length} found`;
-  return `<div style="font-size:12px;opacity:.75;margin-bottom:8px;">${esc(label)}</div><div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>`;
+  const label = !narrowing && recent.length ? 'Recently used' : !all.length ? 'Nothing matches. Try fewer words or clear a filter.' : all.length > PICK_LIMIT ? `Showing ${PICK_LIMIT} of ${all.length}. Add a word to narrow the list.` : !narrowing ? `All ${all.length} resources` : `${all.length} found`;
+  return `${pickFilterBar(base, words)}<div style="font-size:12px;opacity:.75;margin-bottom:8px;">${esc(label)}</div><div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>`;
 }
 
 // Second step of continuing to another resource: where in that resource the flow picks up.
@@ -1164,7 +1197,7 @@ function pickerHtml(model) {
         <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step in another resource' : S.picker.mode === 'swap' ? `Change the starting resource in ${esc(wfName)}` : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
         <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
-      ${S.picker.chooseView ? viewChoiceHtml() : (S.picker.mode === 'link' || S.picker.mode === 'same') && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
+      ${S.picker.chooseView ? viewChoiceHtml() : (S.picker.mode === 'link' || S.picker.mode === 'same') && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type, app or trigger" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
       <div id="fm2-pick-results">${pickerResults()}</div>`}
     </div></div>`;
 }
@@ -1416,7 +1449,11 @@ function onClick(ev) {
       S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
   }
+  if (kind === 'pf-toggle') { S.pickMenu = S.pickMenu === el.dataset.filter ? '' : el.dataset.filter; return draw(); }
+  if (kind === 'pf-pick') { const l = S.pickFilters[el.dataset.filter], v = el.dataset.value; S.pickFilters[el.dataset.filter] = l.includes(v) ? l.filter((x) => x !== v) : l.concat(v); return draw(); }
+  if (kind === 'pf-clear') { S.pickFilters = { type: [], app: [], start: [] }; return draw(); }
   if (kind === 'pick') {
+    S.recent = [el.dataset.res].concat(S.recent.filter((x) => String(x) !== String(el.dataset.res))).slice(0, 5);
     const pk = S.picker; if (!pk) return;
     if (pk.mode === 'link' || pk.mode === 'same') { pk.target = el.dataset.res; return draw(); }   // next: where in that resource
     if (pk.mode === 'swap') return run(async () => { await swapResource(pk.wfId, pk.resId, el.dataset.res); S.picker = null; S.notice = 'Starting resource changed.'; });
