@@ -45,6 +45,8 @@ const S = {
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   fold: {},
+  place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
+
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
               // continued-route frames the person collapsed, by frame key
   confirmRemove: null,   // 'wfId|resId' waiting for the second click
@@ -356,6 +358,9 @@ function panelHtml(model) {
       ${pathsPanel(route)}
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" data-fm2="open-resource" data-res="${esc(res.id)}" style="${BTN}">${ICON('external-link', 13)} Open full resource</button>
+        <button type="button" data-fm2="swap-start" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" style="${BTN}">${ICON('replace', 13)} Change starting resource</button>
+        <button type="button" data-fm2="place-move" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" style="${BTN}">${ICON('move-right', 13)} Move route</button>
+        <button type="button" data-fm2="place-copy" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" style="${BTN}">${ICON('copy', 13)} Copy to workflow</button>
         <button type="button" data-fm2="remove-route" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" style="${BTN}${armed ? 'background:#ef4444;border-color:#ef4444;color:#fff;' : ''}">${ICON('trash-2', 13)} ${armed ? 'Click again to remove from this workflow' : 'Remove route from the map'}</button>
       </div>
       <div style="font-size:11px;opacity:.7;">Removing only takes the resource out of ${esc(route.wf.name || 'this workflow')}. The resource and its steps stay in the library.</div>
@@ -557,6 +562,10 @@ function draw() {
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
+  if (S.place) {
+    root.insertAdjacentHTML('beforeend', placeHtml());
+    const q = root.querySelector('#fm2-place-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
+  }
   if (S.picker) {
     root.insertAdjacentHTML('beforeend', pickerHtml(model));
     const q = root.querySelector('#fm2-pick-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
@@ -948,9 +957,9 @@ function pickerHtml(model) {
   let wfName = 'workflow', stageName = '';
   model.stageList.forEach((sg) => sg.workflows.forEach((w) => { if (String(w.wf.id) === String(S.picker.wfId)) { wfName = w.wf.name || 'Workflow'; stageName = sg.stage.name; } }));
   return `<div data-fm2="picker-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
-    <div role="dialog" aria-label="${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step' : 'Add a route'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
+    <div role="dialog" aria-label="${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step' : S.picker.mode === 'swap' ? 'Change starting resource' : 'Add a route'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-        <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step in another resource' : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
+        <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step in another resource' : S.picker.mode === 'swap' ? `Change the starting resource in ${esc(wfName)}` : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
         <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
       ${S.picker.chooseView ? viewChoiceHtml() : (S.picker.mode === 'link' || S.picker.mode === 'same') && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type or app" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
@@ -986,6 +995,72 @@ async function setStepField(resId, stepId, field, value) {
   if (field === 'name' && st.zap) throw new Error('This step comes from a Zap import, so its name is set by Zapier.');
   st[field] = value;
   await save();
+}
+
+// Where a route goes: the workflow list, as "Stage > Workflow".
+function workflowChoices(d) {
+  const stages = new Map((d.stages || []).map((st) => [String(st.id), st.name || 'Stage']));
+  return (d.workflows || []).filter((w) => stages.has(String(w.stageId))).map((w) => ({ wf: w, label: `${stages.get(String(w.stageId))} > ${w.name || 'Workflow'}` }));
+}
+
+// Moves or copies a route to another workflow. The paths switched off on it (routeHidden) go with it.
+async function placeRoute(mode, fromWfId, resId, toWfId) {
+  const d = project();
+  const from = (d.workflows || []).find((w) => String(w.id) === String(fromWfId));
+  const to = (d.workflows || []).find((w) => String(w.id) === String(toWfId));
+  if (!from) throw new Error(`Could not ${mode} the route: its workflow was not found.`);
+  if (!to) throw new Error(`Could not ${mode} the route: the workflow you chose was not found.`);
+  if (String(from.id) === String(to.id)) throw new Error('That route is already in this workflow.');
+  if (!(from.resourceIds || []).some((id) => String(id) === String(resId))) throw new Error('That resource is not in the workflow you are moving it from.');
+  if ((to.resourceIds || []).some((id) => String(id) === String(resId))) throw new Error('That resource is already in the workflow you chose.');
+  const snap = { f: (from.resourceIds || []).slice(), t: (to.resourceIds || []).slice(), fh: from.routeHidden ? JSON.parse(JSON.stringify(from.routeHidden)) : undefined, th: to.routeHidden ? JSON.parse(JSON.stringify(to.routeHidden)) : undefined };
+  const hid = (from.routeHidden || {})[String(resId)];
+  to.resourceIds = (to.resourceIds || []).concat(resId);
+  if (hid && hid.length) to.routeHidden = { ...(to.routeHidden || {}), [String(resId)]: hid.slice() };
+  if (mode === 'move') {
+    from.resourceIds = (from.resourceIds || []).filter((id) => String(id) !== String(resId));
+    if (from.routeHidden) { const m = { ...from.routeHidden }; delete m[String(resId)]; if (Object.keys(m).length) from.routeHidden = m; else delete from.routeHidden; }
+  }
+  const undo = () => { from.resourceIds = snap.f; to.resourceIds = snap.t; if (snap.fh === undefined) delete from.routeHidden; else from.routeHidden = snap.fh; if (snap.th === undefined) delete to.routeHidden; else to.routeHidden = snap.th; };
+  S.sel = { wfId: String(to.id), resId: String(resId), stepId: null };
+  try { await save(); } catch (e) { undo(); S.sel = { wfId: String(from.id), resId: String(resId), stepId: null }; throw e; }
+}
+
+// Swaps the resource a route starts from for another one, in the same place in the workflow.
+async function swapResource(wfId, oldResId, newResId) {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  if (!wf) throw new Error('Could not change the resource: the workflow was not found.');
+  if (!(d.resources || []).some((r) => String(r.id) === String(newResId))) throw new Error('Could not change the resource: the one you chose was not found.');
+  const ids = (wf.resourceIds || []).slice(); const at = ids.findIndex((id) => String(id) === String(oldResId));
+  if (at < 0) throw new Error('Could not change the resource: the route is no longer in this workflow.');
+  if (ids.some((id) => String(id) === String(newResId))) throw new Error('That resource is already in this workflow.');
+  const beforeH = wf.routeHidden ? JSON.parse(JSON.stringify(wf.routeHidden)) : undefined;
+  wf.resourceIds = ids.map((id, i) => (i === at ? newResId : id));
+  if (wf.routeHidden) { const m = { ...wf.routeHidden }; delete m[String(oldResId)]; if (Object.keys(m).length) wf.routeHidden = m; else delete wf.routeHidden; }
+  const prevSel = S.sel; S.sel = { wfId: String(wf.id), resId: String(newResId), stepId: null };
+  try { await save(); } catch (e) { wf.resourceIds = ids; if (beforeH === undefined) delete wf.routeHidden; else wf.routeHidden = beforeH; S.sel = prevSel; throw e; }
+}
+
+function placeHtml() {
+  const d = project(); const pl = S.place;
+  const here = new Set(); (d.workflows || []).forEach((w) => { if ((w.resourceIds || []).some((id) => String(id) === String(pl.resId))) here.add(String(w.id)); });
+  const words = (pl.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const choices = workflowChoices(d).filter((c) => words.every((x) => c.label.toLowerCase().includes(x)));
+  const res = (d.resources || []).find((r) => String(r.id) === String(pl.resId));
+  const chosen = choices.find((c) => String(c.wf.id) === String(pl.to));
+  const rows = choices.map((c) => { const there = here.has(String(c.wf.id)); const on = String(pl.to) === String(c.wf.id);
+    return `<button type="button" data-fm2="place-pick" data-wf="${esc(c.wf.id)}" ${there ? 'disabled' : ''} aria-pressed="${on}" style="${BTN}${on ? BTN_ON : ''}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${there ? 'opacity:.5;cursor:default;' : ''}"><span style="min-width:0;overflow-wrap:anywhere;">${esc(c.label)}</span>${there ? `<span style="${CHIP}">already has this route</span>` : ''}</button>`; }).join('');
+  return `<div data-fm2="place-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
+    <div role="dialog" aria-label="${pl.mode === 'copy' ? 'Copy route to a workflow' : 'Move route to another workflow'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">${pl.mode === 'copy' ? 'Copy route to a workflow' : 'Move route to another workflow'}</div>
+        <button type="button" data-fm2="place-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
+      <div style="font-size:12px;opacity:.8;">${esc(res ? (res.name || 'Untitled resource') : 'This route')}</div>
+      ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
+      <input id="fm2-place-q" type="text" placeholder="Search stages and workflows" value="${esc(pl.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
+      <div id="fm2-place-results" style="display:flex;flex-direction:column;gap:6px;">${rows || '<div style="font-size:12px;">No workflows match.</div>'}</div>
+      <button type="button" data-fm2="place-confirm" ${chosen ? '' : 'disabled'} style="${BTN}${chosen ? BTN_ON : 'opacity:.5;cursor:default;'}align-self:flex-start;">${chosen ? `${pl.mode === 'copy' ? 'Copy to' : 'Move to'} ${esc(chosen.label)}` : 'Choose a workflow above'}</button>
+    </div></div>`;
 }
 
 async function removeRoute(wfId, resId) {
@@ -1030,6 +1105,15 @@ function onClick(ev) {
       await addLinks(pk.resId, pk.stepIds || [pk.stepId], pk.target, pk.wfId, pk.entry, el.dataset.view || '');
       S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
+  }
+  if (kind === 'swap-start') { S.picker = { mode: 'swap', wfId: el.dataset.wf, resId: el.dataset.res, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'place-move' || kind === 'place-copy') { S.place = { mode: kind === 'place-copy' ? 'copy' : 'move', wfId: el.dataset.wf, resId: el.dataset.res, query: '', to: '' }; S.notice = ''; S.error = ''; return draw(); }
+  if (kind === 'place-close') { S.place = null; return draw(); }
+  if (kind === 'place-bg') { if (ev.target === el) { S.place = null; draw(); } return; }
+  if (kind === 'place-pick') { if (S.place) S.place.to = el.dataset.wf; return draw(); }
+  if (kind === 'place-confirm') {
+    const pl = S.place; if (!pl || !pl.to) return;
+    return run(async () => { await placeRoute(pl.mode, pl.wfId, pl.resId, pl.to); const lab = (workflowChoices(project()).find((c) => String(c.wf.id) === String(pl.to)) || {}).label || 'the workflow'; S.place = null; S.notice = `${pl.mode === 'copy' ? 'Copied' : 'Moved'} to ${lab}.`; });
   }
   if (kind === 'fold') { S.fold[el.dataset.key] = !S.fold[el.dataset.key]; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
@@ -1090,6 +1174,7 @@ function onClick(ev) {
   if (kind === 'pick') {
     const pk = S.picker; if (!pk) return;
     if (pk.mode === 'link' || pk.mode === 'same') { pk.target = el.dataset.res; return draw(); }   // next: where in that resource
+    if (pk.mode === 'swap') return run(async () => { await swapResource(pk.wfId, pk.resId, el.dataset.res); S.picker = null; S.notice = 'Starting resource changed.'; });
     return run(async () => { await addRoute(pk.wfId, el.dataset.res); S.picker = null; S.notice = 'Route added to this workflow.'; });
   }
   if (kind === 'stage') { S.stage = el.dataset.stage; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
@@ -1109,6 +1194,13 @@ function onClick(ev) {
 function onInput(ev) {
   if (S.mode === 'plan') { planUI.onInput(ev); return; }
   const t = ev.target;
+  if (S.place && t && t.id === 'fm2-place-q') {   // refresh only the list and the button, so the search box keeps focus
+    S.place.query = t.value; S.place.to = '';
+    const tmp = document.createElement('div'); tmp.innerHTML = placeHtml();
+    const list = document.getElementById('fm2-place-results'), nl = tmp.querySelector('#fm2-place-results'); if (list && nl) list.innerHTML = nl.innerHTML;
+    const btn = document.querySelector('[data-fm2="place-confirm"]'), nb = tmp.querySelector('[data-fm2="place-confirm"]'); if (btn && nb) btn.replaceWith(nb);
+    return;
+  }
   if (!S.picker || !t || t.id !== 'fm2-pick-q') return;
   S.picker.query = t.value;
   const box = document.getElementById('fm2-pick-results');
@@ -1129,7 +1221,7 @@ function onChange(ev) {
 
 function onKey(ev) {
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
-  if (ev.key === 'Escape') { if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
+  if (ev.key === 'Escape') { if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
 
