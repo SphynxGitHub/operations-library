@@ -55,12 +55,13 @@ export function stepDays(res, effOut, refSplit) {
 
 export function createViews(deps) {
   const { esc, ICON, CHIP, isSel, stepApp, ownersOf, effOut, stepsOf, refSplit } = deps;
+  const resName = deps.resName || ((r) => r.name || 'Untitled resource'); const showWho = deps.showWho || (() => true);
 
   const dataAttrs = (route, st) => `data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"`;
 
   function card(route, st, extra = {}) {
     const on = isSel(route, st.id);
-    const owners = ownersOf(st), app = stepApp(st);
+    const owners = showWho() ? ownersOf(st) : [], app = stepApp(st);
     return `<div role="button" tabindex="0" ${dataAttrs(route, st)}
         style="margin-top:6px;padding:7px 9px;border-radius:8px;cursor:pointer;border:${st.milestone ? '2px solid var(--accent)' : `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`};background:${on ? 'rgba(56,189,248,0.12)' : st.milestone ? 'rgba(56,189,248,0.07)' : 'rgba(127,127,127,0.06)'};">
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span></div>
@@ -94,7 +95,7 @@ export function createViews(deps) {
           if (st.milestone) cur = `${r.res.id}-${st.id}`;
           const cell = cells.get(cur); if (!cell) return;
           const d = days.get(String(st.id)) || { day: 0, wait: 0 };
-          cell.push(`${first || cell._lastRoute !== r.res.id ? `<div style="margin-top:8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.65;overflow-wrap:anywhere;">${esc(r.res.name || 'Untitled resource')}</div>` : ''}${card(r, st, { day: timed ? d.day : undefined, wait: d.wait })}`);
+          cell.push(`${first || cell._lastRoute !== r.res.id ? `<div style="margin-top:8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.65;overflow-wrap:anywhere;">${esc(resName(r.res))}</div>` : ''}${card(r, st, { day: timed ? d.day : undefined, wait: d.wait })}`);
           cell._lastRoute = r.res.id; first = false;
         });
       });
@@ -128,7 +129,7 @@ export function createViews(deps) {
       const laneOf = (st) => ownersOf(st)[0] || 'No owner yet';
       seq.forEach((x) => { const l = laneOf(x.st); if (!lanes.includes(l)) lanes.push(l); });
       const cw = 190;
-      const routeRow = spans.map((sp) => `<div style="grid-column:${sp.start + 2} / span ${sp.n};grid-row:1;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.65;border-bottom:1px solid var(--line);padding-bottom:3px;overflow-wrap:anywhere;">${esc(sp.r.res.name || 'Untitled resource')}</div>`).join('');
+      const routeRow = spans.map((sp) => `<div style="grid-column:${sp.start + 2} / span ${sp.n};grid-row:1;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.65;border-bottom:1px solid var(--line);padding-bottom:3px;overflow-wrap:anywhere;">${esc(resName(sp.r.res))}</div>`).join('');
       const laneLabels = lanes.map((l, i) => `<div style="grid-column:1;grid-row:${i + 2};font-size:12px;font-weight:800;overflow-wrap:anywhere;padding-top:6px;">${esc(l)}</div>`).join('');
       const cells = seq.map((x, i) => {
         const lane = lanes.indexOf(laneOf(x.st));

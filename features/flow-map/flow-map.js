@@ -29,10 +29,12 @@
 
 import { esc } from '../../core/data.js';
 import { buildListTree, nestsKid, inLine } from '../flow-visualizer/list-tree.js';
+import { calloutKindForType } from '../flow-visualizer/callouts.js';
 import { createPlanUI, emptyPlan } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
+import { addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
 const OL = () => window.OL;
@@ -49,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  tlMode: '', tlWide: false, tlTiming: null, manage: false, dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, manage: false, dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -96,6 +98,13 @@ export function buildModel(d) {
   return { stageList, unplaced, problems, resourceCount: resources.length };
 }
 
+// resource names can be hidden (to share a map without client names): a type and number stand in
+function resName(res) {
+  if (!res) return 'A resource that no longer exists';
+  if (S.showNames) return res.name || 'Untitled resource';
+  const i = (project().resources || []).filter((r) => r && !r.isDeleted).findIndex((r) => String(r.id) === String(res.id));
+  return `${res.type || 'Resource'} ${i + 1}`;
+}
 const stepApp = (s) => String((s && (s.appName || (s.zap && s.zap.app))) || '').replace(/@.*$/, '').replace(/CLIAPI$/i, '');
 const ownersOf = (s) => (s.assignees || []).map((a) => a && a.name).filter(Boolean);
 const tagsOf = (s) => (s.datapoints || []).map((t) => String((t && (t.name || t.label)) || '').trim()).filter(Boolean);
@@ -183,12 +192,13 @@ function stepRefs(st) {
     if (label) out.push({ label, kind: String(kind || (lib && lib.type) || 'Reference') });
   };
   (st.links || []).forEach((l) => l && add(l.id, l.name, l.type));
-  (st.callouts || []).forEach((c) => c && c.libId && add(c.libId, c.name, c.kind));
+  assetsOf(st).forEach((c) => add(c.libId || c.id, c.name, c.kind));
   return out;
 }
 function cardChips(route, st) {
   const chips = [];
   if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
+  countChips(st).forEach((c) => chips.push(c));
   const names = new Set();
   if (S.showData) tagsOf(st).forEach((t) => names.add(t));
   if (_followKeys && _followKeys.has(`${route.res.id}|${st.id}`) && _followName) names.add(_followName);
@@ -204,7 +214,7 @@ function treeCard(route, st, others, apps, owners) {
       style="box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:8px;border:${on ? '2px solid var(--accent)' : hit ? '2px solid #b7791f' : '1px solid #b7c3cc'};background:${on ? '#e6f4fb' : hit ? '#fff4d6' : '#ffffff'};color:#14212b;font-size:12px;line-height:15px;overflow-wrap:anywhere;">
     ${apps.length ? `<div style="font-size:11px;color:#4a5a68;">${apps.map(esc).join(' &middot; ')}</div>` : ''}
     <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? ICON('flag', 12) : ''}<span>${esc(st.name || 'Untitled step')}</span></div>
-    ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(m.res.name || 'Untitled resource')})`).join('; ')}</span></div>` : ''}
+    ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(resName(m.res))})`).join('; ')}</span></div>` : ''}
     ${cardChips(route, st)}
     ${owners.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${owners.slice(0, 2).map((o) => `<span style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#e0eefa;color:#1f6fb5;">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
@@ -214,7 +224,7 @@ function stepRow(route, f, opt = {}) {
   const st = f.step; const on = isSel(route, st.id);
   const grp = sameMembers(route.res, st); const others = grp ? grp.filter((m) => m.step !== st) : [];
   const apps = [...new Set([stepApp(st), ...others.map((m) => stepApp(m.step))].filter(Boolean))];
-  const owners = ownersOf(st);
+  const owners = S.showWho ? ownersOf(st) : [];
   if (opt.tree) return treeCard(route, st, others, apps, owners);
   return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
       style="margin-left:${opt.tree ? 0 : Math.min(f.depth, 6) * 14}px;margin-top:${opt.tree ? 0 : 6}px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
@@ -222,8 +232,8 @@ function stepRow(route, f, opt = {}) {
     <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
       ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
     </div>
-    ${opt.tree ? '' : (() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? (c.res.name || 'Untitled resource') : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
-    ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:flex-start;gap:4px;">${ICON('link', 11)}<span style="overflow-wrap:anywhere;">Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(m.res.name || 'Untitled resource')})`).join('; ')}</span></div>` : ''}
+    ${opt.tree ? '' : (() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? resName(c.res) : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
+    ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:flex-start;gap:4px;">${ICON('link', 11)}<span style="overflow-wrap:anywhere;">Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(resName(m.res))})`).join('; ')}</span></div>` : ''}
     ${(apps.length || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${apps.map((a) => `<span style="${CHIP}">${esc(a)}</span>`).join('')}${owners.slice(0, 2).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="${CHIP}">+${owners.length - 2}</span>` : ''}</div>` : ''}
   </div>`;
 }
@@ -239,7 +249,7 @@ function routeHead(route, compact) {
   return `<div role="button" tabindex="0" data-fm2="route" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}"
       style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.14);' : ''}">
     ${ICON('git-branch', 14)}
-    <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:800;overflow-wrap:anywhere;">${esc(route.res.name || 'Untitled resource')}</div>
+    <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:800;overflow-wrap:anywhere;">${esc(resName(route.res))}</div>
     ${compact ? '' : `<div style="font-size:10px;opacity:.7;">${esc(route.res.type || 'Resource')}</div>`}</div>
   </div>`;
 }
@@ -335,12 +345,16 @@ function treeBody(route, ctx) {
       }
       let nextHtml = '';
       if (next) { ctx.active.add(gk); nextHtml = routeFrame(next, ctx, true); ctx.active.delete(gk); }
-      const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
+      const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
         ? `<div class="fm2t-kid">${lab(c.rule)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
         : `<div class="fm2t-kid">${lab(c.rule)}${box}</div>`);
     });
+    // The end of a path with nothing after it: while this route is open, a dashed box offers to continue into another resource.
+    if (!kids.length && S.sel && String(S.sel.wfId) === String(route.wf.id) && String(S.sel.resId) === String(route.res.id)) {
+      kids.push(`<div class="fm2t-kid"><button type="button" data-fm2="add-link" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(n.step.id)}" style="width:${NODE_W}px;box-sizing:border-box;min-height:44px;border:2px dashed #0f6f68;border-radius:8px;background:#ffffff;color:#0f6f68;font:inherit;font-size:12px;font-weight:600;cursor:pointer;">+ Continue</button></div>`);
+    }
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
   };
   return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
@@ -351,7 +365,7 @@ function treeHead(r, nested, folded) {
   const on = isSel(r, null);
   return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:4px;">
     <div role="button" tabindex="0" data-fm2="route" data-wf="${esc(r.wf.id)}" data-res="${esc(r.res.id)}" style="cursor:pointer;max-width:240px;text-align:center;padding:4px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.18);' : ''}">
-      <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(r.res.name || 'Untitled resource')}</div>
+      <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
     ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
@@ -404,7 +418,7 @@ function overview(model) {
 }
 
 let _views = null;
-const views = () => _views || (_views = createViews({ esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
+const views = () => _views || (_views = createViews({ resName, showWho: () => S.showWho, esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
 
 // ---- Timeline controls: mark milestones, set timings, width --------------------------------------------------------------------
 function timelineBar(list) {
@@ -446,6 +460,7 @@ function timingHtml() {
 }
 
 function mapHtml(model) {
+  if (S.view === 'items') return itemsViewHtml(model, S, { ICON, BTN });
   if (S.view === 'data') return dataHtml(dataModel(project()), S);
   if (S.stage === '__overview') return overview(model);
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
@@ -470,7 +485,7 @@ function panelHtml(model) {
     const armed = S.confirmRemove === key;
     return `<div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
       ${crumb(null)}
-      <div style="font-size:16px;font-weight:800;overflow-wrap:anywhere;">${esc(res.name || 'Untitled resource')}</div>
+      <div style="font-size:16px;font-weight:800;overflow-wrap:anywhere;">${esc(resName(res))}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;"><span style="${CHIP}">${esc(res.type || 'Resource')}</span><span style="${CHIP}">${esc(route.stage.name)}</span><span style="${CHIP}">${esc(route.wf.name || 'Workflow')}</span><span style="${CHIP}">${(res.steps || []).length} steps</span></div>
       <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Steps</div>
       <div>${flat.map((f) => `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(f.step.id)}" style="margin-left:${Math.min(f.depth, 6) * 12}px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:6px;">${esc(f.step.name || 'Untitled step')}</div>`).join('') || '<div style="font-size:12px;opacity:.7;">No steps yet.</div>'}</div>
@@ -500,19 +515,21 @@ function panelHtml(model) {
   const LBL = 'font-size:12px;font-weight:700;opacity:.9;';
   return `<div style="padding:20px;display:flex;flex-direction:column;gap:14px;font-size:13px;">
     ${crumb(st.name || '')}
-    <div style="font-size:11px;opacity:.75;overflow-wrap:anywhere;">${esc(res.name || 'Untitled resource')}</div>
+    <div style="font-size:11px;opacity:.75;overflow-wrap:anywhere;">${esc(resName(res))}</div>
     <button type="button" data-fm2="back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Back to route</button>
     <label for="fm2-name" style="${LBL}">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
     ${actionsHtml(route, res, st, { FIELD, SEC, LBL })}
+    ${stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
+    ${stepItemsHtml(res, st, S, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     <div style="${SEC}">What happens next</div>
     ${outLinks(res, st).map((l) => {
       const ok = (k) => `${k}|${st.id}|${l.targetId}`;
       const isOpen = (k) => !!S.openUI[ok(k)];
       const toggle = (k, t) => `<button type="button" data-fm2="open-toggle" data-key="${esc(ok(k))}" aria-expanded="${isOpen(k)}" style="${BTN}padding:5px 10px;flex-shrink:0;">${isOpen(k) ? 'Done' : t}</button>`;
-      const label = l.cross ? `${esc(l.res ? (l.res.name || 'Untitled resource') : 'A resource that no longer exists')}${l.step ? ` &rsaquo; ${esc(l.step.name || 'Untitled step')}` : ''}` : esc(l.step ? (l.step.name || 'Untitled step') : l.targetId);
+      const label = l.cross ? `${esc(resName(l.res))}${l.step ? ` &rsaquo; ${esc(l.step.name || 'Untitled step')}` : ''}` : esc(l.step ? (l.step.name || 'Untitled step') : l.targetId);
       const locked = fromZap && !l.cross;   // path conditions on a Zap step belong to Zapier
       return `<div style="display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(127,127,127,0.05);">
         <div style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;line-height:1.35;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
@@ -543,7 +560,7 @@ function panelHtml(model) {
           return `<div style="display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;"><div style="min-width:0;overflow-wrap:anywhere;"><span style="${LBL}">Where it enters and which paths run: </span><span>${esc(sum)}</span></div>${toggle('more', 'Change')}</div>
             ${isOpen('more') ? `<div style="display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:8px;border:1px solid var(--line);">
-              <label style="display:flex;flex-direction:column;gap:5px;${LBL}">Enters ${esc(l.res.name || 'the other resource')} at
+              <label style="display:flex;flex-direction:column;gap:5px;${LBL}">Enters ${esc(resName(l.res))} at
                 <select data-fm2="link-entry" data-target="${esc(l.targetId)}" aria-label="Where this link enters the other resource" style="${FIELD}font-weight:400;">
                   ${live[0] ? `<optgroup label="Start">${opt(live[0].id, 'The start of the resource')}</optgroup>` : ''}
                   ${paths.length ? `<optgroup label="A path">${paths.map((p) => opt(p.targetId, `${'  '.repeat(p.depth)}${p.name}`)).join('')}</optgroup>` : ''}
@@ -647,7 +664,7 @@ function actionsHtml(route, res, st, { FIELD, SEC, LBL }) {
   const creating = (n) => !!S.openUI[`${n}-new|${res.id}|${st.id}`];
   const groupBox = open('group') ? `<div style="${box}">
       ${grp ? `<div style="font-size:13px;overflow-wrap:anywhere;"><span style="${LBL}">In group: </span><b>${esc(grp.name)}</b> (${grp.count} ${grp.count === 1 ? 'step' : 'steps'})</div>
-        ${others.map((m) => `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere;"><b>${esc(m.step.name || 'Untitled step')}</b><div style="opacity:.75;">${esc(m.res.name || 'Untitled resource')}${stepApp(m.step) ? ` &middot; ${esc(stepApp(m.step))}` : ''}</div></div>`).join('')}
+        ${others.map((m) => `<div style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere;"><b>${esc(m.step.name || 'Untitled step')}</b><div style="opacity:.75;">${esc(resName(m.res))}${stepApp(m.step) ? ` &middot; ${esc(stepApp(m.step))}` : ''}</div></div>`).join('')}
         <button type="button" data-fm2="same-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('unlink', 13)} Leave group</button>` : ''}
       <label style="display:flex;flex-direction:column;gap:5px;${LBL}">${grp ? 'Move to another group' : 'Add to a group'}
         ${sel('fm2-group-pick', grp ? grp.ref : '', 'Choose a group', groups.filter((x) => !grp || x.ref !== grp.ref).map((x) => [x.ref, `${x.name} (${x.count} ${x.count === 1 ? 'step' : 'steps'})`]), '<option value="__new">+ New group...</option>')}</label>
@@ -693,14 +710,14 @@ function viewBlock(res, st, l) {
   const dup = cur && views.filter((v) => v.name === cur.name).length > 1;
   const FIELD2 = 'box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text-main);font:inherit;font-size:12px;';
   return `<div style="display:flex;flex-direction:column;gap:6px;">
-    <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">View of ${esc(l.res.name || 'the other resource')}
+    <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">View of ${esc(resName(l.res))}
       <select data-fm2="link-view" ${A} aria-label="View of the other resource" style="${FIELD2}width:100%;"><option value="">This link only</option>${views.map((v) => `<option value="${esc(v.id)}" ${String(v.id) === l.viewId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
     ${dup ? '<div style="font-size:11px;color:#8a5300;">Another view of this resource has the same name.</div>' : ''}
     ${views.length ? `<button type="button" data-fm2="open-toggle" data-key="${esc(`views|${l.res.id}`)}" aria-expanded="${!!S.openUI[`views|${l.res.id}`]}" style="${BTN}align-self:flex-start;">${S.openUI[`views|${l.res.id}`] ? 'Done' : 'Rename or delete views'}</button>${S.openUI[`views|${l.res.id}`] ? viewManagerHtml(l.res) : ''}` : ''}
     ${cur ? '' : `<div style="display:flex;gap:6px;"><input type="text" data-fm2="view-name" placeholder="Name these paths as a view" aria-label="View name" style="${FIELD2}flex:1;min-width:0;"><button type="button" data-fm2="view-save" ${A} style="${BTN}">Save view</button></div>`}
     ${locked ? `<div style="padding:8px;border:2px dashed #8a5300;border-radius:8px;font-size:12px;color:#6b4000;display:flex;flex-direction:column;gap:6px;">
         <div style="font-weight:700;">This view is used in more than one place:</div>
-        ${users.map((u) => `<div style="overflow-wrap:anywhere;">${esc(u.res.name || 'Untitled resource')} &rsaquo; ${esc(u.step.name || 'Untitled step')}</div>`).join('')}
+        ${users.map((u) => `<div style="overflow-wrap:anywhere;">${esc(resName(u.res))} &rsaquo; ${esc(u.step.name || 'Untitled step')}</div>`).join('')}
         <div>Choose how to edit it.</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" data-fm2="view-all" data-view="${esc(l.viewId)}" style="${BTN}">Update everywhere</button><button type="button" data-fm2="view-copy" ${A} style="${BTN}">Save as a new view</button></div></div>` : (cur && users.length > 1 ? '<div style="font-size:11px;color:#8a5300;">Editing: changes apply everywhere this view is used.</div>' : '')}
   </div>`;
@@ -734,11 +751,11 @@ function pathsPanel(route, lk = null) {
         <span title="${esc(p.name)}" style="min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${esc(p.name)}</span><span style="${CHIP}flex-shrink:0;">${p.steps.size} ${p.steps.size === 1 ? 'step' : 'steps'}</span></label>
       ${p.nested.length ? `<button type="button" data-fm2="${K}all" ${A} data-path="${esc(p.key)}" ${lk && lk.locked ? 'disabled' : ''} style="${BTN}align-self:flex-start;margin-left:24px;border:0;padding:2px 4px;color:var(--accent);">Select all below</button>` : ''}
       ${on && leaf && !lk && p.ends.length ? `<div style="margin-left:24px;display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.95;">
-        ${links.map((c) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">Continues to: ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}</span><button type="button" data-fm2="path-unlink" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('')}
+        ${links.map((c) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:0;flex:1;overflow-wrap:anywhere;">Continues to: ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}</span><button type="button" data-fm2="path-unlink" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" data-target="${esc(c.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button></div>`).join('')}
         <button type="button" data-fm2="path-continue" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-path="${esc(p.key)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button></div>` : ''}
     </div>`;
   }).join('');
-  return `<div style="font-size:12px;font-weight:700;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} this link runs` : 'Paths on this route'}</div>
+  return `<div style="font-size:12px;font-weight:700;">${inLink ? `Which paths of ${esc(resName(route.res))} this link runs` : 'Paths on this route'}</div>
     <div style="font-size:12px;opacity:.8;">${inLink ? 'Untick a path to leave it out of what this link runs. Another link into the same resource keeps its own choice.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
     ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="${K}show-all" ${A} style="${BTN}">Show all paths</button></div>` : ''}
     <div>${rowsHtml}</div>
@@ -835,14 +852,16 @@ function draw() {
     + (stageOpts.length > 4
       ? `<select data-fm2="stage-pick" aria-label="Pick a stage" style="${BTN}${stageOpts.some(([id]) => String(S.stage) === id) ? BTN_ON : ''}max-width:260px;"><option value="">Pick a stage</option>${stageOpts.map(([id, n]) => `<option value="${esc(id)}"${String(S.stage) === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
       : stageOpts.map(stageBtn).join(''));
-  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['data', 'Data', 'database']]
+  const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['items', 'Questions & actions', 'list-checks'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
     + `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`
     + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
+  const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references']]
+    .map(([k, t]) => `<button type="button" data-fm2="show-toggle" data-key="${k}" aria-pressed="${!!S[k]}" style="${BTN}${S[k] ? BTN_ON : ''}">${ICON(S[k] ? 'eye' : 'eye-off', 13)} ${S[k] ? 'Hide' : 'Show'} ${t}</button>`).join('');
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
-  root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
+  root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
   if (S.tlTiming && S.view === 'timeline') root.insertAdjacentHTML('beforeend', timingHtml());
   if (S.manage) root.insertAdjacentHTML('beforeend', manageHtml(model));
@@ -1626,7 +1645,7 @@ function placeHtml() {
     <div role="dialog" aria-label="${pl.mode === 'copy' ? 'Copy route to a workflow' : pl.mode === 'split' ? 'Move from here to another workflow' : 'Move route to another workflow'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">${pl.mode === 'copy' ? 'Copy route to a workflow' : pl.mode === 'split' ? `Move from &ldquo;${esc(pl.stepName || 'this step')}&rdquo; onward` : 'Move route to another workflow'}</div>
         <button type="button" data-fm2="place-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
-      <div style="font-size:12px;opacity:.8;">${esc(res ? (res.name || 'Untitled resource') : 'This route')}</div>
+      <div style="font-size:12px;opacity:.8;">${esc(res ? (resName(res)) : 'This route')}</div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
       <input id="fm2-place-q" type="text" placeholder="Search stages and workflows" value="${esc(pl.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
       <div id="fm2-place-results" style="display:flex;flex-direction:column;gap:6px;">${rows || '<div style="font-size:12px;">No workflows match.</div>'}</div>
@@ -1694,6 +1713,40 @@ function onClick(ev) {
     const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' });
     return;
   }
+  if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
+  if (kind === 'item-kind') { S.itemKind = el.dataset.kind; return draw(); }
+  if (kind === 'item-add') {
+    return run(async () => {
+      const g = (id) => { const e = document.getElementById(id); return e ? e.value : ''; };
+      await addItem(project, save, el.dataset.res, el.dataset.step, { kind: S.itemKind, text: g('fm2-item-text'), who: g('fm2-item-who'), due: g('fm2-item-due') });
+      S.itemDraft = {};
+    });
+  }
+  if (kind === 'item-done') return run(async () => { const st = ((project().resources || []).find((r) => String(r.id) === String(el.dataset.res)) || {}).steps; const step = (st || []).find((x) => String(x.id) === String(el.dataset.step));
+    const it = step && [].concat(step.question && step.question.text ? [{ id: 'legacy', done: !!step.question.done }] : [], step.items || []).find((i) => i.id === el.dataset.id);
+    if (!it) throw new Error('That item no longer exists.'); await updateItem(project, save, el.dataset.res, el.dataset.step, el.dataset.id, { done: !it.done }); });
+  if (kind === 'item-remove') return run(() => removeItem(project, save, el.dataset.res, el.dataset.step, el.dataset.id));
+  if (kind === 'items-filter') { S.itemsFilter = el.dataset.val; return draw(); }
+  if (kind === 'items-kind') { S.itemsKind = el.dataset.val; return draw(); }
+  if (kind === 'items-copy') {
+    return run(async () => { const text = itemsText(collectEntries(buildModel(project()))); if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Copying is not available in this browser.'); await navigator.clipboard.writeText(text); S.notice = 'Copied the list.'; });
+  }
+  if (kind === 'item-jump') {
+    const wf = (project().workflows || []).find((w) => (w.resourceIds || []).some((id) => String(id) === String(el.dataset.res)));
+    S.view = 'steps'; S.stage = '__all'; S.sel = { wfId: wf ? String(wf.id) : '', resId: el.dataset.res, stepId: el.dataset.step }; S.notice = ''; return draw();
+  }
+  if (kind === 'asset-open') { S.assetForm = { resId: el.dataset.res, stepId: el.dataset.step, mode: 'library', q: '' }; return draw(); }
+  if (kind === 'asset-close') { S.assetForm = null; return draw(); }
+  if (kind === 'asset-mode') { if (S.assetForm) S.assetForm.mode = el.dataset.mode; return draw(); }
+  if (kind === 'asset-pick') {
+    return run(async () => { const r = (project().resources || []).find((x) => String(x.id) === String(el.dataset.id)); if (!r) throw new Error('That library item no longer exists.');
+      await addAsset(project, save, el.dataset.res, el.dataset.step, { libId: r.id, name: r.name, kind: calloutKindForType(r.type) || 'other' }); S.assetForm = null; });
+  }
+  if (kind === 'asset-add-hand') {
+    return run(async () => { const g = (id) => { const e = document.getElementById(id); return e ? e.value : ''; };
+      await addAsset(project, save, el.dataset.res, el.dataset.step, { kind: g('fm2-asset-kind') || 'other', name: g('fm2-asset-name'), url: g('fm2-asset-url'), note: g('fm2-asset-note') }); S.assetForm = null; });
+  }
+  if (kind === 'asset-remove') return run(() => removeAsset(project, save, el.dataset.res, el.dataset.step, el.dataset.id));
   if (kind === 'manage-open') { S.manage = true; S.error = ''; return draw(); }
   if (kind === 'manage-close') { S.manage = false; S.error = ''; return draw(); }
   if (kind === 'manage-bg') { if (ev.target === el) { S.manage = false; draw(); } return; }
@@ -1831,6 +1884,11 @@ function onClick(ev) {
 function onInput(ev) {
   if (S.mode === 'plan') { planUI.onInput(ev); return; }
   const t = ev.target;
+  if (t && /^fm2-(item-(text|who|due)|asset-(name|url|note|kind))$/.test(t.id || '')) {   // keep what was typed, so an error does not wipe it
+    if (t.id.startsWith('fm2-item')) { S.itemDraft = { ...(S.itemDraft || {}), [t.id.slice(9)]: t.value }; } else if (S.assetForm) { S.assetForm.hand = { ...(S.assetForm.hand || {}), [t.id.slice(10)]: t.value }; }
+    return;
+  }
+  if (S.assetForm && t && t.id === 'fm2-asset-q') { S.assetForm.q = t.value; draw(); const q = document.getElementById('fm2-asset-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }
   if (S.place && t && t.id === 'fm2-place-q') {   // refresh only the list and the button, so the search box keeps focus
     S.place.query = t.value; S.place.to = '';
     const tmp = document.createElement('div'); tmp.innerHTML = placeHtml();
@@ -1854,6 +1912,7 @@ function onInput(ev) {
 
 function onChange(ev) {
   const t = ev.target;
+  if (t.dataset && t.dataset.fm2 === 'item-text') return run(() => updateItem(project, save, t.dataset.res, t.dataset.step, t.dataset.id, { text: t.value }));
   if (t.dataset && t.dataset.fm2 === 'tl-mname') return run(() => setMilestone(t.dataset.res, t.dataset.step, t.value));
   if (t.dataset && t.dataset.fm2 === 'tl-amount') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'value', t.value));
   if (t.dataset && t.dataset.fm2 === 'tl-unit') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'unit', t.value));
@@ -1881,6 +1940,7 @@ function onChange(ev) {
 
 function onKey(ev) {
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'fm2-item-text') { ev.preventDefault(); const b = document.querySelector('[data-fm2="item-add"]'); if (b) b.click(); return; }
   if (ev.key === 'Escape') { if (S.place) { S.place = null; draw(); } else if (S.picker) { S.picker = null; draw(); } else closeFlowMap2(); return; }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[role="button"][data-fm2]')) { ev.preventDefault(); ev.target.click(); }
 }
