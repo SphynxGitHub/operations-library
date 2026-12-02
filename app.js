@@ -1054,6 +1054,7 @@ window.handleRoute = function () {
             document.body.classList.add('is-visualizer');
             if (typeof renderVisualizer === 'function') renderVisualizer();
             else if (typeof ol.renderVisualizer === 'function') ol.renderVisualizer();
+            if (typeof ol.fm2AutoOpen === 'function') ol.fm2AutoOpen();
         }
         else if (hash.includes("/how-to")) {
             if (typeof renderHowToLibrary === 'function') renderHowToLibrary();
@@ -1086,6 +1087,7 @@ window.handleRoute = function () {
             document.body.classList.add('is-visualizer');
             if (typeof renderVisualizer === 'function') renderVisualizer();
             else if (typeof ol.renderVisualizer === 'function') ol.renderVisualizer();
+            if (typeof ol.fm2AutoOpen === 'function') ol.fm2AutoOpen();
         }
         else if (hash.includes("scoping-sheet") || hash.includes("scoping")) {
             if (typeof renderScopingSheet === 'function') renderScopingSheet();

@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], search: { q: '', idx: 0, n: 0 }, shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -294,7 +294,10 @@ function routeHead(route, compact) {
 const TREE_LINE = '#8a9aa6';
 // The hover "+" buttons are drawn as pseudo-elements of the step card (no extra elements per card, so large maps stay fast);
 // a click on one is recognised by where it landed (addHit below).
-const ADD_CSS = `#fm2-map [data-fm2="step"]{position:relative;}
+const ADD_CSS = `#fm2-map .fm2-dim{opacity:.28;}
+#fm2-map .fm2-hit{outline:2px solid #f2b400;outline-offset:2px;border-radius:10px;}
+#fm2-map .fm2-active{outline:3px solid #e8590c;outline-offset:2px;}
+#fm2-map [data-fm2="step"]{position:relative;}
 #fm2-map [data-fm2="step"]::before,#fm2-map [data-fm2="step"]::after{content:"+";position:absolute;z-index:3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;border-radius:99px;border:1px solid var(--line);background:var(--panel,#fff);color:var(--text-main);font-size:14px;font-weight:700;line-height:1;opacity:0;pointer-events:none;transition:opacity .12s;box-shadow:0 1px 3px rgba(0,0,0,.18);}
 #fm2-map [data-fm2="step"]::before{top:-9px;right:24px;}
 #fm2-map [data-fm2="step"]::after{right:-9px;top:50%;margin-top:-10px;}
@@ -938,6 +941,33 @@ async function setPaths(wfId, resId, nextTicked) {
   try { await save(); } catch (e) { if (before === undefined) delete wf.routeHidden; else wf.routeHidden = before; throw e; }
 }
 
+// Search: marks the cards whose step, app or resource name matches, dims the rest, and steps through the matches.
+function applySearch(activate) {
+  const sq = S.search; const q = String(sq.q || '').trim().toLowerCase();
+  const cards = [...document.querySelectorAll('#fm2-map [data-fm2="step"]')];
+  cards.forEach((c) => c.classList.remove('fm2-hit', 'fm2-dim', 'fm2-active'));
+  const nav = document.getElementById('fm2-search-nav'), count = document.getElementById('fm2-search-count');
+  if (!q) { sq.n = 0; sq.idx = 0; if (nav) nav.style.display = 'none'; return; }
+  const resById = new Map((project().resources || []).map((r) => [String(r.id), r]));
+  const keys = [], hitKeys = new Set();
+  cards.forEach((c) => {
+    const r = resById.get(String(c.dataset.res || '')); const st = r && (r.steps || []).find((x) => String(x.id) === String(c.dataset.step));
+    const hay = `${(st && st.name) || ''} ${(st && st.appName) || ''} ${(r && r.name) || ''}`.toLowerCase();
+    const key = `${c.dataset.res}|${c.dataset.step}`;
+    if (hay.includes(q)) { c.classList.add('fm2-hit'); if (!hitKeys.has(key)) { hitKeys.add(key); keys.push(key); } } else c.classList.add('fm2-dim');
+  });
+  sq.n = keys.length; if (!(sq.idx >= 0 && sq.idx < sq.n)) sq.idx = 0;
+  if (nav) nav.style.display = sq.n ? 'inline-flex' : 'none';
+  if (count) count.textContent = sq.n ? `${sq.idx + 1}/${sq.n}` : '0/0';
+  if (nav && !sq.n) { nav.style.display = 'inline-flex'; nav.querySelectorAll('button').forEach((b) => { if (b.dataset.fm2 !== 'search-clear') b.style.display = 'none'; }); } else if (nav) nav.querySelectorAll('button').forEach((b) => { b.style.display = ''; });
+  const key = keys[sq.idx]; if (!key) return;
+  const cur = cards.filter((c) => `${c.dataset.res}|${c.dataset.step}` === key);
+  cur.forEach((c) => c.classList.add('fm2-active'));
+  if (activate && cur[0] && cur[0].scrollIntoView) cur[0].scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+}
+function stepSearch(by) { const sq = S.search; if (!sq.n) return; sq.idx = (sq.idx + by + sq.n) % sq.n; applySearch(true); }
+let _searchT = null;
+
 // Soft connectors: a curved line from the bottom of each step to the top of what follows, drawn over the tree (measured after layout).
 function drawCurves() {
   const kidsEls = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
@@ -990,10 +1020,12 @@ function draw() {
     + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
   const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references'], ['showFrames', 'resource boxes']]
     .map(([k, t]) => `<button type="button" data-fm2="show-toggle" data-key="${k}" aria-pressed="${!!S[k]}" style="${BTN}${S[k] ? BTN_ON : ''}">${ICON(S[k] ? 'eye' : 'eye-off', 13)} ${S[k] ? 'Hide' : 'Show'} ${t}</button>`).join('');
+  const sq = S.search || { q: '', n: 0, idx: 0 };
+  const searchBox = `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:4px;"><span style="position:relative;display:inline-flex;align-items:center;"><span style="position:absolute;left:9px;display:inline-flex;opacity:.6;pointer-events:none;">${ICON('search', 13)}</span><input id="fm2-search" type="search" value="${esc(sq.q)}" placeholder="Search steps" aria-label="Search steps" autocomplete="off" style="min-height:34px;box-sizing:border-box;width:200px;padding:6px 10px 6px 30px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;"></span><span id="fm2-search-nav" style="display:${sq.q && sq.n ? 'inline-flex' : 'none'};align-items:center;gap:4px;"><button type="button" data-fm2="search-prev" aria-label="Previous match" style="${BTN}padding:4px 6px;">${ICON('chevron-left', 13)}</button><span id="fm2-search-count" style="font-size:11px;min-width:34px;text-align:center;">${sq.n ? `${(sq.idx || 0) + 1}/${sq.n}` : ''}</span><button type="button" data-fm2="search-next" aria-label="Next match" style="${BTN}padding:4px 6px;">${ICON('chevron-right', 13)}</button><button type="button" data-fm2="search-clear" aria-label="Clear search" style="${BTN}padding:4px 6px;">${ICON('x', 13)}</button></span></span>`;
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
-  root.innerHTML = shell(`<div id="fm2-mapbody"${S.view === 'steps' && S.stage !== '__overview' && S.shape !== 'auto' ? ' style="width:max-content;min-width:100%;"' : ''}>${mapHtml(model)}</div>`, panelHtml(model), `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}`);
+  root.innerHTML = shell(`<div id="fm2-mapbody"${S.view === 'steps' && S.stage !== '__overview' && S.shape !== 'auto' ? ' style="width:max-content;min-width:100%;"' : ''}>${mapHtml(model)}</div>`, panelHtml(model), `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${searchBox}${shows}</div>${banners}`);
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
   if (S.tlTiming && S.view === 'timeline') { root.insertAdjacentHTML('beforeend', timingHtml()); const dg = root.querySelector('[data-fm2="tl-time-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
   if (S.manage) { root.insertAdjacentHTML('beforeend', manageHtml(model)); const dg = root.querySelector('[data-fm2="manage-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
@@ -1012,6 +1044,7 @@ function draw() {
   if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
   if (window.lucide) window.lucide.createIcons();
   try { drawCurves(); } catch (e) { S.error = `Could not draw the connector lines: ${e.message || e}`; }
+  if (S.search && S.search.q) applySearch(false);
 }
 
 // Scroll bars that stay visible, so it is clear the map can be scrolled across and down.
@@ -1019,7 +1052,8 @@ const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map:
 
 function headerHtml() {
   return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
-      ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><div style="font-size:11px;opacity:.7;">First version. The current map is unchanged.</div><span style="flex:1"></span>
+      ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><span style="flex:1"></span>
+      <button type="button" data-fm2="old-map" title="Go back to the old map. It stays your default until you pick the new map again." style="${BTN}">${ICON('history', 13)} Old map</button>
       <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>`;
 }
 
@@ -1946,6 +1980,10 @@ function onClick(ev) {
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets', 'showFrames'].includes(k)) return; S[k] = !S[k]; return draw(); }
   if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
+  if (kind === 'old-map') { try { localStorage.setItem(PREF_OLD, '1'); } catch (e) { S.error = 'This browser would not remember the choice, so the new map may open again next time.'; } closeFlowMap2(); return; }
+  if (kind === 'search-next') return stepSearch(1);
+  if (kind === 'search-prev') return stepSearch(-1);
+  if (kind === 'search-clear') { S.search = { q: '', idx: 0, n: 0 }; const i = document.getElementById('fm2-search'); if (i) i.value = ''; return applySearch(false); }
   if (kind === 'ver-toggle') { const g = el.dataset.g; S.verOpen = { ...(S.verOpen || {}), [g]: !(S.verOpen || {})[g] }; return draw(); }
   if (kind === 'print-menu') { S.printMenu = !S.printMenu; return draw(); }
   if (kind === 'print-go') {
@@ -2152,6 +2190,7 @@ function onClick(ev) {
 }
 
 function onInput(ev) {
+  if (ev.target && ev.target.id === 'fm2-search') { const v = ev.target.value; clearTimeout(_searchT); _searchT = setTimeout(() => { S.search = { q: v, idx: 0, n: 0 }; applySearch(true); }, 160); return; }
   if (ev.target && ev.target.id === 'fm2-reply-text') { S.replyDraft = ev.target.value; return; }
   if (ev.target && ev.target.tagName === 'TEXTAREA' && ev.target.dataset && ev.target.dataset.fm2 === 'item-text') { ev.target.style.height = 'auto'; ev.target.style.height = ev.target.scrollHeight + 'px'; }
   if (S.mode === 'plan') { planUI.onInput(ev); return; }
@@ -2231,6 +2270,11 @@ function onDrop(ev) {
 function onDragEnd() { S.drag = null; document.querySelectorAll('[data-fm2="manage-row"]').forEach((r) => { r.style.opacity = ''; r.style.outline = ''; }); }
 
 function onKey(ev) {
+  if (ev.target && ev.target.id === 'fm2-search') {
+    if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(_searchT); const v = ev.target.value; if (v !== S.search.q) { S.search = { q: v, idx: 0, n: 0 }; applySearch(true); } else stepSearch(ev.shiftKey ? -1 : 1); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); S.search = { q: '', idx: 0, n: 0 }; ev.target.value = ''; applySearch(false); }
+    return;
+  }
   if (S.mode === 'plan') { if (planUI.onKey(ev)) return; if (ev.key === 'Escape') return; }
   if (ev.key === 'Enter' && ev.target && /^fm2-(newstage|newwf-.+)$/.test(ev.target.id || '')) { ev.preventDefault(); const b = ev.target.id === 'fm2-newstage' ? document.querySelector('[data-fm2="manage-add-stage"]') : ev.target.parentElement.querySelector('[data-fm2="manage-add-wf"]'); if (b) b.click(); return; }
   if (ev.key === 'Enter' && !ev.shiftKey && ev.target && ev.target.dataset && ev.target.dataset.fm2 === 'item-text') { ev.preventDefault(); ev.target.blur(); return; }
@@ -2306,6 +2350,13 @@ export function openFlowMap2() {
   draw();
 }
 
+// The new map is the default. Choosing "Old map" is remembered until "New map" is chosen again.
+const PREF_OLD = 'fv_use_old_map';
+const wantsOld = () => { try { return localStorage.getItem(PREF_OLD) === '1'; } catch (e) { return false; } };
+function useNewMap() { try { localStorage.removeItem(PREF_OLD); } catch (e) { /* the map still opens this time */ } openFlowMap2(); }
+function fm2AutoOpen() { if (!wantsOld() && /visualizer/.test(window.location.hash || '')) openFlowMap2(); }
+window.addEventListener('hashchange', () => { if (document.getElementById(ROOT_ID) && !/visualizer/.test(window.location.hash || '')) closeFlowMap2(); });
+
 export function closeFlowMap2() {
   const root = document.getElementById(ROOT_ID);
   if (root) root.remove();
@@ -2315,4 +2366,4 @@ export function closeFlowMap2() {
 }
 
 window.OL = window.OL || {};
-Object.assign(window.OL, { openFlowMap2, closeFlowMap2, fm2Redraw: () => { if (document.getElementById(ROOT_ID)) draw(); } });
+Object.assign(window.OL, { openFlowMap2, closeFlowMap2, useNewMap, fm2AutoOpen, fm2Redraw: () => { if (document.getElementById(ROOT_ID)) draw(); } });

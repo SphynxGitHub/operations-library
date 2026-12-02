@@ -1001,7 +1001,7 @@ export function renderVisualizer() {
           <i data-lucide="layers" style="width:12px;height:12px;"></i> Stages &amp; workflows
         </button>
 
-        <button class="fv-toggle-btn" onclick="OL.openFlowMap2()" title="Open the new flow map (first version). This map stays as it is.">
+        <button class="fv-toggle-btn" onclick="OL.useNewMap()" title="Go back to the new flow map, which opens by default.">
           <i data-lucide="map" style="width:12px;height:12px;"></i> New map
         </button>
 
