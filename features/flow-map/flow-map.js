@@ -261,6 +261,8 @@ const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:cent
 .fm2t-kid:last-child:before{border-right:2px solid ${TREE_LINE};}
 .fm2t-roots{display:flex;flex-direction:column;gap:16px;align-items:center;}`;
 const NODE_W = 200;
+// The chip for a path that has no condition yet. Clicking it opens the step the path leaves, where the condition is typed.
+const unnamed = (route, st) => `<button type="button" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" title="Open this step to name each path" style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;border:1px dashed #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:600;font-style:italic;cursor:pointer;">Branch not named yet</button><div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
 
 function treeBody(route, ctx) {
   const hide = hiddenOf(route);
@@ -275,20 +277,26 @@ function treeBody(route, ctx) {
     const n = tree.info.get(key);
     if (!n) return '';
     const kids = [];
+    // A step that splits into two or more paths shows a chip on every path, like the mock-up. A path with no condition yet gets a
+    // chip that opens this step, where each link's condition is set.
+    const crossHere = outLinks(route.res, n.step).filter((l) => l.cross).length;
+    const movedHere = splitsFrom(route.wf, route.res.id).length ? effOutFn(n.step, route.res).filter((l) => { const ref = String(l.targetId); const k2 = refSplitFn(ref); return k2 >= 0 && ref.substring(0, k2) === String(route.res.id) && movedBy(route).has(ref.substring(k2 + 1)); }).length : 0;
+    const forks = n.kids.length + crossHere + movedHere > 1;
+    const lab = (rule) => (String(rule || '').trim() ? label(rule) : forks ? unnamed(route, n.step) : '');
     n.kids.forEach((k) => {
       if (seen.has(k.key)) {
         const t = tree.info.get(k.key);
-        kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
+        kids.push(`<div class="fm2t-kid">${lab(k.rule)}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
         return;
       }
-      kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}${node(k.key)}</div>`);
+      kids.push(`<div class="fm2t-kid">${lab(k.rule)}${node(k.key)}</div>`);
     });
     const moved = splitsFrom(route.wf, route.res.id).length ? movedBy(route) : null;
     if (moved) effOutFn(n.step, route.res).forEach((l) => {   // a link into a step that moved to another workflow
       const ref = String(l.targetId); const k = refSplitFn(ref); if (k < 0 || ref.substring(0, k) !== String(route.res.id)) return;
       const to = moved.get(ref.substring(k + 1)); if (!to) return;
       const rl = String(l.rule || '').trim();
-      kids.push(`<div class="fm2t-kid">${rl ? label(rl) : ''}<button type="button" data-fm2="jump" data-wf="${esc(to)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
+      kids.push(`<div class="fm2t-kid">${lab(rl)}<button type="button" data-fm2="jump" data-wf="${esc(to)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
@@ -314,8 +322,8 @@ function treeBody(route, ctx) {
       const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
-        ? `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
-        : `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}${box}</div>`);
+        ? `<div class="fm2t-kid">${lab(c.rule)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
+        : `<div class="fm2t-kid">${lab(c.rule)}${box}</div>`);
     });
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
   };
