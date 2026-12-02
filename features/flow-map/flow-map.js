@@ -47,7 +47,7 @@ const S = {
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
   fold: {},
-  showAssets: true, showData: false, openUI: {},
+  showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
   dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
@@ -657,6 +657,7 @@ function viewBlock(res, st, l) {
     <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;opacity:.85;">View of ${esc(l.res.name || 'the other resource')}
       <select data-fm2="link-view" ${A} aria-label="View of the other resource" style="${FIELD2}width:100%;"><option value="">This link only</option>${views.map((v) => `<option value="${esc(v.id)}" ${String(v.id) === l.viewId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
     ${dup ? '<div style="font-size:11px;color:#8a5300;">Another view of this resource has the same name.</div>' : ''}
+    ${views.length ? `<button type="button" data-fm2="open-toggle" data-key="${esc(`views|${l.res.id}`)}" aria-expanded="${!!S.openUI[`views|${l.res.id}`]}" style="${BTN}align-self:flex-start;">${S.openUI[`views|${l.res.id}`] ? 'Done' : 'Rename or delete views'}</button>${S.openUI[`views|${l.res.id}`] ? viewManagerHtml(l.res) : ''}` : ''}
     ${cur ? '' : `<div style="display:flex;gap:6px;"><input type="text" data-fm2="view-name" placeholder="Name these paths as a view" aria-label="View name" style="${FIELD2}flex:1;min-width:0;"><button type="button" data-fm2="view-save" ${A} style="${BTN}">Save view</button></div>`}
     ${locked ? `<div style="padding:8px;border:2px dashed #8a5300;border-radius:8px;font-size:12px;color:#6b4000;display:flex;flex-direction:column;gap:6px;">
         <div style="font-weight:700;">This view is used in more than one place:</div>
@@ -701,7 +702,19 @@ function pathsPanel(route, lk = null) {
   return `<div style="font-size:12px;font-weight:700;">${inLink ? `Which paths of ${esc(route.res.name || 'this resource')} this link runs` : 'Paths on this route'}</div>
     <div style="font-size:12px;opacity:.8;">${inLink ? 'Untick a path to leave it out of what this link runs. Another link into the same resource keeps its own choice.' : 'Untick a path to leave it off this route. The resource itself is not changed, and other workflows keep their own choice.'}</div>
     ${ticked.size < paths.length ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span>${ticked.size} of ${paths.length} paths shown on this route.</span><button type="button" data-fm2="${K}show-all" ${A} style="${BTN}">Show all paths</button></div>` : ''}
-    <div>${rowsHtml}</div>`;
+    <div>${rowsHtml}</div>
+    ${inLink ? '' : routeViewsHtml(route)}`;
+}
+
+// On a route: save its paths as a view, apply a saved view to it, or manage the views of this resource.
+function routeViewsHtml(route) {
+  const views = route.res.views || [], key = `views|${route.res.id}`;
+  const F = 'box-sizing:border-box;min-height:40px;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;';
+  return `<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line);">
+    <div style="font-size:12px;font-weight:700;">Views of this resource</div>
+    ${views.length ? `<label style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;">Apply a saved view to this route<select data-fm2="rview-pick" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" aria-label="Apply a saved view to this route" style="${F}width:100%;font-weight:400;"><option value="">Choose a view</option>${views.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label><div style="font-size:11px;opacity:.75;">This copies the view's paths onto the route. The route keeps its own choice afterwards.</div>` : ''}
+    <div style="display:flex;gap:8px;"><input id="fm2-rview-name" type="text" maxlength="80" placeholder="Name these paths as a view" aria-label="View name" style="${F}flex:1;min-width:0;"><button type="button" data-fm2="rview-save" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" style="${BTN}flex-shrink:0;">Save view</button></div>
+    ${views.length ? `<button type="button" data-fm2="open-toggle" data-key="${esc(key)}" aria-expanded="${!!S.openUI[key]}" style="${BTN}align-self:flex-start;">${S.openUI[key] ? 'Done' : 'Rename or delete views'}</button>${S.openUI[key] ? viewManagerHtml(route.res) : ''}` : ''}</div>`;
 }
 
 // Every step that can follow a step in this resource, through any number of links (the step itself is not included).
@@ -1151,6 +1164,78 @@ async function copyView(srcResId, srcStepId, targetRef) {
   await c.commit();
 }
 
+// ---- managing saved views: rename, delete, and views made from a route's own path choice ---------------------------------------
+async function renameView(targetResId, viewId, name) {
+  const target = (project().resources || []).find((r) => String(r.id) === String(targetResId));
+  const v = target && (target.views || []).find((x) => String(x.id) === String(viewId));
+  if (!v) throw new Error('Could not rename: that view no longer exists.');
+  const text = String(name || '').trim();
+  if (!text) throw new Error('A view needs a name.');
+  if ((target.views || []).some((x) => x !== v && x.name.toLowerCase() === text.toLowerCase())) throw new Error('Another view of this resource already has that name.');
+  const before = v.name; v.name = text;
+  try { await save(); } catch (e) { v.name = before; throw e; }
+}
+// Deleting a view does not change what any link runs: each link that used it keeps the same paths as a choice of its own.
+async function deleteView(targetResId, viewId) {
+  const d = project();
+  const target = (d.resources || []).find((r) => String(r.id) === String(targetResId));
+  const v = target && (target.views || []).find((x) => String(x.id) === String(viewId));
+  if (!v) throw new Error('Could not delete: that view no longer exists.');
+  const touched = [];
+  (d.resources || []).forEach((r) => (r.steps || []).forEach((st) => {
+    const out = st.logic && st.logic.out; if (!Array.isArray(out)) return;
+    out.forEach((l) => {
+      if (String(l.viewId || '') !== String(v.id)) return;
+      const ref = String(l.targetId); const k = OL()._refSplitIdx(ref);
+      if (ref.substring(0, k) !== String(target.id)) return;
+      touched.push([l, l.pathsOff]);
+      delete l.viewId; if ((v.hidden || []).length) l.pathsOff = (v.hidden || []).slice(); else delete l.pathsOff;
+    });
+  }));
+  const before = target.views;
+  target.views = (target.views || []).filter((x) => x !== v);
+  if (!target.views.length) delete target.views;
+  delete S.allViews[v.id];
+  try { await save(); } catch (e) { target.views = before; touched.forEach(([l, off]) => { l.viewId = v.id; if (off === undefined) delete l.pathsOff; else l.pathsOff = off; }); throw e; }
+}
+async function saveRouteView(wfId, resId, name) {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  if (!wf || !res) throw new Error('Could not save the view: the route was not found.');
+  const text = String(name || '').trim();
+  if (!text) throw new Error('Type a name for the view first.');
+  if ((res.views || []).some((x) => x.name.toLowerCase() === text.toLowerCase())) throw new Error('Another view of this resource already has that name.');
+  const before = res.views;
+  res.views = (res.views || []).concat({ id: newViewId(), name: text, hidden: [...manualHidden({ wf, res })] });
+  try { await save(); } catch (e) { if (before === undefined) delete res.views; else res.views = before; throw e; }
+}
+// Copies a view's paths onto this route. The route keeps its own choice afterwards; it is not tied to the view.
+async function applyRouteView(wfId, resId, viewId) {
+  const d = project();
+  const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const v = res && (res.views || []).find((x) => String(x.id) === String(viewId));
+  if (!wf || !v) throw new Error('Could not apply the view: it no longer exists.');
+  const before = wf.routeHidden ? JSON.parse(JSON.stringify(wf.routeHidden)) : undefined;
+  const map = { ...(wf.routeHidden || {}) };
+  if ((v.hidden || []).length) map[String(res.id)] = v.hidden.slice(); else delete map[String(res.id)];
+  if (Object.keys(map).length) wf.routeHidden = map; else delete wf.routeHidden;
+  try { await save(); } catch (e) { if (before === undefined) delete wf.routeHidden; else wf.routeHidden = before; throw e; }
+}
+// Lists a resource's saved views with a name box (saves on change) and a Delete that asks twice.
+function viewManagerHtml(target) {
+  const views = target.views || [];
+  if (!views.length) return '<div style="font-size:12px;opacity:.8;">No saved views of this resource yet.</div>';
+  return views.map((v) => {
+    const n = viewUsers(target, v.id).length, armed = S.armView === String(v.id);
+    return `<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;">
+      <div style="display:flex;gap:8px;align-items:center;"><input type="text" data-fm2="view-rename" data-res="${esc(target.id)}" data-view="${esc(v.id)}" value="${esc(v.name)}" maxlength="80" aria-label="View name" style="box-sizing:border-box;flex:1;min-width:0;min-height:40px;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;">
+        <button type="button" data-fm2="view-delete" data-res="${esc(target.id)}" data-view="${esc(v.id)}" style="${BTN}flex-shrink:0;${armed ? 'background:#ef4444;border-color:#ef4444;color:#fff;' : ''}">${ICON('trash-2', 13)} ${armed ? 'Click again to delete' : 'Delete'}</button></div>
+      <div style="font-size:12px;opacity:.8;">${n ? `Used by ${n} ${n === 1 ? 'link' : 'links'}. ${armed ? 'Each keeps the paths it runs now as its own choice.' : ''}` : 'Not used by any link.'}</div></div>`;
+  }).join('');
+}
+
 async function setLinkPaths(srcResId, srcStepId, targetRef, key, mode) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(srcResId));
@@ -1498,6 +1583,13 @@ function onClick(ev) {
     const name = (el.parentElement.querySelector('input[data-fm2="view-name"]') || {}).value;
     return run(async () => { await saveView(el.dataset.srcRes, el.dataset.srcStep, el.dataset.target, name); S.notice = 'View saved.'; });
   }
+  if (kind === 'view-delete') {
+    const id = String(el.dataset.view);
+    if (S.armView !== id) { S.armView = id; return draw(); }
+    S.armView = '';
+    return run(async () => { await deleteView(el.dataset.res, id); S.notice = 'View deleted. Links that used it keep their paths.'; });
+  }
+  if (kind === 'rview-save') return run(async () => { const v = (document.getElementById('fm2-rview-name') || {}).value; await saveRouteView(el.dataset.wf, el.dataset.res, v); S.notice = 'View saved.'; });
   if (kind === 'view-all') { S.allViews[el.dataset.view] = true; return draw(); }
   if (kind === 'view-copy') return run(async () => { await copyView(el.dataset.srcRes, el.dataset.srcStep, el.dataset.target); S.notice = 'Saved as a new view.'; });
   if (kind === 'pick-view') {
@@ -1664,6 +1756,8 @@ function onInput(ev) {
 
 function onChange(ev) {
   const t = ev.target;
+  if (t.dataset && t.dataset.fm2 === 'view-rename') return run(() => renameView(t.dataset.res, t.dataset.view, t.value));
+  if (t.dataset && t.dataset.fm2 === 'rview-pick') return t.value ? run(async () => { await applyRouteView(t.dataset.wf, t.dataset.res, t.value); S.notice = 'View applied to this route.'; }) : undefined;
   if (!S.sel || S.sel.stepId == null) return;
   const { resId, stepId } = S.sel;
   if (t.dataset && t.dataset.fm2 === 'link-view') return run(() => setLinkView(t.dataset.srcRes, t.dataset.srcStep, t.dataset.target, t.value));
