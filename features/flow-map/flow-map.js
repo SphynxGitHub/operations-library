@@ -195,7 +195,7 @@ const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:cent
 .fm2t-roots{display:flex;flex-direction:column;gap:18px;align-items:center;}`;
 const NODE_W = 220;
 
-function treeBody(route) {
+function treeBody(route, ctx) {
   const tree = routeTree(route.res, false, hiddenOf(route));
   if (!tree.roots.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
   const seen = new Set();
@@ -214,11 +214,18 @@ function treeBody(route) {
       kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}${node(k.key)}</div>`);
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
-      kids.push(`<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px dashed var(--accent);font-size:11px;font-weight:700;color:var(--accent);display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div></div>`);
+      // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
+      const next = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id) && !ctx.drawn.has(x.key)) : null;
+      if (next) ctx.drawn.add(next.key);
+      kids.push(`<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px dashed var(--accent);font-size:11px;font-weight:700;color:var(--accent);display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>${next ? `<div style="width:2px;height:22px;background:${TREE_LINE};"></div>${routeFrame(next, ctx)}` : ''}</div>`);
     });
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
   };
   return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
+}
+
+function routeFrame(r, ctx) {
+  return `<div style="flex:0 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 14px 16px;background:var(--panel);min-width:${NODE_W + 28}px;">${routeHead(r, false)}${treeBody(r, ctx)}</div>`;
 }
 
 function workflowBlock(stage, w, view) {
@@ -230,8 +237,20 @@ function workflowBlock(stage, w, view) {
   if (view === 'list') {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
   }
-  return head + `<div style="display:flex;gap:18px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${w.routes.map((r) =>
-    `<div style="flex:0 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 14px 16px;background:var(--panel);min-width:${NODE_W + 28}px;">${routeHead(r, false)}${treeBody(r)}</div>`).join('')}</div>`;
+  // A route that another route in this workflow continues into is drawn under that route, not beside it.
+  const ctx = { routes: w.routes, drawn: new Set() };
+  const targeted = new Set();
+  w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
+    if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
+    outLinks(r.res, st).filter((l) => l.cross && l.res).forEach((l) => { if (w.routes.some((x) => x !== r && String(x.res.id) === String(l.res.id))) targeted.add(String(l.res.id)); });
+  }));
+  const frames = [];
+  w.routes.forEach((r) => {
+    if (targeted.has(String(r.res.id)) || ctx.drawn.has(r.key)) return;
+    ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx));
+  });
+  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key)) { ctx.drawn.add(r.key); frames.push(routeFrame(r, ctx)); } });   // routes that continue into each other in a loop
+  return head + `<div style="display:flex;gap:18px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
 }
 
 function overview(model) {
