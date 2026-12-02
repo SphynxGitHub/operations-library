@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], search: { q: '', idx: 0, n: 0 }, shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], condEdit: '', search: { q: '', idx: 0, n: 0 }, shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -328,7 +328,12 @@ function treeBody(route, ctx) {
     pathsOf(route.res, effOutFn, refSplitFn).forEach((p) => { if (!byStep.has(p.parentId)) byStep.set(p.parentId, []); byStep.get(p.parentId).push(p); });
     byStep.forEach((ps, sid) => { if (!hide.has(sid) && ps.every((p) => [...p.steps].every((x) => hide.has(String(x))))) stopPts.add(sid); });
   }
-  const label = (t) => `<div style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;">${esc(t)}</div><div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
+  const condKey = (st, target) => `${route.res.id}|${st.id}|${target}`;
+  const STEM = `<div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
+  const editor = (st, target, rule) => `<div style="width:${NODE_W}px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:#fdf0d5;border:1px solid #8a5300;"><textarea id="fm2-cond-input" rows="2" aria-label="Condition wording" placeholder="For example: Moving forward" style="width:100%;box-sizing:border-box;resize:vertical;border:1px solid #c9a96a;border-radius:6px;padding:6px 8px;font:inherit;font-size:12px;color:#14212b;background:#fff;">${esc(rule)}</textarea><div style="display:flex;gap:6px;justify-content:flex-end;"><button type="button" data-fm2="cond-cancel" style="${BTN}padding:3px 8px;font-size:11px;color:#14212b;">Cancel</button><button type="button" data-fm2="cond-save" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" data-target="${esc(target)}" style="${BTN}padding:3px 10px;font-size:11px;background:#0a7bbd;border-color:#0a7bbd;color:#fff;font-weight:700;">Save</button></div></div>${STEM}`;
+  const label = (t, st, target) => `<button type="button" data-fm2="cond-edit" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" data-target="${esc(target)}" title="Click to edit the wording" style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border:0;border-radius:6px;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;cursor:pointer;">${esc(t)}</button>${STEM}`;
+  const unnamedBtn = (st, target) => `<button type="button" data-fm2="cond-edit" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" data-target="${esc(target)}" title="Click to name this path" style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;border:1px dashed #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:600;font-style:italic;cursor:pointer;">Branch not named yet</button>${STEM}`;
+
   const node = (key) => {
     seen.add(key);
     const n = tree.info.get(key);
@@ -339,15 +344,15 @@ function treeBody(route, ctx) {
     const crossHere = outLinks(route.res, n.step).filter((l) => l.cross).length;
     const movedHere = splitsFrom(route.wf, route.res.id).length ? effOutFn(n.step, route.res).filter((l) => { const ref = String(l.targetId); const k2 = refSplitFn(ref); return k2 >= 0 && ref.substring(0, k2) === String(route.res.id) && movedBy(route).has(ref.substring(k2 + 1)); }).length : 0;
     const forks = n.kids.length + crossHere + movedHere > 1;
-    const lab = (rule) => (String(rule || '').trim() ? label(rule) : forks ? unnamed(route, n.step) : '');
+    const lab = (rule, target) => (S.condEdit === condKey(n.step, target) ? editor(n.step, target, String(rule || '')) : String(rule || '').trim() ? label(rule, n.step, target) : forks ? unnamedBtn(n.step, target) : '');
     n.kids.forEach((k) => {
       if (seen.has(k.key)) {
         const t = tree.info.get(k.key);
-        kids.push(`<div class="fm2t-kid">${lab(k.rule)}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
+        kids.push(`<div class="fm2t-kid">${lab(k.rule, k.key)}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
         return;
       }
       const wl = effOutFn(n.step, route.res).find((l) => String(l.targetId) === String(k.key));
-      kids.push(`<div class="fm2t-kid">${lab(k.rule)}${waitTag(waitText(wl))}${node(k.key)}</div>`);
+      kids.push(`<div class="fm2t-kid">${lab(k.rule, k.key)}${waitTag(waitText(wl))}${node(k.key)}</div>`);
     });
     // Every path of this split is left off the route: ask whether the route really stops here, as the mock-up does.
     if (stopPts.has(String(n.step.id))) {
@@ -362,7 +367,7 @@ function treeBody(route, ctx) {
       const ref = String(l.targetId); const k = refSplitFn(ref); if (k < 0 || ref.substring(0, k) !== String(route.res.id)) return;
       const to = moved.get(ref.substring(k + 1)); if (!to) return;
       const rl = String(l.rule || '').trim();
-      kids.push(`<div class="fm2t-kid">${lab(rl)}<button type="button" data-fm2="jump" data-wf="${esc(to)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
+      kids.push(`<div class="fm2t-kid">${lab(rl, l.targetId)}<button type="button" data-fm2="jump" data-wf="${esc(to)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
@@ -388,8 +393,8 @@ function treeBody(route, ctx) {
       const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
-        ? `<div class="fm2t-kid">${lab(c.rule)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
-        : `<div class="fm2t-kid">${lab(c.rule)}${box}</div>`);
+        ? `<div class="fm2t-kid">${lab(c.rule, c.targetId)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
+        : `<div class="fm2t-kid">${lab(c.rule, c.targetId)}${box}</div>`);
     });
     // The end of a path with nothing after it: a dashed box offers to continue into another resource.
     if (!kids.length) {
@@ -644,7 +649,7 @@ function panelHtml(model) {
       const isOpen = (k) => !!S.openUI[ok(k)];
       const toggle = (k, t) => `<button type="button" data-fm2="open-toggle" data-key="${esc(ok(k))}" aria-expanded="${isOpen(k)}" style="${BTN}padding:5px 10px;flex-shrink:0;">${isOpen(k) ? 'Done' : t}</button>`;
       const label = l.cross ? `${esc(resName(l.res))}${l.step ? ` &rsaquo; ${esc(l.step.name || 'Untitled step')}` : ''}` : esc(l.step ? (l.step.name || 'Untitled step') : l.targetId);
-      const locked = fromZap && !l.cross;   // path conditions on a Zap step belong to Zapier
+      const locked = false;   // the wording can always be edited by hand
       return `<div style="display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(127,127,127,0.05);">
         <div style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;line-height:1.35;">${l.cross ? ICON('corner-down-right', 12) : ICON('arrow-right', 12)}<span style="min-width:0;flex:1;overflow-wrap:anywhere;">${label}</span>
           ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
@@ -1981,6 +1986,9 @@ function onClick(ev) {
   if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
   if (kind === 'old-map') { try { localStorage.setItem(PREF_OLD, '1'); } catch (e) { S.error = 'This browser would not remember the choice, so the new map may open again next time.'; } closeFlowMap2(); return; }
+  if (kind === 'cond-edit') { S.condEdit = `${el.dataset.res}|${el.dataset.step}|${el.dataset.target}`; S.focusAt = 'fm2-cond-input'; return draw(); }
+  if (kind === 'cond-cancel') { S.condEdit = ''; return draw(); }
+  if (kind === 'cond-save') return run(async () => { const t = document.getElementById('fm2-cond-input'); await setLinkRule(el.dataset.res, el.dataset.step, el.dataset.target, t ? t.value : ''); S.condEdit = ''; });
   if (kind === 'search-next') return stepSearch(1);
   if (kind === 'search-prev') return stepSearch(-1);
   if (kind === 'search-clear') { S.search = { q: '', idx: 0, n: 0 }; const i = document.getElementById('fm2-search'); if (i) i.value = ''; return applySearch(false); }
@@ -2270,6 +2278,11 @@ function onDrop(ev) {
 function onDragEnd() { S.drag = null; document.querySelectorAll('[data-fm2="manage-row"]').forEach((r) => { r.style.opacity = ''; r.style.outline = ''; }); }
 
 function onKey(ev) {
+  if (ev.target && ev.target.id === 'fm2-cond-input') {
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); const b = document.querySelector('[data-fm2="cond-save"]'); if (b) b.click(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); S.condEdit = ''; draw(); }
+    return;
+  }
   if (ev.target && ev.target.id === 'fm2-search') {
     if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(_searchT); const v = ev.target.value; if (v !== S.search.q) { S.search = { q: v, idx: 0, n: 0 }; applySearch(true); } else stepSearch(ev.shiftKey ? -1 : 1); }
     else if (ev.key === 'Escape') { ev.preventDefault(); S.search = { q: '', idx: 0, n: 0 }; ev.target.value = ''; applySearch(false); }
