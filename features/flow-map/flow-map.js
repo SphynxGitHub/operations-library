@@ -255,11 +255,13 @@ function routeHead(route, compact) {
 // A route drawn as a tree, top to bottom: each step above what follows it, a decision fanning out into its branches side by
 // side with the condition on each, and a box at the end of a path that continues into another resource.
 const TREE_LINE = '#8a9aa6';
-const ADD_CSS = `.fm2-add{all:unset;box-sizing:border-box;position:absolute;z-index:3;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:99px;border:1px solid var(--line);background:var(--panel,#fff);color:var(--text-main);font-size:14px;font-weight:700;line-height:1;cursor:pointer;opacity:0;transition:opacity .12s;box-shadow:0 1px 3px rgba(0,0,0,.18);}
-.fm2-add:hover{color:var(--accent);border-color:var(--accent);}
-[data-fm2="step"]:hover>.fm2-add,[data-fm2="step"]:focus-within>.fm2-add,.fm2-add:focus-visible{opacity:1;}
-.fm2-add-item{top:-9px;right:24px;}
-.fm2-add-asset{right:-9px;top:50%;margin-top:-10px;}`;
+// The hover "+" buttons are drawn as pseudo-elements of the step card (no extra elements per card, so large maps stay fast);
+// a click on one is recognised by where it landed (addHit below).
+const ADD_CSS = `#fm2-map [data-fm2="step"]{position:relative;}
+#fm2-map [data-fm2="step"]::before,#fm2-map [data-fm2="step"]::after{content:"+";position:absolute;z-index:3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;border-radius:99px;border:1px solid var(--line);background:var(--panel,#fff);color:var(--text-main);font-size:14px;font-weight:700;line-height:1;opacity:0;pointer-events:none;transition:opacity .12s;box-shadow:0 1px 3px rgba(0,0,0,.18);}
+#fm2-map [data-fm2="step"]::before{top:-9px;right:24px;}
+#fm2-map [data-fm2="step"]::after{right:-9px;top:50%;margin-top:-10px;}
+#fm2-map [data-fm2="step"]:hover::before,#fm2-map [data-fm2="step"]:hover::after{opacity:1;pointer-events:auto;cursor:pointer;}`;
 const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;}
 .fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:16px;}
 .fm2t-kids:before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:2px solid ${TREE_LINE};}
@@ -877,13 +879,6 @@ function draw() {
     root.insertAdjacentHTML('beforeend', pickerHtml(model));
     const q = root.querySelector('#fm2-pick-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
   }
-  // a "+" on every step card, shown on hover: top edge for a question, action or note; middle of the right edge for an asset
-  root.querySelectorAll('#fm2-map [data-fm2="step"]').forEach((card) => {
-    if (card.querySelector(':scope > .fm2-add')) return;
-    if (window.getComputedStyle(card).position === 'static') card.style.position = 'relative';
-    const at = `data-wf="${esc(card.dataset.wf)}" data-res="${esc(card.dataset.res)}" data-step="${esc(card.dataset.step)}"`;
-    card.insertAdjacentHTML('beforeend', `<button type="button" class="fm2-add fm2-add-item" data-fm2="card-add-item" ${at} title="Add a question, action or note" aria-label="Add a question, action or note">+</button><button type="button" class="fm2-add fm2-add-asset" data-fm2="card-add-asset" ${at} title="Add an asset (form, template, sheet, document or folder)" aria-label="Add an asset">+</button>`);
-  });
   if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
   if (window.lucide) window.lucide.createIcons();
 }
@@ -1762,6 +1757,16 @@ async function run(fn) {
   draw();
 }
 
+// which hover "+" a click landed on: 'item' (top edge, near the right), 'asset' (middle of the right edge), or ''
+function addHit(ev, card) {
+  if (ev.clientX === 0 && ev.clientY === 0) return '';   // a keyboard "click" has no position
+  const r = card.getBoundingClientRect(); if (!r.width) return '';
+  const x = ev.clientX - r.left, y = ev.clientY - r.top, w = r.width, h = r.height;
+  if (x >= w - 46 && x <= w - 22 && y >= -11 && y <= 13) return 'item';
+  if (x >= w - 13 && x <= w + 11 && y >= h / 2 - 12 && y <= h / 2 + 12) return 'asset';
+  return '';
+}
+
 function onClick(ev) {
   const el = ev.target.closest('[data-fm2]');
   if (!el) return;
@@ -1807,12 +1812,6 @@ function onClick(ev) {
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
-  if (kind === 'card-add-item' || kind === 'card-add-asset') {
-    S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = '';
-    if (kind === 'card-add-item') S.focusAt = 'fm2-item-text';
-    else { S.assetForm = { resId: el.dataset.res, stepId: el.dataset.step, mode: 'library', q: '' }; S.focusAt = 'fm2-asset-q'; }
-    return draw();
-  }
   if (kind === 'item-kind') { S.itemKind = el.dataset.kind; return draw(); }
   if (kind === 'item-add') {
     return run(async () => {
@@ -1967,6 +1966,15 @@ function onClick(ev) {
   if (kind === 'd-hand-remove') return run(async () => { await removeHandEntry(el.dataset.res, el.dataset.step, Number(el.dataset.index)); S.follow = ''; draw(); });
   if (kind === 'view') { S.view = el.dataset.view; return draw(); }
   if (kind === 'route') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: null }; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'step') {   // a click on one of the hover "+" buttons (drawn on the card edge) opens the matching editor
+    const hit = addHit(ev, el);
+    if (hit) {
+      S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = '';
+      if (hit === 'item') S.focusAt = 'fm2-item-text';
+      else { S.assetForm = { resId: el.dataset.res, stepId: el.dataset.step, mode: 'library', q: '' }; S.focusAt = 'fm2-asset-q'; }
+      return draw();
+    }
+  }
   if (kind === 'step' && S.view === 'timeline' && S.tlMode === 'mark') {
     return run(async () => { const res = (project().resources || []).find((r) => String(r.id) === String(el.dataset.res)); const st = res && (res.steps || []).find((x) => String(x.id) === String(el.dataset.step));
       if (!st) throw new Error('That step no longer exists.'); await setMilestone(res.id, st.id, st.milestone ? null : (st.name || 'Milestone')); });
