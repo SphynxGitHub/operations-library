@@ -970,7 +970,10 @@ async function addRoute(wfId, resId) {
 }
 
 // ---- actions ------------------------------------------------------------------------------------------------------------
+// Callers change the data first and then save, so the screen is redrawn BEFORE the (slow) save finishes. Otherwise the boxes show
+// the old state for a few seconds, and a click in that gap flips the new state back.
 async function save() {
+  draw();
   const p = OL().persist();
   if (p && typeof p.then === 'function') await p;
 }
