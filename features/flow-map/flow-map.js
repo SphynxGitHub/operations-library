@@ -146,7 +146,51 @@ const BTN_ON = 'background:rgba(56,189,248,0.16);border-color:var(--accent);colo
 const CHIP = 'display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:rgba(127,127,127,0.18);color:var(--text-dim,var(--text-main));';
 
 // Steps switched off on one route (see paths.js). The choice belongs to the workflow, so another workflow keeps its own.
-const hiddenOf = (route) => new Set(((route.wf.routeHidden || {})[String(route.res.id)] || []).map(String));
+// ---- split routes ---------------------------------------------------------------------------------------------------------
+// "Move from here" sends one step and everything only reachable through it to another workflow:
+//   workflow.routeSplits = { [resId]: [{ stepId, toWf, added }] }   on the workflow the route starts in.
+// The first workflow hides those steps and shows a "Continues in ..." box; the other shows the route from that step on.
+// Nothing is copied: it is one resource, so step edits show in both places.
+function stepGraph(res) {
+  const steps = (res.steps || []).filter((x) => x && !x.isArchived); const ids = new Set(steps.map((x) => String(x.id)));
+  const out = new Map(); const preds = new Map(steps.map((x) => [String(x.id), 0]));
+  steps.forEach((x) => {
+    const to = [];
+    OL()._fvGetEffectiveOut(x, res).forEach((l) => { const ref = String(l.targetId); const k = OL()._refSplitIdx(ref); if (k < 0 || ref.substring(0, k) !== String(res.id)) return; const t = ref.substring(k + 1); if (ids.has(t) && t !== String(x.id)) { to.push(t); preds.set(t, preds.get(t) + 1); } });
+    out.set(String(x.id), to);
+  });
+  const entries = steps.filter((x) => preds.get(String(x.id)) === 0).map((x) => String(x.id));
+  if (!entries.length && steps.length) entries.push(String(steps[0].id));
+  return { out, entries, preds };
+}
+function reachFrom(g, starts, block) {
+  const seen = new Set(); const stack = starts.slice();
+  while (stack.length) { const id = stack.pop(); if (seen.has(id) || id === block) continue; seen.add(id); (g.out.get(id) || []).forEach((t) => stack.push(t)); }
+  return seen;
+}
+const splitsFrom = (wf, resId) => ((wf.routeSplits || {})[String(resId)] || []);
+function splitsInto(wf, resId) {
+  const out = [];
+  (project().workflows || []).forEach((w) => splitsFrom(w, resId).forEach((rec) => { if (String(rec.toWf) === String(wf.id)) out.push({ from: w, rec }); }));
+  return out;
+}
+const wfLabel = (wfId) => { const d = project(); const w = (d.workflows || []).find((x) => String(x.id) === String(wfId)); const st = w && (d.stages || []).find((x) => String(x.id) === String(w.stageId)); return w ? `${st ? st.name : 'Stage'} > ${w.name || 'Workflow'}` : 'another workflow'; };
+function splitHidden(route) {
+  const hide = new Set(); const g = stepGraph(route.res);
+  splitsFrom(route.wf, route.res.id).forEach((rec) => {   // moved away: the step and what only it leads to
+    const sid = String(rec.stepId); const below = reachFrom(g, [sid], null); const other = reachFrom(g, g.entries, sid);
+    below.forEach((id) => { if (!other.has(id)) hide.add(id); });
+  });
+  const into = splitsInto(route.wf, route.res.id);
+  if (into.length) {   // moved here: only the step and what follows it
+    const keep = new Set(); into.forEach(({ rec }) => reachFrom(g, [String(rec.stepId)], null).forEach((id) => keep.add(id)));
+    (route.res.steps || []).forEach((x) => { if (x && !keep.has(String(x.id))) hide.add(String(x.id)); });
+  }
+  return hide;
+}
+// manual = what the person unticked; hiddenOf also includes what a split moved elsewhere
+const manualHidden = (route) => new Set(((route.wf.routeHidden || {})[String(route.res.id)] || []).map(String));
+const hiddenOf = (route) => { const h = manualHidden(route); splitHidden(route).forEach((id) => h.add(id)); return h; };
 const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route))).map((f) => f.step);
 
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
@@ -236,6 +280,14 @@ function treeBody(route, ctx) {
       }
       kids.push(`<div class="fm2t-kid">${k.rule ? label(k.rule) : ''}${node(k.key)}</div>`);
     });
+    const sp = splitsFrom(route.wf, route.res.id);
+    if (sp.length) effOutFn(n.step, route.res).forEach((l) => {   // a link into a step that moved to another workflow
+      const ref = String(l.targetId); const k = refSplitFn(ref); if (k < 0 || ref.substring(0, k) !== String(route.res.id)) return;
+      sp.filter((r) => String(r.stepId) === ref.substring(k + 1)).forEach((r) => {
+        const rl = String(l.rule || '').trim();
+        kids.push(`<div class="fm2t-kid">${rl ? label(rl) : ''}<button type="button" data-fm2="jump" data-wf="${esc(r.toWf)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(r.toWf))}</button></div>`);
+      });
+    });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
       // Each link into a route draws its own copy when it enters partway or has its own path choice, or when another link already
@@ -275,6 +327,7 @@ function treeHead(r, nested, folded) {
     <div role="button" tabindex="0" data-fm2="route" data-wf="${esc(r.wf.id)}" data-res="${esc(r.res.id)}" style="cursor:pointer;max-width:240px;text-align:center;padding:4px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.18);' : ''}">
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(r.res.name || 'Untitled resource')}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
+    ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
 }
@@ -286,7 +339,7 @@ function routeFrame(r, ctx, nested = false) {
 }
 
 function workflowBlock(stage, w, view) {
-  const head = `<div style="display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;">
+  const head = `<div id="fm2-wf-${esc(w.wf.id)}" style="display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;">
       <span style="font-size:14px;font-weight:700;">${esc(w.wf.name || 'Workflow')}</span>
       <span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#ffffff;">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span>
       <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="min-height:32px;border:0;background:transparent;color:#0a4f4a;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;">+ Add route</button></div>`;
@@ -355,6 +408,12 @@ function panelHtml(model) {
       <div style="display:flex;flex-wrap:wrap;gap:6px;"><span style="${CHIP}">${esc(res.type || 'Resource')}</span><span style="${CHIP}">${esc(route.stage.name)}</span><span style="${CHIP}">${esc(route.wf.name || 'Workflow')}</span><span style="${CHIP}">${(res.steps || []).length} steps</span></div>
       <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Steps</div>
       <div>${flat.map((f) => `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(f.step.id)}" style="margin-left:${Math.min(f.depth, 6) * 12}px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:6px;">${esc(f.step.name || 'Untitled step')}</div>`).join('') || '<div style="font-size:12px;opacity:.7;">No steps yet.</div>'}</div>
+      ${(() => {
+        const nm = (id) => { const x = (res.steps || []).find((y) => String(y.id) === String(id)); return x ? (x.name || 'Untitled step') : 'a step'; };
+        const outs = splitsFrom(route.wf, res.id).map((r) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span style="flex:1;min-width:0;overflow-wrap:anywhere;">From &ldquo;${esc(nm(r.stepId))}&rdquo; onward continues in ${esc(wfLabel(r.toWf))}</span><button type="button" data-fm2="unsplit" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(r.stepId)}" style="${BTN}">Remove this move point</button></div>`);
+        const ins = splitsInto(route.wf, res.id).map(({ from, rec }) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;"><span style="flex:1;min-width:0;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(from.id))}, from &ldquo;${esc(nm(rec.stepId))}&rdquo;</span><button type="button" data-fm2="unsplit" data-wf="${esc(from.id)}" data-res="${esc(res.id)}" data-step="${esc(rec.stepId)}" style="${BTN}">Remove this move point</button></div>`);
+        return outs.length || ins.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Split across workflows</div>${outs.join('')}${ins.join('')}` : `<div style="font-size:12px;opacity:.75;">To split this route across workflows, click a step and choose Move from here.</div>`;
+      })()}
       ${pathsPanel(route)}
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" data-fm2="open-resource" data-res="${esc(res.id)}" style="${BTN}">${ICON('external-link', 13)} Open full resource</button>
@@ -408,11 +467,17 @@ function panelHtml(model) {
         })() : ''}
         ${l.cross && l.res ? viewBlock(res, st, l) : ''}
         ${l.cross && l.res ? pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) }) : ''}
-        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${hiddenOf(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
+        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Include what follows on this route</label>`}
         <input type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'Condition (optional), for example Found'}" aria-label="Condition for this link" style="${FIELD}${locked ? 'opacity:.7;' : ''}">
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     <button type="button" data-fm2="add-link" data-wf="${esc(S.sel.wfId)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Continue to another resource</button>
+    ${(() => {
+      const g = stepGraph(res); const sid = String(st.id);
+      const moved = splitsFrom(route.wf, res.id).find((r) => String(r.stepId) === sid);
+      const canSplit = !g.entries.includes(sid) && g.preds.get(sid) && !moved && !splitsInto(route.wf, res.id).length;
+      return canSplit ? `<button type="button" data-fm2="split-start" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-name="${esc(st.name || '')}" style="${BTN}align-self:flex-start;">${ICON('split', 13)} Move from here to another workflow</button>` : '';
+    })()}
     ${pathsPanel(route)}
     <div style="font-size:11px;opacity:.7;">An edit here changes the step itself, so it shows everywhere this step appears.</div>
   </div>`;
@@ -451,7 +516,7 @@ function pathsPanel(route, lk = null) {
   const inLink = !!lk;
   const paths = pathsOf(route.res, effOutFn, refSplitFn);
   if (!paths.length) return inLink ? '' : `<div style="font-size:11px;opacity:.7;">This route has no paths that split on a condition, so there is nothing to switch on or off.</div>`;
-  const ticked = tickedPaths(paths, lk ? lk.off : hiddenOf(route));
+  const ticked = tickedPaths(paths, lk ? lk.off : manualHidden(route));
   const A = lk ? `data-src-res="${esc(lk.srcRes)}" data-src-step="${esc(lk.srcStep)}" data-target="${esc(lk.targetRef)}"` : `data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}"`;
   const K = lk ? 'link-path-' : 'path-';
   const rowsHtml = paths.map((p) => {
@@ -1026,6 +1091,39 @@ async function placeRoute(mode, fromWfId, resId, toWfId) {
   try { await save(); } catch (e) { undo(); S.sel = { wfId: String(from.id), resId: String(resId), stepId: null }; throw e; }
 }
 
+// Moves a step, and everything only reachable through it, to another workflow.
+async function splitRoute(wfId, resId, stepId, toWfId) {
+  const d = project();
+  const from = (d.workflows || []).find((w) => String(w.id) === String(wfId)), to = (d.workflows || []).find((w) => String(w.id) === String(toWfId));
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  if (!from || !to || !res) throw new Error('Could not move from here: the route or the workflow was not found.');
+  if (String(from.id) === String(to.id)) throw new Error('Choose a different workflow.');
+  const g = stepGraph(res); const sid = String(stepId);
+  if (!g.out.has(sid)) throw new Error('Could not move from here: that step no longer exists.');
+  if (g.entries.includes(sid) || !g.preds.get(sid)) throw new Error('The first step of a route cannot be a move point. Use Move route for that.');
+  if (splitsFrom(from, res.id).some((r) => String(r.stepId) === sid)) throw new Error('This step is already a move point.');
+  const has = (to.resourceIds || []).some((id) => String(id) === String(res.id));
+  const already = splitsInto(to, res.id).length > 0;
+  if (has && !already) throw new Error('That workflow already has this resource as its own route. Choose another, or remove that route first.');
+  const before = { s: from.routeSplits ? JSON.parse(JSON.stringify(from.routeSplits)) : undefined, ids: (to.resourceIds || []).slice() };
+  from.routeSplits = { ...(from.routeSplits || {}), [String(res.id)]: splitsFrom(from, res.id).concat({ stepId: sid, toWf: String(to.id), added: !has }) };
+  if (!has) to.resourceIds = (to.resourceIds || []).concat(res.id);
+  try { await save(); } catch (e) { if (before.s === undefined) delete from.routeSplits; else from.routeSplits = before.s; to.resourceIds = before.ids; throw e; }
+}
+async function unsplitRoute(wfId, resId, stepId) {
+  const d = project();
+  const from = (d.workflows || []).find((w) => String(w.id) === String(wfId));
+  const rec = from && splitsFrom(from, resId).find((r) => String(r.stepId) === String(stepId));
+  if (!rec) throw new Error('That move point no longer exists.');
+  const to = (d.workflows || []).find((w) => String(w.id) === String(rec.toWf));
+  const before = { s: JSON.parse(JSON.stringify(from.routeSplits)), ids: to ? (to.resourceIds || []).slice() : null };
+  const rest = splitsFrom(from, resId).filter((r) => r !== rec);
+  const map = { ...from.routeSplits }; if (rest.length) map[String(resId)] = rest; else delete map[String(resId)];
+  if (Object.keys(map).length) from.routeSplits = map; else delete from.routeSplits;
+  if (to && rec.added && !splitsInto(to, resId).length) to.resourceIds = (to.resourceIds || []).filter((id) => String(id) !== String(resId));   // the route only existed for this move
+  try { await save(); } catch (e) { from.routeSplits = before.s; if (to) to.resourceIds = before.ids; throw e; }
+}
+
 // Swaps the resource a route starts from for another one, in the same place in the workflow.
 async function swapResource(wfId, oldResId, newResId) {
   const d = project();
@@ -1045,15 +1143,16 @@ async function swapResource(wfId, oldResId, newResId) {
 function placeHtml() {
   const d = project(); const pl = S.place;
   const here = new Set(); (d.workflows || []).forEach((w) => { if ((w.resourceIds || []).some((id) => String(id) === String(pl.resId))) here.add(String(w.id)); });
+  if (pl.mode === 'split') { const ok = new Set(); const cur = (d.workflows || []).find((w) => String(w.id) === String(pl.wfId)); (d.workflows || []).forEach((w) => { if (cur && splitsFrom(cur, pl.resId).some((r) => String(r.toWf) === String(w.id))) ok.add(String(w.id)); }); ok.forEach((id) => here.delete(id)); here.add(String(pl.wfId)); }
   const words = (pl.query || '').toLowerCase().split(/\s+/).filter(Boolean);
   const choices = workflowChoices(d).filter((c) => words.every((x) => c.label.toLowerCase().includes(x)));
   const res = (d.resources || []).find((r) => String(r.id) === String(pl.resId));
   const chosen = choices.find((c) => String(c.wf.id) === String(pl.to));
   const rows = choices.map((c) => { const there = here.has(String(c.wf.id)); const on = String(pl.to) === String(c.wf.id);
-    return `<button type="button" data-fm2="place-pick" data-wf="${esc(c.wf.id)}" ${there ? 'disabled' : ''} aria-pressed="${on}" style="${BTN}${on ? BTN_ON : ''}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${there ? 'opacity:.5;cursor:default;' : ''}"><span style="min-width:0;overflow-wrap:anywhere;">${esc(c.label)}</span>${there ? `<span style="${CHIP}">already has this route</span>` : ''}</button>`; }).join('');
+    return `<button type="button" data-fm2="place-pick" data-wf="${esc(c.wf.id)}" ${there ? 'disabled' : ''} aria-pressed="${on}" style="${BTN}${on ? BTN_ON : ''}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${there ? 'opacity:.5;cursor:default;' : ''}"><span style="min-width:0;overflow-wrap:anywhere;">${esc(c.label)}</span>${there ? `<span style="${CHIP}">${String(c.wf.id) === String(pl.wfId) ? 'this workflow' : 'already has this route'}</span>` : ''}</button>`; }).join('');
   return `<div data-fm2="place-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
-    <div role="dialog" aria-label="${pl.mode === 'copy' ? 'Copy route to a workflow' : 'Move route to another workflow'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">${pl.mode === 'copy' ? 'Copy route to a workflow' : 'Move route to another workflow'}</div>
+    <div role="dialog" aria-label="${pl.mode === 'copy' ? 'Copy route to a workflow' : pl.mode === 'split' ? 'Move from here to another workflow' : 'Move route to another workflow'}" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">${pl.mode === 'copy' ? 'Copy route to a workflow' : pl.mode === 'split' ? `Move from &ldquo;${esc(pl.stepName || 'this step')}&rdquo; onward` : 'Move route to another workflow'}</div>
         <button type="button" data-fm2="place-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       <div style="font-size:12px;opacity:.8;">${esc(res ? (res.name || 'Untitled resource') : 'This route')}</div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
@@ -1108,11 +1207,20 @@ function onClick(ev) {
   }
   if (kind === 'swap-start') { S.picker = { mode: 'swap', wfId: el.dataset.wf, resId: el.dataset.res, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'place-move' || kind === 'place-copy') { S.place = { mode: kind === 'place-copy' ? 'copy' : 'move', wfId: el.dataset.wf, resId: el.dataset.res, query: '', to: '' }; S.notice = ''; S.error = ''; return draw(); }
+  if (kind === 'split-start') { S.place = { mode: 'split', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, stepName: el.dataset.name, query: '', to: '' }; S.notice = ''; S.error = ''; return draw(); }
+  if (kind === 'unsplit') return run(async () => { await unsplitRoute(el.dataset.wf, el.dataset.res, el.dataset.step); S.notice = 'Move point removed.'; });
+  if (kind === 'jump') {
+    const w = (project().workflows || []).find((x) => String(x.id) === String(el.dataset.wf)); if (!w) return;
+    S.stage = String(w.stageId); S.sel = null; draw();
+    const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' });
+    return;
+  }
   if (kind === 'place-close') { S.place = null; return draw(); }
   if (kind === 'place-bg') { if (ev.target === el) { S.place = null; draw(); } return; }
   if (kind === 'place-pick') { if (S.place) S.place.to = el.dataset.wf; return draw(); }
   if (kind === 'place-confirm') {
     const pl = S.place; if (!pl || !pl.to) return;
+    if (pl.mode === 'split') return run(async () => { await splitRoute(pl.wfId, pl.resId, pl.stepId, pl.to); const lab = wfLabel(pl.to); S.place = null; S.notice = `Moved from here onward to ${lab}.`; });
     return run(async () => { await placeRoute(pl.mode, pl.wfId, pl.resId, pl.to); const lab = (workflowChoices(project()).find((c) => String(c.wf.id) === String(pl.to)) || {}).label || 'the workflow'; S.place = null; S.notice = `${pl.mode === 'copy' ? 'Copied' : 'Moved'} to ${lab}.`; });
   }
   if (kind === 'fold') { S.fold[el.dataset.key] = !S.fold[el.dataset.key]; return draw(); }
