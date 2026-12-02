@@ -49,7 +49,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  manage: false, dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -798,12 +798,14 @@ function draw() {
       : stageOpts.map(stageBtn).join(''));
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('')
-    + `<button type="button" data-fm2="plan-enter" style="${BTN}margin-left:8px;">${ICON('pencil-line', 13)} Plan a process</button>`;
+    + `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`
+    + `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div>${banners}<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model));
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
+  if (S.manage) root.insertAdjacentHTML('beforeend', manageHtml(model));
   if (S.place) {
     root.insertAdjacentHTML('beforeend', placeHtml());
     const q = root.querySelector('#fm2-place-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
@@ -1536,6 +1538,40 @@ async function swapResource(wfId, oldResId, newResId) {
   try { await save(); } catch (e) { wf.resourceIds = ids; if (beforeH === undefined) delete wf.routeHidden; else wf.routeHidden = beforeH; S.sel = prevSel; throw e; }
 }
 
+// ---- rename and reorder stages and workflows ---------------------------------------------------------------------------------
+async function renameItem(kind, id, name) {
+  const d = project(); const list = kind === 'stage' ? d.stages : d.workflows;
+  const it = (list || []).find((x) => String(x.id) === String(id));
+  if (!it) throw new Error(`Could not rename: that ${kind} no longer exists.`);
+  const text = String(name || '').trim();
+  if (!text) throw new Error(`A ${kind} needs a name.`);
+  if (text === it.name) return;
+  const before = it.name; it.name = text;
+  try { await save(); } catch (e) { it.name = before; throw e; }
+}
+async function moveItem(kind, id, dir) {
+  const d = project(); const list = kind === 'stage' ? d.stages : d.workflows;
+  const i = (list || []).findIndex((x) => String(x.id) === String(id));
+  if (i < 0) throw new Error(`Could not move: that ${kind} no longer exists.`);
+  const same = (x) => kind === 'stage' || String(x.stageId) === String(list[i].stageId);   // workflows only move among the workflows of their own stage
+  let j = i + dir; while (j >= 0 && j < list.length && !same(list[j])) j += dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  try { await save(); } catch (e) { [list[i], list[j]] = [list[j], list[i]]; throw e; }
+}
+function manageHtml(model) {
+  const arrow = (kind, id, dir, off) => `<button type="button" data-fm2="manage-move" data-kind="${kind}" data-id="${esc(id)}" data-dir="${dir}" aria-label="Move ${dir < 0 ? 'up' : 'down'}" ${off ? 'disabled' : ''} style="${BTN}padding:6px 8px;${off ? 'opacity:.35;cursor:default;' : ''}">${ICON(dir < 0 ? 'arrow-up' : 'arrow-down', 13)}</button>`;
+  const name = (kind, id, v, label) => `<input type="text" data-fm2="manage-name" data-kind="${kind}" data-id="${esc(id)}" value="${esc(v || '')}" aria-label="${label}" style="flex:1;min-width:0;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;">`;
+  const rows = model.stageList.map((sg, si) => `<div style="margin-top:14px;">
+      <div style="display:flex;align-items:center;gap:8px;">${name('stage', sg.stage.id, sg.stage.name, 'Stage name')}${arrow('stage', sg.stage.id, -1, si === 0)}${arrow('stage', sg.stage.id, 1, si === model.stageList.length - 1)}</div>
+      ${sg.workflows.map((w, wi) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0 0 28px;">${name('workflow', w.wf.id, w.wf.name, 'Workflow name')}${arrow('workflow', w.wf.id, -1, wi === 0)}${arrow('workflow', w.wf.id, 1, wi === sg.workflows.length - 1)}</div>`).join('') || `<div style="margin:6px 0 0 28px;font-size:12px;opacity:.65;">No workflows in this stage.</div>`}</div>`).join('');
+  return `<div data-fm2="manage-bg" style="position:absolute;inset:0;z-index:5;background:rgba(0,0,0,0.5);padding:24px;box-sizing:border-box;display:flex;justify-content:center;align-items:flex-start;">
+    <div role="dialog" aria-label="Edit stages and workflows" style="width:100%;max-height:100%;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div style="font-size:16px;font-weight:800;">Edit stages and workflows</div><button type="button" data-fm2="manage-close" style="${BTN}">${ICON('x', 13)} Done</button></div>
+      <div style="font-size:12px;opacity:.8;">Change a name and click away to save it. The arrows change the order. A workflow only moves within its own stage.</div>
+      ${S.error ? `<div role="alert" style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}${rows || '<div style="font-size:12px;">No stages yet.</div>'}</div></div>`;
+}
+
 function placeHtml() {
   const d = project(); const pl = S.place;
   const here = new Set(); (d.workflows || []).forEach((w) => { if ((w.resourceIds || []).some((id) => String(id) === String(pl.resId))) here.add(String(w.id)); });
@@ -1618,6 +1654,10 @@ function onClick(ev) {
     const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' });
     return;
   }
+  if (kind === 'manage-open') { S.manage = true; S.error = ''; return draw(); }
+  if (kind === 'manage-close') { S.manage = false; S.error = ''; return draw(); }
+  if (kind === 'manage-bg') { if (ev.target === el) { S.manage = false; draw(); } return; }
+  if (kind === 'manage-move') return run(() => moveItem(el.dataset.kind, el.dataset.id, Number(el.dataset.dir)));
   if (kind === 'place-close') { S.place = null; return draw(); }
   if (kind === 'place-bg') { if (ev.target === el) { S.place = null; draw(); } return; }
   if (kind === 'place-pick') { if (S.place) S.place.to = el.dataset.wf; return draw(); }
@@ -1763,6 +1803,7 @@ function onInput(ev) {
 
 function onChange(ev) {
   const t = ev.target;
+  if (t.dataset && t.dataset.fm2 === 'manage-name') return run(() => renameItem(t.dataset.kind, t.dataset.id, t.value));
   if (t.dataset && t.dataset.fm2 === 'stage-pick') { if (!t.value) return; S.stage = t.value; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (t.dataset && t.dataset.fm2 === 'view-rename') return run(() => renameView(t.dataset.res, t.dataset.view, t.value));
   if (t.dataset && t.dataset.fm2 === 'rview-pick') return t.value ? run(async () => { await applyRouteView(t.dataset.wf, t.dataset.res, t.value); S.notice = 'View applied to this route.'; }) : undefined;
