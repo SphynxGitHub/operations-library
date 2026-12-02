@@ -485,10 +485,10 @@ function routeFrame(r, ctx, nested = false) {
 }
 
 function workflowBlock(stage, w, view) {
-  const head = `<div id="fm2-wf-${esc(w.wf.id)}" style="display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;">
+  const head = `<div id="fm2-wf-${esc(w.wf.id)}" style="display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;"><div style="position:sticky;left:12px;display:flex;align-items:center;gap:12px;">
       <span style="font-size:14px;font-weight:700;">${esc(w.wf.name || 'Workflow')}</span>
       <span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#ffffff;">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span>
-      <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="min-height:32px;border:0;background:transparent;color:#0a4f4a;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;">+ Add route</button></div>`;
+      <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="min-height:32px;border:0;background:transparent;color:#0a4f4a;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;">+ Add route</button></div></div>`;
   if (!w.routes.length) return head + `<div style="font-size:12px;opacity:.65;">No routes in this workflow yet.</div>`;
   if (view === 'list') {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
@@ -578,7 +578,7 @@ function mapHtml(model) {
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
   if (S.view === 'timeline') return timelineBar(list) + views().timelineHtml(list, { wide: S.tlWide });
   if (S.view === 'lanes') return views().lanesHtml(list);
-  const html = list.map((sg) => `<div style="display:flex;align-items:center;min-height:44px;margin:18px 0 8px;padding:0 12px;border-radius:8px;background:#14212b;color:#ffffff;font-size:14px;font-weight:700;">${esc(sg.stage.name)}</div>` + sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
+  const html = list.map((sg) => `<div style="display:flex;align-items:center;min-height:44px;margin:18px 0 8px;padding:0 12px;border-radius:8px;background:#14212b;color:#ffffff;font-size:14px;font-weight:700;"><span style="position:sticky;left:12px;">${esc(sg.stage.name)}</span></div>` + sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
   return html || `<div style="margin-top:24px;font-size:12px;">Nothing to show here yet.</div>`;
 }
 
@@ -993,7 +993,7 @@ function draw() {
   const banners = [S.error && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>`,
     S.notice && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.14);font-size:12px;">${esc(S.notice)}</div>`,
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
-  root.innerHTML = shell(`<div id="fm2-mapbody">${mapHtml(model)}</div>`, panelHtml(model), `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}`);
+  root.innerHTML = shell(`<div id="fm2-mapbody"${S.view === 'steps' && S.stage !== '__overview' && S.shape !== 'auto' ? ' style="width:max-content;min-width:100%;"' : ''}>${mapHtml(model)}</div>`, panelHtml(model), `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="What the cards show" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${shows}</div>${banners}`);
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
   if (S.tlTiming && S.view === 'timeline') { root.insertAdjacentHTML('beforeend', timingHtml()); const dg = root.querySelector('[data-fm2="tl-time-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
   if (S.manage) { root.insertAdjacentHTML('beforeend', manageHtml(model)); const dg = root.querySelector('[data-fm2="manage-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
