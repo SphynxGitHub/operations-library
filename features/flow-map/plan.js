@@ -24,7 +24,7 @@ const rand = () => Math.random().toString(36).slice(2, 10);
 export const PLAN_TYPE = 'Planned process';
 
 export function emptyPlan() {
-  return { text: '', name: '', draftId: '', confirmed: {}, view: 'flow', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], cursor: null };
+  return { text: '', name: '', draftId: '', confirmed: {}, view: 'lanes', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], cursor: null };
 }
 
 // ---- parsing -------------------------------------------------------------------------------------------------------------
@@ -458,7 +458,7 @@ export function drawLaneLines(root) {
   const gr = g.getBoundingClientRect(), cols = g.dataset.flip === '1', NS = 'http://www.w3.org/2000/svg';
   const segs = [];
   for (let i = 0; i < cells.length - 1; i++) {
-    const a = (cells[i].querySelector('div:last-child') || cells[i]).getBoundingClientRect(), b = (cells[i + 1].querySelector('div:last-child') || cells[i + 1]).getBoundingClientRect();
+    const a = cells[i].lastElementChild.getBoundingClientRect(), b = cells[i + 1].lastElementChild.getBoundingClientRect();
     if (cols) { const x1 = a.left + a.width / 2 - gr.left, y1 = a.bottom - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top, m = (y1 + y2) / 2; segs.push(`M${x1},${y1} L${x1},${m} L${x2},${m} L${x2},${y2}`); }
     else { const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left - gr.left, y2 = b.top + b.height / 2 - gr.top, m = (x1 + x2) / 2; segs.push(`M${x1},${y1} L${m},${y1} L${m},${y2} L${x2},${y2}`); }
   }
