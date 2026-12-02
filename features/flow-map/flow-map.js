@@ -44,6 +44,7 @@ const S = {
   stage: '__all',        // '__overview' | '__all' | a stage id
   view: 'steps',         // 'steps' | 'list' | 'timeline' | 'lanes'
   sel: null,             // null | { wfId, resId, stepId|null }
+  fold: {},              // continued-route frames the person collapsed, by frame key
   confirmRemove: null,   // 'wfId|resId' waiting for the second click
   picker: null,          // null | { mode, wfId, query } while the resource picker is open
   mode: 'map',           // 'map' | 'plan'
@@ -146,11 +147,24 @@ const routeSteps = (route) => flatten(routeTree(route.res, false, hiddenOf(route
 
 const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && S.sel.resId === String(route.res.id) && (stepId == null ? S.sel.stepId == null : String(S.sel.stepId) === String(stepId));
 
+// A step card as the mock-up draws it: the app in small type above the name, the people below.
+function treeCard(route, st, others, apps, owners) {
+  const on = isSel(route, st.id);
+  return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
+      style="box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:8px;border:${on ? '2px solid var(--accent)' : '1px solid #b7c3cc'};background:${on ? '#e6f4fb' : '#ffffff'};color:#14212b;font-size:12px;line-height:15px;overflow-wrap:anywhere;">
+    ${apps.length ? `<div style="font-size:11px;color:#4a5a68;">${apps.map(esc).join(' &middot; ')}</div>` : ''}
+    <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? ICON('flag', 12) : ''}<span>${esc(st.name || 'Untitled step')}</span></div>
+    ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(m.res.name || 'Untitled resource')})`).join('; ')}</span></div>` : ''}
+    ${owners.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${owners.slice(0, 2).map((o) => `<span style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#e0eefa;color:#1f6fb5;">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${owners.length - 2}</span>` : ''}</div>` : ''}
+  </div>`;
+}
+
 function stepRow(route, f, opt = {}) {
   const st = f.step; const on = isSel(route, st.id);
   const grp = sameMembers(route.res, st); const others = grp ? grp.filter((m) => m.step !== st) : [];
   const apps = [...new Set([stepApp(st), ...others.map((m) => stepApp(m.step))].filter(Boolean))];
   const owners = ownersOf(st);
+  if (opt.tree) return treeCard(route, st, others, apps, owners);
   return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
       style="margin-left:${opt.tree ? 0 : Math.min(f.depth, 6) * 14}px;margin-top:${opt.tree ? 0 : 6}px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
     ${f.rule && !opt.tree ? `<div style="font-size:10px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(f.rule)}</div>` : ''}
@@ -181,22 +195,21 @@ function routeHead(route, compact) {
 
 // A route drawn as a tree, top to bottom: each step above what follows it, a decision fanning out into its branches side by
 // side with the condition on each, and a box at the end of a path that continues into another resource.
-const TREE_LINE = 'rgba(127,127,127,0.6)';
+const TREE_LINE = '#8a9aa6';
 const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;}
-.fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:22px;}
-.fm2t-kids:before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:2px solid ${TREE_LINE};}
-.fm2t-kid{position:relative;padding:22px 8px 0;display:flex;flex-direction:column;align-items:center;}
-.fm2t-kid:before,.fm2t-kid:after{content:"";position:absolute;top:0;width:50%;height:22px;border-top:2px solid ${TREE_LINE};}
+.fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:16px;}
+.fm2t-kids:before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:2px solid ${TREE_LINE};}
+.fm2t-kid{position:relative;padding:12px 12px 0;display:flex;flex-direction:column;align-items:center;}
+.fm2t-kid:before,.fm2t-kid:after{content:"";position:absolute;top:0;width:50%;height:12px;border-top:2px solid ${TREE_LINE};}
 .fm2t-kid:before{right:50%;}
 .fm2t-kid:after{left:50%;border-left:2px solid ${TREE_LINE};}
 .fm2t-kid:only-child{padding-top:0;}
 .fm2t-kid:only-child:before,.fm2t-kid:only-child:after{display:none;}
 .fm2t-kid:first-child:before{border:0 none;}
 .fm2t-kid:last-child:after{border:0 none;}
-.fm2t-kid:last-child:before{border-right:2px solid ${TREE_LINE};border-radius:0 6px 0 0;}
-.fm2t-kid:first-child:after{border-radius:6px 0 0 0;}
-.fm2t-roots{display:flex;flex-direction:column;gap:18px;align-items:center;}`;
-const NODE_W = 220;
+.fm2t-kid:last-child:before{border-right:2px solid ${TREE_LINE};}
+.fm2t-roots{display:flex;flex-direction:column;gap:16px;align-items:center;}`;
+const NODE_W = 200;
 
 function treeBody(route, ctx) {
   const hide = hiddenOf(route);
@@ -205,7 +218,7 @@ function treeBody(route, ctx) {
   const tree = routeTree(route.res, false, hide);
   if (!tree.roots.length) return `<div style="font-size:11px;opacity:.7;margin-top:8px;">No steps yet.</div>`;
   const seen = new Set();
-  const label = (t) => `<div style="font-size:10px;font-weight:800;color:var(--accent);margin-bottom:6px;max-width:${NODE_W}px;text-align:center;overflow-wrap:anywhere;">${esc(t)}</div>`;
+  const label = (t) => `<div style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;">${esc(t)}</div><div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
   const node = (key) => {
     seen.add(key);
     const n = tree.info.get(key);
@@ -239,11 +252,11 @@ function treeBody(route, ctx) {
         }
       }
       let nextHtml = '';
-      if (next) { ctx.active.add(gk); nextHtml = routeFrame(next, ctx); ctx.active.delete(gk); }
-      const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px dashed var(--accent);font-size:11px;font-weight:700;color:var(--accent);display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
+      if (next) { ctx.active.add(gk); nextHtml = routeFrame(next, ctx, true); ctx.active.delete(gk); }
+      const box = `<div style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;">Continues to ${esc(c.res ? (c.res.name || 'Untitled resource') : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}</span></div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
-        ? `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:2px;height:22px;background:${TREE_LINE};"></div>${nextHtml}</div>`
+        ? `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
         : `<div class="fm2t-kid">${c.rule ? label(c.rule) : ''}${box}</div>`);
     });
     return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
@@ -251,15 +264,28 @@ function treeBody(route, ctx) {
   return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
 }
 
-function routeFrame(r, ctx) {
-  return `<div style="flex:0 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 14px 16px;background:var(--panel);min-width:${NODE_W + 28}px;">${routeHead(r, false)}${r.entry ? `<div style="font-size:10px;font-weight:700;color:var(--accent);padding:0 10px;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}${treeBody(r, ctx)}</div>`;
+// The head of a route in the tree: its name centred, with Collapse / Expand on a route that continues from another.
+function treeHead(r, nested, folded) {
+  const on = isSel(r, null);
+  return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:4px;">
+    <div role="button" tabindex="0" data-fm2="route" data-wf="${esc(r.wf.id)}" data-res="${esc(r.res.id)}" style="cursor:pointer;max-width:240px;text-align:center;padding:4px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.18);' : ''}">
+      <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(r.res.name || 'Untitled resource')}</div>
+      <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
+    ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
+    ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
+}
+
+// Only a route that continues from another is framed, as in the mock-up; a route that starts a workflow stands without a frame.
+function routeFrame(r, ctx, nested = false) {
+  const folded = nested && !!S.fold[r.key];
+  return `<div style="flex:0 0 auto;box-sizing:border-box;${nested ? 'border:2px solid #0f6f68;border-radius:12px;background:#f3faf9;color:#14212b;padding:16px;' : 'padding:0 0 16px;'}min-width:${NODE_W + (nested ? 32 : 0)}px;">${treeHead(r, nested, folded)}${folded ? '' : treeBody(r, ctx)}</div>`;
 }
 
 function workflowBlock(stage, w, view) {
-  const head = `<div style="display:flex;align-items:center;gap:8px;margin:22px 0 10px;">
-      ${ICON('workflow', 14)}<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;">${esc(stage.name)} / ${esc(w.wf.name || 'Workflow')}</span>
-      <span style="${CHIP}">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span>
-      <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="${BTN}margin-left:6px;">${ICON('plus', 13)} Add route</button></div>`;
+  const head = `<div style="display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;">
+      <span style="font-size:14px;font-weight:700;">${esc(w.wf.name || 'Workflow')}</span>
+      <span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#ffffff;">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span>
+      <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="min-height:32px;border:0;background:transparent;color:#0a4f4a;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;">+ Add route</button></div>`;
   if (!w.routes.length) return head + `<div style="font-size:12px;opacity:.65;">No routes in this workflow yet.</div>`;
   if (view === 'list') {
     return head + w.routes.map((r) => `<div style="margin:0 0 14px 6px;padding-left:10px;border-left:2px solid var(--accent);">${routeHead(r, true)}${routeBody(r)}</div>`).join('');
@@ -278,7 +304,7 @@ function workflowBlock(stage, w, view) {
     ctx.drawn.add(r.key); frames.push(drawBase(r));
   });
   w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
-  return head + `<div style="display:flex;gap:18px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
+  return head + `<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
 }
 
 function overview(model) {
@@ -302,7 +328,7 @@ function mapHtml(model) {
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
   if (S.view === 'timeline') return views().timelineHtml(list);
   if (S.view === 'lanes') return views().lanesHtml(list);
-  const html = list.map((sg) => sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
+  const html = list.map((sg) => `<div style="display:flex;align-items:center;min-height:44px;margin:18px 0 8px;padding:0 12px;border-radius:8px;background:#14212b;color:#ffffff;font-size:14px;font-weight:700;">${esc(sg.stage.name)}</div>` + sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
   return html || `<div style="margin-top:24px;font-size:12px;">Nothing to show here yet.</div>`;
 }
 
@@ -878,6 +904,7 @@ function onClick(ev) {
   if (kind === 'add-route') { S.picker = { mode: 'route', wfId: el.dataset.wf, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'same-add') { S.picker = { mode: 'same', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'same-remove') return run(async () => { await ungroup(el.dataset.res, el.dataset.step); S.notice = 'Step ungrouped.'; });
+  if (kind === 'fold') { S.fold[el.dataset.key] = !S.fold[el.dataset.key]; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
   if (kind === 'link-cut') {
