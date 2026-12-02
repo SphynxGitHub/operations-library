@@ -51,7 +51,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -255,6 +255,11 @@ function routeHead(route, compact) {
 // A route drawn as a tree, top to bottom: each step above what follows it, a decision fanning out into its branches side by
 // side with the condition on each, and a box at the end of a path that continues into another resource.
 const TREE_LINE = '#8a9aa6';
+const ADD_CSS = `.fm2-add{all:unset;box-sizing:border-box;position:absolute;z-index:3;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:99px;border:1px solid var(--line);background:var(--panel,#fff);color:var(--text-main);font-size:14px;font-weight:700;line-height:1;cursor:pointer;opacity:0;transition:opacity .12s;box-shadow:0 1px 3px rgba(0,0,0,.18);}
+.fm2-add:hover{color:var(--accent);border-color:var(--accent);}
+[data-fm2="step"]:hover>.fm2-add,[data-fm2="step"]:focus-within>.fm2-add,.fm2-add:focus-visible{opacity:1;}
+.fm2-add-item{top:-9px;right:24px;}
+.fm2-add-asset{right:-9px;top:50%;margin-top:-10px;}`;
 const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;}
 .fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:16px;}
 .fm2t-kids:before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:2px solid ${TREE_LINE};}
@@ -872,6 +877,14 @@ function draw() {
     root.insertAdjacentHTML('beforeend', pickerHtml(model));
     const q = root.querySelector('#fm2-pick-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { /* not a text field in this browser */ } }
   }
+  // a "+" on every step card, shown on hover: top edge for a question, action or note; middle of the right edge for an asset
+  root.querySelectorAll('#fm2-map [data-fm2="step"]').forEach((card) => {
+    if (card.querySelector(':scope > .fm2-add')) return;
+    if (window.getComputedStyle(card).position === 'static') card.style.position = 'relative';
+    const at = `data-wf="${esc(card.dataset.wf)}" data-res="${esc(card.dataset.res)}" data-step="${esc(card.dataset.step)}"`;
+    card.insertAdjacentHTML('beforeend', `<button type="button" class="fm2-add fm2-add-item" data-fm2="card-add-item" ${at} title="Add a question, action or note" aria-label="Add a question, action or note">+</button><button type="button" class="fm2-add fm2-add-asset" data-fm2="card-add-asset" ${at} title="Add an asset (form, template, sheet, document or folder)" aria-label="Add an asset">+</button>`);
+  });
+  if (S.focusAt) { const id = S.focusAt; S.focusAt = ''; const f = document.getElementById(id); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } }
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -885,7 +898,7 @@ function headerHtml() {
 }
 
 function shell(mapInner, panelInner) {
-  return `<style>${SCROLL_CSS}${TREE_CSS}</style>${headerHtml()}
+  return `<style>${SCROLL_CSS}${TREE_CSS}${ADD_CSS}</style>${headerHtml()}
     <div style="flex:1;min-height:0;display:flex;">
       <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:14px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
@@ -1760,6 +1773,12 @@ function onClick(ev) {
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets'].includes(k)) return; S[k] = !S[k]; return draw(); }
+  if (kind === 'card-add-item' || kind === 'card-add-asset') {
+    S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = '';
+    if (kind === 'card-add-item') S.focusAt = 'fm2-item-text';
+    else { S.assetForm = { resId: el.dataset.res, stepId: el.dataset.step, mode: 'library', q: '' }; S.focusAt = 'fm2-asset-q'; }
+    return draw();
+  }
   if (kind === 'item-kind') { S.itemKind = el.dataset.kind; return draw(); }
   if (kind === 'item-add') {
     return run(async () => {
