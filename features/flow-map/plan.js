@@ -459,8 +459,16 @@ export function drawLaneLines(root) {
   const segs = [];
   for (let i = 0; i < cells.length - 1; i++) {
     const a = cells[i].lastElementChild.getBoundingClientRect(), b = cells[i + 1].lastElementChild.getBoundingClientRect();
-    if (cols) { const x1 = a.left + a.width / 2 - gr.left, y1 = a.bottom - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top, m = (y1 + y2) / 2; segs.push(`M${x1},${y1} L${x1},${m} L${x2},${m} L${x2},${y2}`); }
-    else { const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left - gr.left, y2 = b.top + b.height / 2 - gr.top, m = (x1 + x2) / 2; segs.push(`M${x1},${y1} L${m},${y1} L${m},${y2} L${x2},${y2}`); }
+    if (cols) {
+      // columns: out of the right side of this step, straight across, then a 90 degree bend down into the next step
+      const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top, y2b = b.bottom - gr.top;
+      const sameCol = Math.abs((a.left + a.width / 2) - (b.left + b.width / 2)) < 2;
+      segs.push(sameCol ? `M${x2},${a.bottom - gr.top} L${x2},${y2}` : y2 >= y1 ? `M${x1},${y1} L${x2},${y1} L${x2},${y2}` : `M${x1},${y1} L${x2},${y1} L${x2},${y2b}`);
+    } else {
+      // rows: straight down (or up) out of this step, then a 90 degree bend right into the next step's left side
+      const x1 = a.left + a.width / 2 - gr.left, y2 = b.top + b.height / 2 - gr.top, x2 = b.left - gr.left, y1 = (y2 >= a.top + a.height / 2 - gr.top ? a.bottom : a.top) - gr.top;
+      segs.push(Math.abs(y2 - (a.top + a.height / 2 - gr.top)) < 2 ? `M${a.right - gr.left},${y2} L${x2},${y2}` : `M${x1},${y1} L${x1},${y2} L${x2},${y2}`);
+    }
   }
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'fm2-lane-svg'); svg.setAttribute('aria-hidden', 'true');
