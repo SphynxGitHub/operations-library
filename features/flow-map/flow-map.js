@@ -2377,6 +2377,23 @@ const wantsOld = () => { try { return sessionStorage.getItem(PREF_OLD) === '1'; 
 let _oldNow = false;
 function useNewMap() { _oldNow = false; _dismissed = false; try { sessionStorage.removeItem(PREF_OLD); } catch (e) { /* the map still opens this time */ } openFlowMap2(); }
 function fm2AutoOpen() { if (!wantsOld() && !_dismissed && /visualizer/.test(window.location.hash || '')) openFlowMap2(); }
+// However the map page gets drawn (the sidebar link, a project tab, a refresh), drawing the old map also opens the new one on top, so
+// the default does not depend on which route handler ran. The wrappers are put on as soon as the old map's functions exist.
+function installAutoOpen() {
+  let tries = 0;
+  const wrap = (holder, key) => {
+    const f = holder && holder[key];
+    if (typeof f !== 'function' || f._fm2Auto) return typeof f === 'function';
+    const w = function (...args) { const r = f.apply(this, args); try { fm2AutoOpen(); } catch (e) { console.error('New map did not open by default:', e); } return r; };
+    w._fm2Auto = true; holder[key] = w; return true;
+  };
+  const timer = setInterval(() => {
+    tries++;
+    const a = wrap(window.OL, 'renderVisualizer'), b = wrap(window, 'renderVisualizer');
+    if ((a && b) || tries > 100) clearInterval(timer);
+  }, 100);
+}
+installAutoOpen();
 window.addEventListener('hashchange', () => { _dismissed = false; if (document.getElementById(ROOT_ID) && !/visualizer/.test(window.location.hash || '')) closeFlowMap2(); });
 
 export function closeFlowMap2() {

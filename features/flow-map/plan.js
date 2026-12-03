@@ -283,7 +283,7 @@ export async function saveDraft(d, plan, { asNew, save }) {
   }
   try { await save(); } catch (e) {
     if (before) { const cur = list.find((r) => String(r.id) === String(id)); if (cur) { Object.keys(cur).forEach((k) => delete cur[k]); Object.assign(cur, before); } }
-    else d.resources = list.filter((r) => String(r.id) !== String(id));
+    else { const at = list.findIndex((r) => String(r.id) === String(id)); if (at >= 0) list.splice(at, 1); }   // in place: the app's resources list is the same array as localResources, so a new array would not stick
     throw e;
   }
   return { id, name, updated: !!open };
@@ -295,8 +295,11 @@ export async function deleteDraft(d, id, save) {
   if (!r || r.source !== 'plan') throw new Error('Not deleted. That draft was not found.');
   const n = placedCount(d, id);
   if (n) throw new Error(`Not deleted. "${r.name}" is on the map in ${n} ${n === 1 ? 'place' : 'places'}. Remove it from the map first.`);
-  d.resources = list.filter((x) => String(x.id) !== String(id));
-  try { await save(); } catch (e) { d.resources = list; throw e; }
+  // Take it out of the SAME array (in place). The project's resources list is a link to localResources, which is what gets saved;
+  // putting a new array on d.resources left the draft in localResources, so it came back and the delete was never saved.
+  const at = list.indexOf(r);
+  list.splice(at, 1);
+  try { await save(); } catch (e) { list.splice(at, 0, r); throw e; }
   return r.name;
 }
 
