@@ -85,13 +85,15 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     let ms = false;
     const refs = [], negs = [], refIdx = new Set();
     const msMatch = body.match(/^!([^!]*[^!\s][^!]*)!(?=\s|$)/);
-    if (msMatch) { ms = true; body = hold(msMatch[1]) + body.slice(msMatch[0].length); }
+    let msName = '';
+    if (msMatch) { ms = true; msName = msMatch[1].trim(); body = hold(msMatch[1]) + body.slice(msMatch[0].length); }
     body = body.replace(/(^|\s)!([^!]*[^!\s][^!]*)!(?=\s|$)/g, (all, l, inner) => { refs.push(inner.trim()); const h = hold(inner); refIdx.add(texts.length - 1); return l + h; });
     body = body.replace(/\s+/g, ' ').trim();
     const parts = body.split(/\s(?=[@#+][^\s])/);
     let name = parts[0], rest = parts.slice(1);
     if (/^[@#+][^\s]/.test(name)) { rest = parts; name = ''; }
     if (ms) name = name.replace(/\u0001(\d+)\u0001/g, (m, i) => (timeIdx.has(Number(i)) ? '' : m)).replace(/\s+/g, ' ').trim();
+    if (ms) name = msName;   // a milestone is called just what is between its !...!
     name = restore(name); rest = rest.map((x) => restore(x.replace(/\u0001(\d+)\u0001/g, (m, i) => (refIdx.has(Number(i)) ? '' : m)).trim()));
     const row = { line: li, depth, q, ms, amp, par: false, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
     const plus = [];
