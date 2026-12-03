@@ -13,7 +13,8 @@
 //   +2d+   a time AFTER the step before it. Units m, h, d, w; add them up: +1w 2d+, +1d 4h+, +90m+. The words stay in the
 //          step name, like #...# and @...@. Without the closing + it still works but is left out of the name (+2d).
 //   -3d-   a time BEFORE a milestone (-3d-, -1w 2d-, -2h-); needs a !milestone! to count from
-//   &      first on a line: at the same time as the step above it (side by side in Steps). Example:  & Send welcome email
+//   Steps indented under a step run side by side, on one row. Start one with & to stack it below the step above it
+//          (a new column begins at the next step with no &). The top level and decision branches always go down in order.
 //   !Name! first on a line, a milestone marker (add +2w+ to place it). Anywhere else on a line it ties that step's time
 //          to that milestone and stays in the name: "Send reminder -3d- before !Intro call!" is 3 days before it,
 //          "Follow up +2d+ after !Intro call!" is 2 days after.
@@ -40,6 +41,8 @@ function parseSpan(text) {
   if (!shown.length || str.replace(rx, '').replace(/[\s+\-,]|and/gi, '')) return null;
   return { min, unit: ['minutes', 'hours', 'days'][rank], text: shown.join(' ') };
 }
+// The steps indented under an ordinary step, as columns side by side. A step marked & stacks below the one above it.
+export function columnsOf(kids) { const cols = []; kids.forEach((k) => { if (k.amp && cols.length) cols[cols.length - 1].push(k); else cols.push([k]); }); return cols; }
 export function dayLabel(at) {
   const d = Math.floor(at / 1440), rem = Math.round(at - d * 1440), h = Math.floor(rem / 60), m = rem % 60;
   return 'Day ' + d + (rem ? ' ' + (h ? h + 'h' : '') + (m ? m + 'm' : '') : '');
@@ -64,8 +67,8 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     if (depth > prevDepth + 1) { depth = prevDepth + 1; clamped = true; }
     prevDepth = depth;
     let body = line.trim(), q = false;
-    let par = false;
-    if (body[0] === '&') { par = true; body = body.slice(1).trim(); }   // & = at the same time as the step above it
+    let amp = false;
+    if (body[0] === '&') { amp = true; body = body.slice(1).trim(); }   // & = stacked below the step above it, instead of beside it
     if (body[0] === '?') { q = true; body = body.slice(1).trim(); }
     // Text wrapped in #...#, @...@ or *...* stays in the step name and is also recorded.
     const closed = [], closedWho = [], tagged = [], texts = [];
@@ -90,7 +93,7 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     if (/^[@#+][^\s]/.test(name)) { rest = parts; name = ''; }
     if (ms) name = name.replace(/\u0001(\d+)\u0001/g, (m, i) => (timeIdx.has(Number(i)) ? '' : m)).replace(/\s+/g, ' ').trim();
     name = restore(name); rest = rest.map((x) => restore(x.replace(/\u0001(\d+)\u0001/g, (m, i) => (refIdx.has(Number(i)) ? '' : m)).trim()));
-    const row = { line: li, depth, q, ms, par, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
+    const row = { line: li, depth, q, ms, amp, par: false, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
     const plus = [];
     closed.forEach((c) => row.resList.push({ t: c }));
     closedWho.forEach((w) => { if (row.who) row.bad.push('more than one person'); else row.who = w; });
@@ -133,6 +136,8 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     rows.push(row);
   });
   rows.forEach((r, i) => { r.n = i + 1; });
+  // Indented steps under an ordinary step sit side by side on one row; one marked & stacks below the step above it.
+  rows.forEach((r) => { r.sub = !!(r.parent && !r.parent.q && !r.parent.branch); r.par = r.sub && !r.amp && r.parent.kids.indexOf(r) > 0; });
   // milestones: tie a step to the only milestone when none is named; a name that is not a milestone is a problem
   const msRows = rows.filter((r) => r.ms), msKey = new Set(msRows.map((r) => r.key));
   rows.forEach((r) => {
@@ -144,16 +149,14 @@ export function parsePlan(text, confirmed = {}, known = {}) {
   });
   // running time in minutes: a step starts after the one before it, or at the milestone it is tied to
   const msAt = {};
+  const kidsEnd = (r, at) => (r.q || r.branch ? walk(r.kids, at) : Math.max(at, ...columnsOf(r.kids).map((col) => walk(col, at))));
   const walk = (list, start) => {
-    let t = start, from = start;
-    list.forEach((r, i) => {
-      const base = r.par && i > 0 ? from : t;   // a step marked & starts when the one above it starts
-      from = base;
+    let t = start;
+    list.forEach((r) => {
       const off = r.delayMin || 0;
-      const at = r.ref && msAt[r.ref] != null ? msAt[r.ref] + (r.dir === 'before' ? -off : r.dir === 'at' ? 0 : off) : base + (r.dir === 'before' ? 0 : off);
+      const at = r.ref && msAt[r.ref] != null ? msAt[r.ref] + (r.dir === 'before' ? -off : r.dir === 'at' ? 0 : off) : t + (r.dir === 'before' ? 0 : off);
       r.at = at;
-      const end = r.q ? Math.max(at, ...r.kids.map((k) => walk([k], at))) : r.kids.length ? walk(r.kids, at) : at;
-      t = r.par && i > 0 ? Math.max(t, end) : end;
+      t = r.q ? Math.max(at, ...r.kids.map((k) => walk([k], at))) : r.kids.length ? kidsEnd(r, at) : at;
     });
     return t;
   };
@@ -167,6 +170,7 @@ export function parsePlan(text, confirmed = {}, known = {}) {
   rows.forEach((r) => {
     const label = '"' + (r.name || 'Line ' + (r.line + 1)) + '"';
     if (!r.name) problems.push({ t: 'Line ' + (r.line + 1) + ' has no step name', kind: 'name', row: r });
+    if (r.amp && !r.sub) problems.push({ t: label + ' starts with &, which only applies to steps indented under another step', kind: 'indent', row: r });
     if (r.clamped) problems.push({ t: label + ' is indented too far, so it is placed one level in', kind: 'indent', row: r });
     r.bad.forEach((b) => problems.push({ t: label + ' has ' + b + ' that was not understood', kind: 'detail', row: r }));
     if (r.q && r.kids.length < 2) problems.push({ t: label + ' is a decision with ' + (r.kids.length ? 'one branch' : 'no branches'), kind: 'branches', row: r });
@@ -204,13 +208,10 @@ export function buildSteps(parsed, resId, makeId = rand) {
   };
   // build(rows, prev): prev is the list of { step, rule } that should lead into the first step here.
   const build = (list, prev) => {
-    let tails = prev, from = prev;
-    list.forEach((r, i) => {
+    let tails = prev;
+    list.forEach((r) => {
       const s = mk(r);
-      const par = r.par && i > 0;   // a step marked & leads in from the same place as the step above it, and both lead on
-      (par ? from : tails).forEach((t) => link(t.step, s, t.rule, r));
-      if (!par) from = tails;
-      const before = tails;
+      tails.forEach((t) => link(t.step, s, t.rule, r));
       if (r.q) {
         const ends = [];
         r.kids.forEach((b) => {
@@ -218,10 +219,14 @@ export function buildSteps(parsed, resId, makeId = rand) {
           if (inner.length) inner.forEach((e) => ends.push(e)); else ends.push({ step: s, rule: b.name || 'Branch', empty: true });
         });
         tails = ends.filter((e) => !e.empty).length ? ends.filter((e) => !e.empty).map((e) => ({ step: e.step, rule: '' })) : [{ step: s, rule: '' }];
+      } else if (!r.kids.length) {
+        tails = [{ step: s, rule: '' }];
+      } else if (r.branch) {
+        tails = build(r.kids, [{ step: s, rule: '' }]);
       } else {
-        tails = r.kids.length ? build(r.kids, [{ step: s, rule: '' }]) : [{ step: s, rule: '' }];
+        // side by side: every column leads in from this step, and all of them lead on
+        tails = columnsOf(r.kids).flatMap((col) => build(col, [{ step: s, rule: '' }]));
       }
-      if (par) tails = [...before, ...tails];
     });
     return tails;
   };
@@ -304,7 +309,6 @@ export function createPlanUI(deps) {
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
         ${r.delayMin && !r.ref && r.dir === 'after' ? `<span style="${CHIP}">after ${esc(r.delayText)}</span>` : ''}
-        ${r.par ? `<span style="${CHIP}">${ICON('columns-2', 10)} with the step above</span>` : ''}
         ${r.ref ? `<span style="${CHIP}background:#e8f0ff;color:#1a3f8f;">${ICON('flag', 10)} ${r.delayMin ? esc(r.delayText) + ' ' + (r.dir === 'before' ? 'before' : 'after') : 'at'} ${esc(r.refName)}</span>` : ''}
         <span style="${CHIP}">${esc(r.dayText)}</span>
         ${r.resList.map((x) => `<span style="${CHIP}${x.needed ? 'background:#ffe39a;color:#3d2700;' : ''}">${x.needed ? 'Needed: ' : ''}${esc(x.t)}</span>`).join('')}
@@ -319,9 +323,10 @@ export function createPlanUI(deps) {
     if (p.view === 'steps') {
       // the plan as a flow: each step under the one before it, a decision splitting into its branches side by side
       const stem = '<div style="width:2px;height:14px;background:var(--line);"></div>';
-      const one = (r) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;margin-left:56px;padding-left:12px;border-left:2px solid var(--line);margin-top:6px;">${seq(r.kids)}</div>` : ''}</div>`;
-      // steps marked & sit side by side on one row with the step above them
-      const seq = (list) => { const groups = []; list.filter((r) => !r.branch).forEach((r) => { if (r.par && groups.length) groups[groups.length - 1].push(r); else groups.push([r]); }); return `<div style="display:flex;flex-direction:column;align-items:center;">${groups.map((g, i) => `${i ? stem : ''}<div style="display:flex;gap:18px;align-items:flex-start;">${g.map(one).join('')}</div>`).join('')}</div>`; };
+      const one = (r) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;margin-left:56px;padding-left:12px;border-left:2px solid var(--line);margin-top:6px;">${cols(r.kids)}</div>` : ''}</div>`;
+      const seq = (list) => `<div style="display:flex;flex-direction:column;align-items:center;">${list.filter((r) => !r.branch).map((r, i) => `${i ? stem : ''}${one(r)}`).join('')}</div>`;
+      // steps indented under a step sit side by side; one marked & stacks below the step above it
+      const cols = (kids) => `<div style="display:flex;gap:18px;align-items:flex-start;">${columnsOf(kids).map((col) => `<div style="display:flex;flex-direction:column;align-items:center;">${col.map((r, i) => `${i ? stem : ''}${one(r)}`).join('')}</div>`).join('')}</div>`;
       body = `<div style="overflow-x:auto;padding:4px 0 10px;"><div style="width:max-content;min-width:100%;display:flex;justify-content:center;">${seq(rows.filter((r) => !r.parent))}</div></div>`;
     } else if (p.view === 'lanes') {
       // swimlanes: the steps in the order they happen, each in the lane of whoever does it. Rows by default; flip for columns.
@@ -449,7 +454,7 @@ export function createPlanUI(deps) {
       ${p.msg ? `<div role="alert" style="margin:10px 18px 0;padding:10px 12px;border-radius:8px;font-size:12px;background:${p.msg.ok ? 'rgba(56,189,248,0.14)' : 'rgba(239,68,68,0.14)'};${p.msg.ok ? '' : 'color:#ef4444;'}">${esc(p.msg.text)}</div>` : ''}
       <div style="flex:1;min-height:0;display:flex;gap:0;">
         <div style="flex:0 0 42%;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow-y:auto;border-right:1px solid var(--line);">
-          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). Start a line with <b>&amp;</b> to run it at the same time as the step above (side by side). <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d+</b> a wait after the step before (m, h, d, w; add them: <b>+1w 2d+</b>), <b>-3d-</b> a time before a milestone, <b>!Name!</b> at the start of a line is a milestone, and <b>!Name!</b> in a step ties its time to it (<b>Send reminder -3d- before !Intro call!</b>). Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
+          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). Steps indented under a step sit side by side; start one with <b>&amp;</b> to stack it below the step above it. <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d+</b> a wait after the step before (m, h, d, w; add them: <b>+1w 2d+</b>), <b>-3d-</b> a time before a milestone, <b>!Name!</b> at the start of a line is a milestone, and <b>!Name!</b> in a step ties its time to it (<b>Send reminder -3d- before !Intro call!</b>). Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
           <textarea id="fm2-plan-text" spellcheck="false" aria-label="Plan text" placeholder="Send intake form @Jen" style="${FIELD}min-height:240px;flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5;resize:vertical;">${esc(p.text)}</textarea>
           <div id="fm2-plan-suggest">${suggestHtml()}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
