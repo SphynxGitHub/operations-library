@@ -1060,7 +1060,7 @@ const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map:
 function headerHtml() {
   return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
       ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><span style="flex:1"></span>
-      <button type="button" data-fm2="old-map" title="Go back to the old map. It stays your default until you pick the new map again." style="${BTN}">${ICON('history', 13)} Old map</button>
+      <button type="button" data-fm2="old-map" title="Go back to the old map for this visit. The new map opens by default next time." style="${BTN}">${ICON('history', 13)} Old map</button>
       <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>`;
 }
 
@@ -1946,7 +1946,7 @@ function onClick(ev) {
   const kind = el.dataset.fm2;
   if (S.optMenu && !['opt-menu', 'show-toggle', 'merge-repeats', 'group-versions'].includes(kind)) S.optMenu = false;
   if (S.printMenu && kind !== 'print-menu' && kind !== 'print-go') S.printMenu = false;   // export-map closes it too
-  if (kind === 'close') return closeFlowMap2();
+  if (kind === 'close') { _dismissed = true; return closeFlowMap2(); }
   if (kind === 'plan-enter') { S.mode = 'plan'; S.picker = null; S.sel = null; S.notice = ''; return draw(); }
   if (kind === 'plan-exit') { S.mode = 'map'; return draw(); }
   if (kind.startsWith('plan-') && planUI.onClick(kind, el)) return;
@@ -1989,7 +1989,7 @@ function onClick(ev) {
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets', 'showFrames'].includes(k)) return; S[k] = !S[k]; return draw(); }
   if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
-  if (kind === 'old-map') { try { localStorage.setItem(PREF_OLD, '1'); } catch (e) { S.error = 'This browser would not remember the choice, so the new map may open again next time.'; } closeFlowMap2(); return; }
+  if (kind === 'old-map') { _oldNow = true; try { sessionStorage.setItem(PREF_OLD, '1'); } catch (e) { /* kept in memory for this page */ } closeFlowMap2(); return; }
   if (kind === 'cond-edit') { S.condEdit = `${el.dataset.res}|${el.dataset.step}|${el.dataset.target}`; S.focusAt = 'fm2-cond-input'; return draw(); }
   if (kind === 'cond-cancel') { S.condEdit = ''; return draw(); }
   if (kind === 'cond-save') return run(async () => { const t = document.getElementById('fm2-cond-input'); await setLinkRule(el.dataset.res, el.dataset.step, el.dataset.target, t ? t.value : ''); S.condEdit = ''; });
@@ -2368,12 +2368,16 @@ export function openFlowMap2() {
   draw();
 }
 
-// The new map is the default. Choosing "Old map" is remembered until "New map" is chosen again.
+// The new map is the default every time the map page is opened. Choosing "Old map" lasts for this browser tab only (an older version
+// remembered it for good, so that saved choice is cleared here), and "Close map" keeps it closed until you leave the page and return.
 const PREF_OLD = 'fv_use_old_map';
-const wantsOld = () => { try { return localStorage.getItem(PREF_OLD) === '1'; } catch (e) { return false; } };
-function useNewMap() { try { localStorage.removeItem(PREF_OLD); } catch (e) { /* the map still opens this time */ } openFlowMap2(); }
-function fm2AutoOpen() { if (!wantsOld() && /visualizer/.test(window.location.hash || '')) openFlowMap2(); }
-window.addEventListener('hashchange', () => { if (document.getElementById(ROOT_ID) && !/visualizer/.test(window.location.hash || '')) closeFlowMap2(); });
+try { localStorage.removeItem(PREF_OLD); } catch (e) { /* nothing was saved */ }
+let _dismissed = false;
+const wantsOld = () => { try { return sessionStorage.getItem(PREF_OLD) === '1'; } catch (e) { return _oldNow; } };
+let _oldNow = false;
+function useNewMap() { _oldNow = false; _dismissed = false; try { sessionStorage.removeItem(PREF_OLD); } catch (e) { /* the map still opens this time */ } openFlowMap2(); }
+function fm2AutoOpen() { if (!wantsOld() && !_dismissed && /visualizer/.test(window.location.hash || '')) openFlowMap2(); }
+window.addEventListener('hashchange', () => { _dismissed = false; if (document.getElementById(ROOT_ID) && !/visualizer/.test(window.location.hash || '')) closeFlowMap2(); });
 
 export function closeFlowMap2() {
   const root = document.getElementById(ROOT_ID);
