@@ -10,10 +10,13 @@
 //   @Name  who does it   (@Name With Spaces@ when the name has spaces)
 //   #Name  a resource it uses (#Name With Spaces#). One that is not in the project is listed as still to build.
 //   *tag*  a data tag it collects or uses
-//   +2d    how long after the step before it. Units: m, h, d, w. Add them up: +1w+2d, +1d+4h, +90m
-//   -2d-    a time BEFORE a milestone (-3d-, -1w-2d-, -2h-); it needs a !milestone! to count from
-//   !Name!  at the start of a line, a milestone marker (add +2w to place it). Anywhere else on a line, it ties that
-//           step's time to the milestone: "Send reminder -3d- !Intro call!" is 3 days before it, "+2d !Intro call!" is 2 days after
+//   +2d+   a time AFTER the step before it. Units m, h, d, w; add them up: +1w 2d+, +1d 4h+, +90m+. The words stay in the
+//          step name, like #...# and @...@. Without the closing + it still works but is left out of the name (+2d).
+//   -3d-   a time BEFORE a milestone (-3d-, -1w 2d-, -2h-); needs a !milestone! to count from
+//   &      first on a line: at the same time as the step above it (side by side in Steps). Example:  & Send welcome email
+//   !Name! first on a line, a milestone marker (add +2w+ to place it). Anywhere else on a line it ties that step's time
+//          to that milestone and stays in the name: "Send reminder -3d- before !Intro call!" is 3 days before it,
+//          "Follow up +2d+ after !Intro call!" is 2 days after.
 //
 // WHERE THE DATA GOES:  a resource { type: 'Planned process', isDraft: true, planText, planConfirmed, steps: [...] } in the
 //                 project's resources. The steps are ordinary steps, so the map and the list read them like any other.
@@ -27,12 +30,14 @@ const unitKey = (u) => { u = (u || 'd').toLowerCase(); if (/^(m|mins?|minutes?)$
 // "1w+2d", "1w-2d" or "90m" (signs and spaces between the parts are separators). Returns { min, unit, text } or null when any part is not understood.
 // unit is the smallest one used (weeks count as days), so a wait can be saved on a link as one number.
 function parseSpan(text) {
-  const bits = String(text).split(/[+\-\s]+/).filter(Boolean); if (!bits.length) return null;
-  let min = 0, rank = 2; const shown = [];
-  for (const b of bits) {
-    const m = b.match(/^(\d+)\s*([a-z]*)$/i); const u = m && unitKey(m[2]); if (!m || !u) return null;
-    min += Number(m[1]) * UMIN[u]; rank = Math.min(rank, u === 'm' ? 0 : u === 'h' ? 1 : 2); shown.push(m[1] + ' ' + UNAME[u]);
+  const str = String(text).trim(); if (!str) return null;
+  const rx = /(\d+)\s*([a-z]*)/gi; let min = 0, rank = 2, used = 0, m; const shown = [];
+  while ((m = rx.exec(str))) {
+    const u = unitKey(m[2]); if (!u) return null;
+    min += Number(m[1]) * UMIN[u]; used += m[0].length; rank = Math.min(rank, u === 'm' ? 0 : u === 'h' ? 1 : 2); shown.push(m[1] + ' ' + UNAME[u]);
   }
+  // nothing but numbers, units and joiners (+ - , and) may be left over
+  if (!shown.length || str.replace(rx, '').replace(/[\s+\-,]|and/gi, '')) return null;
   return { min, unit: ['minutes', 'hours', 'days'][rank], text: shown.join(' ') };
 }
 export function dayLabel(at) {
@@ -59,6 +64,8 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     if (depth > prevDepth + 1) { depth = prevDepth + 1; clamped = true; }
     prevDepth = depth;
     let body = line.trim(), q = false;
+    let par = false;
+    if (body[0] === '&') { par = true; body = body.slice(1).trim(); }   // & = at the same time as the step above it
     if (body[0] === '?') { q = true; body = body.slice(1).trim(); }
     // Text wrapped in #...#, @...@ or *...* stays in the step name and is also recorded.
     const closed = [], closedWho = [], tagged = [], texts = [];
@@ -67,18 +74,23 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     body = body.replace(/(^|\s)@([^@]*[^@\s][^@]*)@(?=\s|$)/g, (all, l, inner) => { closedWho.push(inner.trim()); return l + hold(inner); }).replace(/\s+/g, ' ');
     body = body.replace(/\*([^*]*[^*\s][^*]*)\*/g, (all, inner) => { tagged.push(inner.trim()); return hold(inner); }).replace(/\s+/g, ' ').trim();
     const restore = (str) => str.replace(/\u0001(\d+)\u0001/g, (all, i) => texts[Number(i)]);
+    // +2 days+ (after) and -3 days- (before) wrap a time and keep the words in the step name
+    const plusW = [], negW = [], timeIdx = new Set();
+    body = body.replace(/(^|\s)\+(\d.*?)\+(?=\s|$)/g, (all, l, inner) => { plusW.push(inner.trim()); const h = hold(inner); timeIdx.add(texts.length - 1); return l + h; });
+    body = body.replace(/(^|\s)-(\d.*?)-(?=\s|$)/g, (all, l, inner) => { negW.push(inner.trim()); const h = hold(inner); timeIdx.add(texts.length - 1); return l + h; }).replace(/\s+/g, ' ');
     // !Name! first on the line is a milestone marker; !Name! later on the line ties this step's time to that milestone.
     let ms = false;
-    const refs = [], negs = [];
+    const refs = [], negs = [], refIdx = new Set();
     const msMatch = body.match(/^!([^!]*[^!\s][^!]*)!(?=\s|$)/);
     if (msMatch) { ms = true; body = hold(msMatch[1]) + body.slice(msMatch[0].length); }
-    body = body.replace(/(^|\s)!([^!]*[^!\s][^!]*)!(?=\s|$)/g, (all, l, inner) => { refs.push(inner.trim()); return l; });
-    body = body.replace(/(^|\s)((?:-\d+\s*[a-z]+)+)-(?=\s|$)/gi, (all, l, inner) => { negs.push(inner); return l; }).replace(/\s+/g, ' ').trim();
+    body = body.replace(/(^|\s)!([^!]*[^!\s][^!]*)!(?=\s|$)/g, (all, l, inner) => { refs.push(inner.trim()); const h = hold(inner); refIdx.add(texts.length - 1); return l + h; });
+    body = body.replace(/\s+/g, ' ').trim();
     const parts = body.split(/\s(?=[@#+][^\s])/);
     let name = parts[0], rest = parts.slice(1);
     if (/^[@#+][^\s]/.test(name)) { rest = parts; name = ''; }
-    name = restore(name); rest = rest.map(restore);
-    const row = { line: li, depth, q, ms, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
+    if (ms) name = name.replace(/\u0001(\d+)\u0001/g, (m, i) => (timeIdx.has(Number(i)) ? '' : m)).replace(/\s+/g, ' ').trim();
+    name = restore(name); rest = rest.map((x) => restore(x.replace(/\u0001(\d+)\u0001/g, (m, i) => (refIdx.has(Number(i)) ? '' : m)).trim()));
+    const row = { line: li, depth, q, ms, par, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
     const plus = [];
     closed.forEach((c) => row.resList.push({ t: c }));
     closedWho.forEach((w) => { if (row.who) row.bad.push('more than one person'); else row.who = w; });
@@ -90,13 +102,15 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     });
     // the time: +... counts after (the step before, or the milestone named on the line); -...- counts before the milestone
     const spans = [];
-    plus.forEach((t) => { const sp = parseSpan(t); if (sp) spans.push({ ...sp, sign: 1 }); else row.bad.push('the time "+' + t + '" (use +2d, +1w, +3h, +30m, or add them: +1w+2d)'); });
+    plusW.forEach((t) => plus.push(t));
+    negW.forEach((t) => negs.push(t));
+    plus.forEach((t) => { const sp = parseSpan(t); if (sp) spans.push({ ...sp, sign: 1 }); else row.bad.push('the time "+' + t + '+" (use +2d+, +1w+, +3h+, +30m+, or add them: +1w 2d+)'); });
     negs.forEach((t) => { const sp = parseSpan(t); if (sp) spans.push({ ...sp, sign: -1 }); else row.bad.push('the time "-' + t + '-" (use -2d-, -1w-, -3h-)'); });
     if (refs.length > 1) row.bad.push('more than one milestone');
     if (refs.length) { row.refName = refs[0]; row.ref = refs[0].toLowerCase(); }
     if (spans.length) {
       const before = spans.some((x) => x.sign < 0), after = spans.some((x) => x.sign > 0);
-      if (before && after) row.bad.push('a time both before and after (use one: +2d or -2d-)');
+      if (before && after) row.bad.push('a time both before and after (use one: +2d+ or -2d-)');
       else {
         const tot = spans.reduce((n, x) => n + x.min, 0), rank = (u) => ['minutes', 'hours', 'days'].indexOf(u);
         row.delayMin = tot; row.delayUnit = spans.reduce((u, x) => (rank(x.unit) < rank(u) ? x.unit : u), 'days');
@@ -131,13 +145,15 @@ export function parsePlan(text, confirmed = {}, known = {}) {
   // running time in minutes: a step starts after the one before it, or at the milestone it is tied to
   const msAt = {};
   const walk = (list, start) => {
-    let t = start;
-    list.forEach((r) => {
+    let t = start, from = start;
+    list.forEach((r, i) => {
+      const base = r.par && i > 0 ? from : t;   // a step marked & starts when the one above it starts
+      from = base;
       const off = r.delayMin || 0;
-      const at = r.ref && msAt[r.ref] != null ? msAt[r.ref] + (r.dir === 'before' ? -off : r.dir === 'at' ? 0 : off) : t + (r.dir === 'before' ? 0 : off);
+      const at = r.ref && msAt[r.ref] != null ? msAt[r.ref] + (r.dir === 'before' ? -off : r.dir === 'at' ? 0 : off) : base + (r.dir === 'before' ? 0 : off);
       r.at = at;
-      if (r.q) t = Math.max(at, ...r.kids.map((k) => walk([k], at)));
-      else t = r.kids.length ? walk(r.kids, at) : at;
+      const end = r.q ? Math.max(at, ...r.kids.map((k) => walk([k], at))) : r.kids.length ? walk(r.kids, at) : at;
+      t = r.par && i > 0 ? Math.max(t, end) : end;
     });
     return t;
   };
@@ -188,10 +204,13 @@ export function buildSteps(parsed, resId, makeId = rand) {
   };
   // build(rows, prev): prev is the list of { step, rule } that should lead into the first step here.
   const build = (list, prev) => {
-    let tails = prev;
-    list.forEach((r) => {
+    let tails = prev, from = prev;
+    list.forEach((r, i) => {
       const s = mk(r);
-      tails.forEach((t) => link(t.step, s, t.rule, r));
+      const par = r.par && i > 0;   // a step marked & leads in from the same place as the step above it, and both lead on
+      (par ? from : tails).forEach((t) => link(t.step, s, t.rule, r));
+      if (!par) from = tails;
+      const before = tails;
       if (r.q) {
         const ends = [];
         r.kids.forEach((b) => {
@@ -202,6 +221,7 @@ export function buildSteps(parsed, resId, makeId = rand) {
       } else {
         tails = r.kids.length ? build(r.kids, [{ step: s, rule: '' }]) : [{ step: s, rule: '' }];
       }
+      if (par) tails = [...before, ...tails];
     });
     return tails;
   };
@@ -284,6 +304,7 @@ export function createPlanUI(deps) {
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
         ${r.delayMin && !r.ref && r.dir === 'after' ? `<span style="${CHIP}">after ${esc(r.delayText)}</span>` : ''}
+        ${r.par ? `<span style="${CHIP}">${ICON('columns-2', 10)} with the step above</span>` : ''}
         ${r.ref ? `<span style="${CHIP}background:#e8f0ff;color:#1a3f8f;">${ICON('flag', 10)} ${r.delayMin ? esc(r.delayText) + ' ' + (r.dir === 'before' ? 'before' : 'after') : 'at'} ${esc(r.refName)}</span>` : ''}
         <span style="${CHIP}">${esc(r.dayText)}</span>
         ${r.resList.map((x) => `<span style="${CHIP}${x.needed ? 'background:#ffe39a;color:#3d2700;' : ''}">${x.needed ? 'Needed: ' : ''}${esc(x.t)}</span>`).join('')}
@@ -298,7 +319,9 @@ export function createPlanUI(deps) {
     if (p.view === 'steps') {
       // the plan as a flow: each step under the one before it, a decision splitting into its branches side by side
       const stem = '<div style="width:2px;height:14px;background:var(--line);"></div>';
-      const seq = (list) => `<div style="display:flex;flex-direction:column;align-items:center;">${list.filter((r) => !r.branch).map((r, i) => `${i ? stem : ''}<div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;margin-left:56px;padding-left:12px;border-left:2px solid var(--line);margin-top:6px;">${seq(r.kids)}</div>` : ''}`).join('')}</div>`;
+      const one = (r) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;margin-left:56px;padding-left:12px;border-left:2px solid var(--line);margin-top:6px;">${seq(r.kids)}</div>` : ''}</div>`;
+      // steps marked & sit side by side on one row with the step above them
+      const seq = (list) => { const groups = []; list.filter((r) => !r.branch).forEach((r) => { if (r.par && groups.length) groups[groups.length - 1].push(r); else groups.push([r]); }); return `<div style="display:flex;flex-direction:column;align-items:center;">${groups.map((g, i) => `${i ? stem : ''}<div style="display:flex;gap:18px;align-items:flex-start;">${g.map(one).join('')}</div>`).join('')}</div>`; };
       body = `<div style="overflow-x:auto;padding:4px 0 10px;"><div style="width:max-content;min-width:100%;display:flex;justify-content:center;">${seq(rows.filter((r) => !r.parent))}</div></div>`;
     } else if (p.view === 'lanes') {
       // swimlanes: the steps in the order they happen, each in the lane of whoever does it. Rows by default; flip for columns.
@@ -426,7 +449,7 @@ export function createPlanUI(deps) {
       ${p.msg ? `<div role="alert" style="margin:10px 18px 0;padding:10px 12px;border-radius:8px;font-size:12px;background:${p.msg.ok ? 'rgba(56,189,248,0.14)' : 'rgba(239,68,68,0.14)'};${p.msg.ok ? '' : 'color:#ef4444;'}">${esc(p.msg.text)}</div>` : ''}
       <div style="flex:1;min-height:0;display:flex;gap:0;">
         <div style="flex:0 0 42%;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow-y:auto;border-right:1px solid var(--line);">
-          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d</b> or <b>+1w</b> the wait after the step before. Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
+          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). Start a line with <b>&amp;</b> to run it at the same time as the step above (side by side). <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d+</b> a wait after the step before (m, h, d, w; add them: <b>+1w 2d+</b>), <b>-3d-</b> a time before a milestone, <b>!Name!</b> at the start of a line is a milestone, and <b>!Name!</b> in a step ties its time to it (<b>Send reminder -3d- before !Intro call!</b>). Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
           <textarea id="fm2-plan-text" spellcheck="false" aria-label="Plan text" placeholder="Send intake form @Jen" style="${FIELD}min-height:240px;flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5;resize:vertical;">${esc(p.text)}</textarea>
           <div id="fm2-plan-suggest">${suggestHtml()}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
