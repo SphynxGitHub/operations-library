@@ -136,6 +136,13 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     rows.push(row);
   });
   rows.forEach((r, i) => { r.n = i + 1; });
+  // "?Contact found" with no branches of its own, followed by an & step, is a condition for that column: the steps stacked under it
+  // only happen when it is true. It is a label, not a decision of its own.
+  rows.forEach((r) => {
+    if (!r.q || r.kids.length || !r.parent || r.parent.q || r.parent.branch) return;
+    const sibs = r.parent.kids, nx = sibs[sibs.indexOf(r) + 1];
+    if (nx && nx.amp) { r.cond = true; r.q = false; r.branch = true; }
+  });
   // Indented steps under an ordinary step sit side by side on one row; one marked & stacks below the step above it.
   rows.forEach((r) => { r.sub = !!(r.parent && !r.parent.q && !r.parent.branch); r.par = r.sub && !r.amp && r.parent.kids.indexOf(r) > 0; });
   // milestones: tie a step to the only milestone when none is named; a name that is not a milestone is a problem
@@ -174,7 +181,7 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     if (r.clamped) problems.push({ t: label + ' is indented too far, so it is placed one level in', kind: 'indent', row: r });
     r.bad.forEach((b) => problems.push({ t: label + ' has ' + b + ' that was not understood', kind: 'detail', row: r }));
     if (r.q && r.kids.length < 2) problems.push({ t: label + ' is a decision with ' + (r.kids.length ? 'one branch' : 'no branches'), kind: 'branches', row: r });
-    if (r.branch && !r.kids.length) problems.push({ t: 'Branch ' + label + ' has no steps yet', kind: 'next', row: r });
+    if (r.branch && !r.cond && !r.kids.length) problems.push({ t: 'Branch ' + label + ' has no steps yet', kind: 'next', row: r });
     if (!r.q && !r.branch && !r.ms && !r.who) problems.push({ t: label + ' has no owner', kind: 'owner', row: r });
     if (!r.q && !r.branch && !r.ms && !r.ok) problems.push({ t: label + ' is not confirmed yet', kind: 'confirm', row: r });
   });
@@ -225,7 +232,7 @@ export function buildSteps(parsed, resId, makeId = rand) {
         tails = build(r.kids, [{ step: s, rule: '' }]);
       } else {
         // side by side: every column leads in from this step, and all of them lead on
-        tails = columnsOf(r.kids).flatMap((col) => build(col, [{ step: s, rule: '' }]));
+        tails = columnsOf(r.kids).flatMap((col) => { const h = col[0].cond ? col[0] : null; return build(h ? col.slice(1) : col, [{ step: s, rule: h ? h.name : '' }]); });
       }
     });
     return tails;
@@ -304,7 +311,7 @@ export function createPlanUI(deps) {
           <span style="opacity:.6;font-size:11px;">${r.n}</span>
           ${!r.q && !r.branch && !r.ms && r.name ? `<button type="button" data-fm2="plan-confirm" data-key="${esc(r.key)}" aria-pressed="${r.ok}" aria-label="${r.ok ? 'Confirmed' : 'Not confirmed'}" title="${r.ok ? 'Confirmed (click to undo)' : 'Not confirmed (click to confirm)'}" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:6px;border:1px solid var(--line);background:transparent;cursor:pointer;color:inherit;opacity:.7;${r.ok ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);opacity:1;' : ''}">${ICON(r.ok ? 'square-check' : 'square', 14)}</button>` : ''}
         </div>
-        <span style="min-width:0;flex:1;overflow-wrap:break-word;word-break:normal;">${r.q ? '? ' : ''}${r.ms ? ICON('flag', 12) + ' ' : ''}${esc(r.name || '(no name yet)')}${r.branch ? ' (branch)' : ''}</span>
+        <span style="min-width:0;flex:1;overflow-wrap:break-word;word-break:normal;">${r.q ? '? ' : ''}${r.ms ? ICON('flag', 12) + ' ' : ''}${esc(r.name || '(no name yet)')}${r.cond ? ' (condition)' : r.branch ? ' (branch)' : ''}</span>
       </div>
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
@@ -326,7 +333,7 @@ export function createPlanUI(deps) {
       const one = (r) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;margin-left:56px;padding-left:12px;border-left:2px solid var(--line);margin-top:6px;">${cols(r.kids)}</div>` : ''}</div>`;
       const seq = (list) => `<div style="display:flex;flex-direction:column;align-items:center;">${list.filter((r) => !r.branch).map((r, i) => `${i ? stem : ''}${one(r)}`).join('')}</div>`;
       // steps indented under a step sit side by side; one marked & stacks below the step above it
-      const cols = (kids) => `<div style="display:flex;gap:18px;align-items:flex-start;">${columnsOf(kids).map((col) => `<div style="display:flex;flex-direction:column;align-items:center;">${col.map((r, i) => `${i ? stem : ''}${one(r)}`).join('')}</div>`).join('')}</div>`;
+      const cols = (kids) => `<div style="display:flex;gap:18px;align-items:flex-start;">${columnsOf(kids).map((col) => `<div style="display:flex;flex-direction:column;align-items:center;">${col.map((r, i) => r.cond ? `<div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(r.name || '(no name yet)')}</div>` : `${i ? stem : ''}${one(r)}`).join('')}</div>`).join('')}</div>`;
       body = `<div style="overflow-x:auto;padding:4px 0 10px;"><div style="width:max-content;min-width:100%;display:flex;justify-content:center;">${seq(rows.filter((r) => !r.parent))}</div></div>`;
     } else if (p.view === 'lanes') {
       // swimlanes: the steps in the order they happen, each in the lane of whoever does it. Rows by default; flip for columns.
