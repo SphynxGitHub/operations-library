@@ -53,7 +53,7 @@ const rand = () => Math.random().toString(36).slice(2, 10);
 export const PLAN_TYPE = 'Planned process';
 
 export function emptyPlan() {
-  return { text: '', name: '', draftId: '', confirmed: {}, view: 'lanes', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], cursor: null };
+  return { text: '', name: '', draftId: '', confirmed: {}, view: 'lanes', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], apps: [], milestones: [], cursor: null };
 }
 
 // ---- parsing -------------------------------------------------------------------------------------------------------------
@@ -304,7 +304,7 @@ const EXAMPLE = 'Send intake form @Jen #Client intake form\nAdvisor reviews resp
 
 export function createPlanUI(deps) {
   const { esc, ICON, BTN, CHIP, project, save, redraw, getPlan } = deps;
-  const peopleOf = deps.people || (() => []), tagsOfApp = deps.tags || (() => []);
+  const appsOf = deps.apps || (() => []), peopleOf = deps.people || (() => []), tagsOfApp = deps.tags || (() => []);
   const FIELD = 'width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text-main);font:inherit;font-size:13px;';
   const parsedNow = () => { const p = getPlan(); const d = project(); return parsePlan(p.text, p.confirmed, knownResources(d, p.draftId)); };
 
@@ -402,12 +402,14 @@ export function createPlanUI(deps) {
     '@': { rx: /(^|\s)@([^@#+*]*)$/, key: 'people', ask: 'Who?', add: 'Saved for this plan' },
     '#': { rx: /(^|\s)#([^#@+*]*)$/, key: 'resources', ask: 'Resource?', add: 'Goes on the still-to-build list' },
     '*': { rx: /(^|[\s,])\*([^*@#+]*)$/, key: 'tags', ask: 'Data tag?', add: 'New data tag' },
+    '/': { rx: /(^|\s)\/([^/@#+*!]*)$/, key: 'apps', ask: 'Application?', add: 'Saved for this plan' },
+    '!': { rx: /(^|\s)!([^!@#+*/]*)$/, key: 'milestones', ask: 'Milestone?', add: 'New milestone' },
   };
   // what is being typed at the cursor: { sym, typed, at (where the symbol is), pos }, or null
   function typingAt(p) {
     const v = String(p.text || ''); const pos = p.cursor == null ? v.length : Math.min(p.cursor, v.length);
     const ls = v.lastIndexOf('\n', pos - 1) + 1, before = v.slice(ls, pos);
-    for (const sym of ['@', '#', '*']) {
+    for (const sym of ['@', '#', '*', '/', '!']) {
       const m = SYM[sym].rx.exec(before);
       if (m) return { sym, typed: m[2].replace(/^\s+/, '').replace(/\s+$/, ''), at: ls + m.index + m[1].length, pos, line: v.slice(0, pos).split('\n').length - 1 };
     }
@@ -418,6 +420,8 @@ export function createPlanUI(deps) {
     const pool = []; const addPool = (name, sub) => { if (name && !pool.some((x) => x.t.toLowerCase() === name.toLowerCase())) pool.push({ t: name, sub }); };
     const others = parsed.rows.filter((r) => r.line !== t.line);
     if (t.sym === '@') { others.forEach((r) => addPool(r.who, 'Used in this plan')); (p.people || []).forEach((w) => addPool(w, 'Added by you')); peopleOf().forEach((w) => addPool(w, 'Owner on a step in the app')); }
+    else if (t.sym === '/') { others.forEach((r) => addPool(r.app, 'Used in this plan')); (p.apps || []).forEach((w) => addPool(w, 'Added by you')); appsOf().forEach((w) => addPool(w, 'Application on a step in the app')); }
+    else if (t.sym === '!') { others.forEach((r) => { if (r.ms) addPool(r.name, 'Milestone in this plan'); }); (p.milestones || []).forEach((w) => addPool(w, 'Added by you')); }
     else if (t.sym === '*') { others.forEach((r) => r.tags.forEach((x) => addPool(x, 'Used in this plan'))); (p.tags || []).forEach((w) => addPool(w, 'Added by you')); tagsOfApp().forEach((w) => addPool(w, 'Data tag in the app')); }
     else { others.forEach((r) => r.resList.forEach((x) => addPool(x.t, 'Used in this plan'))); (p.resources || []).forEach((w) => addPool(w, 'Added by you, still to build')); Object.values(knownResources(d, p.draftId)).forEach((w) => addPool(w, 'Resource in the app')); }
     const q = t.typed.toLowerCase();
