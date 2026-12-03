@@ -169,7 +169,8 @@ export function parsePlan(text, confirmed = {}, known = {}) {
       const off = r.delayMin || 0;
       const at = r.ref && msAt[r.ref] != null ? msAt[r.ref] + (r.dir === 'before' ? -off : r.dir === 'at' ? 0 : off) : t + (r.dir === 'before' ? 0 : off);
       r.at = at;
-      t = r.q ? Math.max(at, ...r.kids.map((k) => walk([k], at))) : r.kids.length ? kidsEnd(r, at) : at;
+      const end = r.q ? Math.max(at, ...r.kids.map((k) => walk([k], at))) : r.kids.length ? kidsEnd(r, at) : at;
+      t = r.ref ? Math.max(t, end) : end;   // a step tied to a milestone never pulls the running time back, so a milestone does not drift
     });
     return t;
   };
@@ -358,7 +359,7 @@ export function createPlanUI(deps) {
       if (!p.flip) {
         const labels = lanes.map((l, i) => `<div style="grid-column:1;grid-row:${i + 1};font-size:12px;font-weight:800;overflow-wrap:anywhere;padding-top:6px;position:sticky;left:0;">${esc(l)}</div>`).join('');
         const bands = lanes.map((l, i) => `<div style="grid-column:1 / -1;grid-row:${i + 1};border-top:1px solid var(--line);pointer-events:none;"></div>`).join('');
-        const cells = seqRows.map((r, i) => `<div data-lane-n="${i}" style="grid-column:${i + 2};grid-row:${lanes.indexOf(laneOf(r)) + 1};min-width:0;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
+        const cells = seqRows.map((r, i) => `<div data-lane-n="${i}" data-lane-l="${lanes.indexOf(laneOf(r))}" style="grid-column:${i + 2};grid-row:${lanes.indexOf(laneOf(r)) + 1};min-width:0;">${note(r, i)}${card({ ...r, depth: 0 })}</div>`).join('');
         body = `<div style="overflow-x:auto;"><div id="fm2-plan-lanes" data-flip="0" style="position:relative;display:grid;grid-template-columns:130px repeat(${seqRows.length},${cw}px);grid-auto-rows:minmax(48px,auto);gap:0 12px;width:max-content;">${bands}${labels}${cells}</div></div>`;
       } else {
         const heads = lanes.map((l, i) => `<div style="grid-column:${i + 1};grid-row:1;font-size:12px;font-weight:800;overflow-wrap:anywhere;padding:0 0 6px;border-bottom:1px solid var(--line);position:sticky;top:0;">${esc(l)}</div>`).join('');
@@ -571,10 +572,14 @@ export function drawLaneLines(root) {
       const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left + b.width / 2 - gr.left, y2 = b.top - gr.top, y2b = b.bottom - gr.top;
       const sameCol = Math.abs((a.left + a.width / 2) - (b.left + b.width / 2)) < 2;
       segs.push(sameCol ? `M${x2},${a.bottom - gr.top} L${x2},${y2}` : y2 >= y1 ? `M${x1},${y1} L${x2},${y1} L${x2},${y2}` : `M${x1},${y1} L${x2},${y1} L${x2},${y2b}`);
+    } else if (cells[i].dataset.laneL === cells[i + 1].dataset.laneL) {
+      // rows, same lane: out of the right side, a small elbow, into the left side of the next step
+      const x1 = a.right - gr.left, y1 = a.top + a.height / 2 - gr.top, x2 = b.left - gr.left, y2 = b.top + b.height / 2 - gr.top, m = (x1 + x2) / 2;
+      segs.push(Math.abs(y2 - y1) < 2 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} L${m},${y1} L${m},${y2} L${x2},${y2}`);
     } else {
-      // rows: straight down (or up) out of this step, then a 90 degree bend right into the next step's left side
+      // rows, another lane: straight down (or up) out of this step, then a 90 degree bend right into the next step's left side
       const x1 = a.left + a.width / 2 - gr.left, y2 = b.top + b.height / 2 - gr.top, x2 = b.left - gr.left, y1 = (y2 >= a.top + a.height / 2 - gr.top ? a.bottom : a.top) - gr.top;
-      segs.push(Math.abs(y2 - (a.top + a.height / 2 - gr.top)) < 2 ? `M${a.right - gr.left},${y2} L${x2},${y2}` : `M${x1},${y1} L${x1},${y2} L${x2},${y2}`);
+      segs.push(`M${x1},${y1} L${x1},${y2} L${x2},${y2}`);
     }
   }
   const svg = document.createElementNS(NS, 'svg');
