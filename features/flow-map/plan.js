@@ -9,6 +9,7 @@
 //                        branches (for example Yes and No), and the steps inside each branch are indented again.
 //   @Name  who does it   (@Name With Spaces@ when the name has spaces)
 //   #Name  a resource it uses (#Name With Spaces#). One that is not in the project is listed as still to build.
+//   /App/  the application it happens in (/Wealthbox/); the words stay in the step name
 //   *tag*  a data tag it collects or uses
 //   +2d+   a time AFTER the step before it. Units m, h, d, w; add them up: +1w 2d+, +1d 4h+, +90m+. The words stay in the
 //          step name, like #...# and @...@. Without the closing + it still works but is left out of the name (+2d).
@@ -75,6 +76,8 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     const hold = (inner) => { texts.push(inner.trim()); return '\u0001' + (texts.length - 1) + '\u0001'; };
     body = body.replace(/(^|\s)#([^#]*[^#\s][^#]*)#(?=\s|$)/g, (all, l, inner) => { closed.push(inner.trim()); return l + hold(inner); });
     body = body.replace(/(^|\s)@([^@]*[^@\s][^@]*)@(?=\s|$)/g, (all, l, inner) => { closedWho.push(inner.trim()); return l + hold(inner); }).replace(/\s+/g, ' ');
+    const apps = [];   // /Wealthbox/ the application it happens in; the words stay in the step name
+    body = body.replace(/(^|\s)\/([^/]*[^/\s][^/]*)\/(?=\s|$)/g, (all, l, inner) => { apps.push(inner.trim()); return l + hold(inner); });
     body = body.replace(/\*([^*]*[^*\s][^*]*)\*/g, (all, inner) => { tagged.push(inner.trim()); return hold(inner); }).replace(/\s+/g, ' ').trim();
     const restore = (str) => str.replace(/\u0001(\d+)\u0001/g, (all, i) => texts[Number(i)]);
     // +2 days+ (after) and -3 days- (before) wrap a time and keep the words in the step name
@@ -95,9 +98,10 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     if (ms) name = name.replace(/\u0001(\d+)\u0001/g, (m, i) => (timeIdx.has(Number(i)) ? '' : m)).replace(/\s+/g, ' ').trim();
     if (ms) name = msName;   // a milestone is called just what is between its !...!
     name = restore(name); rest = rest.map((x) => restore(x.replace(/\u0001(\d+)\u0001/g, (m, i) => (refIdx.has(Number(i)) ? '' : m)).trim()));
-    const row = { line: li, depth, q, ms, amp, par: false, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
+    const row = { line: li, depth, q, ms, amp, par: false, name: name.trim(), who: '', app: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
     const plus = [];
     closed.forEach((c) => row.resList.push({ t: c }));
+    apps.forEach((a) => { if (row.app) row.bad.push('more than one application'); else row.app = a; });
     closedWho.forEach((w) => { if (row.who) row.bad.push('more than one person'); else row.who = w; });
     rest.forEach((x) => {
       const t = x.slice(1).trim();
@@ -198,7 +202,7 @@ export function buildSteps(parsed, resId, makeId = rand) {
   const mk = (r) => {
     const s = {
       id: `ps-${makeId()}`, name: r.q && r.name && !/\?$/.test(r.name) ? `${r.name}?` : (r.name || `Line ${r.line + 1}`),
-      appName: '', draft: true, kind: r.q ? 'decision' : 'step',
+      appName: r.app || '', draft: true, kind: r.q ? 'decision' : 'step',
       assignees: r.who ? [{ id: `plan-${r.who.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: r.who, type: 'role' }] : [],
       logic: { in: [], out: [] }, links: [],
       datapoints: r.tags.map((t) => ({ name: t })),
@@ -317,6 +321,7 @@ export function createPlanUI(deps) {
       </div>
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
+        ${r.app ? `<span style="${CHIP}">${ICON('app-window', 10)} ${esc(r.app)}</span>` : ''}
         ${r.delayMin && !r.ref && r.dir === 'after' ? `<span style="${CHIP}">after ${esc(r.delayText)}</span>` : ''}
         ${r.ref ? `<span style="${CHIP}background:#e8f0ff;color:#1a3f8f;">${ICON('flag', 10)} ${r.delayMin ? esc(r.delayText) + ' ' + (r.dir === 'before' ? 'before' : 'after') : 'at'} ${esc(r.refName)}</span>` : ''}
         <span style="${CHIP}">${esc(r.dayText)}</span>
@@ -463,7 +468,7 @@ export function createPlanUI(deps) {
       ${p.msg ? `<div role="alert" style="margin:10px 18px 0;padding:10px 12px;border-radius:8px;font-size:12px;background:${p.msg.ok ? 'rgba(56,189,248,0.14)' : 'rgba(239,68,68,0.14)'};${p.msg.ok ? '' : 'color:#ef4444;'}">${esc(p.msg.text)}</div>` : ''}
       <div style="flex:1;min-height:0;display:flex;gap:0;">
         <div style="flex:0 0 42%;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow-y:auto;border-right:1px solid var(--line);">
-          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). Steps indented under a step sit side by side; start one with <b>&amp;</b> to stack it below the step above it. <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>*tag*</b> a data tag, <b>+2d+</b> a wait after the step before (m, h, d, w; add them: <b>+1w 2d+</b>), <b>-3d-</b> a time before a milestone, <b>!Name!</b> at the start of a line is a milestone, and <b>!Name!</b> in a step ties its time to it (<b>Send reminder -3d- before !Intro call!</b>). Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
+          <div style="font-size:12px;opacity:.8;line-height:1.5;">One step per line. Indent two spaces to nest. Start a line with <b>?</b> for a decision, then indent its branches (Yes, No). Steps indented under a step sit side by side; start one with <b>&amp;</b> to stack it below the step above it. <b>@Name</b> who does it, <b>#Name</b> a resource it uses, <b>/App/</b> the application, <b>*tag*</b> a data tag, <b>+2d+</b> a wait after the step before (m, h, d, w; add them: <b>+1w 2d+</b>), <b>-3d-</b> a time before a milestone, <b>!Name!</b> at the start of a line is a milestone, and <b>!Name!</b> in a step ties its time to it (<b>Send reminder -3d- before !Intro call!</b>). Wrap names that have spaces: <b>@Jen Smith@</b>.</div>
           <textarea id="fm2-plan-text" spellcheck="false" aria-label="Plan text" placeholder="Send intake form @Jen" style="${FIELD}min-height:240px;flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5;resize:vertical;">${esc(p.text)}</textarea>
           <div id="fm2-plan-suggest">${suggestHtml()}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
