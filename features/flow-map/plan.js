@@ -10,7 +10,10 @@
 //   @Name  who does it   (@Name With Spaces@ when the name has spaces)
 //   #Name  a resource it uses (#Name With Spaces#). One that is not in the project is listed as still to build.
 //   *tag*  a data tag it collects or uses
-//   +2d    how long after the step before it (+2d, +1w)
+//   +2d    how long after the step before it. Units: m, h, d, w. Add them up: +1w+2d, +1d+4h, +90m
+//   -2d-    a time BEFORE a milestone (-3d-, -1w-2d-, -2h-); it needs a !milestone! to count from
+//   !Name!  at the start of a line, a milestone marker (add +2w to place it). Anywhere else on a line, it ties that
+//           step's time to the milestone: "Send reminder -3d- !Intro call!" is 3 days before it, "+2d !Intro call!" is 2 days after
 //
 // WHERE THE DATA GOES:  a resource { type: 'Planned process', isDraft: true, planText, planConfirmed, steps: [...] } in the
 //                 project's resources. The steps are ordinary steps, so the map and the list read them like any other.
@@ -18,7 +21,24 @@
 // This file: parsePlan() and buildSteps() are pure (no page, no database); the rest is the screen.
 // ================================================================================================
 
-const DAYS = { d: 1, w: 7 };
+const UMIN = { m: 1, h: 60, d: 1440, w: 10080 };
+const UNAME = { m: 'min', h: 'h', d: 'd', w: 'wk' };
+const unitKey = (u) => { u = (u || 'd').toLowerCase(); if (/^(m|mins?|minutes?)$/.test(u)) return 'm'; if (/^(h|hrs?|hours?)$/.test(u)) return 'h'; if (/^(d|days?)$/.test(u)) return 'd'; if (/^(w|wks?|weeks?)$/.test(u)) return 'w'; return ''; };
+// "1w+2d", "1w-2d" or "90m" (signs and spaces between the parts are separators). Returns { min, unit, text } or null when any part is not understood.
+// unit is the smallest one used (weeks count as days), so a wait can be saved on a link as one number.
+function parseSpan(text) {
+  const bits = String(text).split(/[+\-\s]+/).filter(Boolean); if (!bits.length) return null;
+  let min = 0, rank = 2; const shown = [];
+  for (const b of bits) {
+    const m = b.match(/^(\d+)\s*([a-z]*)$/i); const u = m && unitKey(m[2]); if (!m || !u) return null;
+    min += Number(m[1]) * UMIN[u]; rank = Math.min(rank, u === 'm' ? 0 : u === 'h' ? 1 : 2); shown.push(m[1] + ' ' + UNAME[u]);
+  }
+  return { min, unit: ['minutes', 'hours', 'days'][rank], text: shown.join(' ') };
+}
+export function dayLabel(at) {
+  const d = Math.floor(at / 1440), rem = Math.round(at - d * 1440), h = Math.floor(rem / 60), m = rem % 60;
+  return 'Day ' + d + (rem ? ' ' + (h ? h + 'h' : '') + (m ? m + 'm' : '') : '');
+}
 const rand = () => Math.random().toString(36).slice(2, 10);
 
 export const PLAN_TYPE = 'Planned process';
@@ -47,25 +67,45 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     body = body.replace(/(^|\s)@([^@]*[^@\s][^@]*)@(?=\s|$)/g, (all, l, inner) => { closedWho.push(inner.trim()); return l + hold(inner); }).replace(/\s+/g, ' ');
     body = body.replace(/\*([^*]*[^*\s][^*]*)\*/g, (all, inner) => { tagged.push(inner.trim()); return hold(inner); }).replace(/\s+/g, ' ').trim();
     const restore = (str) => str.replace(/\u0001(\d+)\u0001/g, (all, i) => texts[Number(i)]);
+    // !Name! first on the line is a milestone marker; !Name! later on the line ties this step's time to that milestone.
+    let ms = false;
+    const refs = [], negs = [];
+    const msMatch = body.match(/^!([^!]*[^!\s][^!]*)!(?=\s|$)/);
+    if (msMatch) { ms = true; body = hold(msMatch[1]) + body.slice(msMatch[0].length); }
+    body = body.replace(/(^|\s)!([^!]*[^!\s][^!]*)!(?=\s|$)/g, (all, l, inner) => { refs.push(inner.trim()); return l; });
+    body = body.replace(/(^|\s)((?:-\d+\s*[a-z]+)+)-(?=\s|$)/gi, (all, l, inner) => { negs.push(inner); return l; }).replace(/\s+/g, ' ').trim();
     const parts = body.split(/\s(?=[@#+][^\s])/);
     let name = parts[0], rest = parts.slice(1);
     if (/^[@#+][^\s]/.test(name)) { rest = parts; name = ''; }
     name = restore(name); rest = rest.map(restore);
-    const row = { line: li, depth, q, name: name.trim(), who: '', delay: null, delayText: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
+    const row = { line: li, depth, q, ms, name: name.trim(), who: '', delay: null, delayText: '', delayMin: null, delayUnit: 'days', dir: '', ref: '', refName: '', resList: [], tags: tagged, needed: false, bad: [], clamped };
+    const plus = [];
     closed.forEach((c) => row.resList.push({ t: c }));
     closedWho.forEach((w) => { if (row.who) row.bad.push('more than one person'); else row.who = w; });
     rest.forEach((x) => {
       const t = x.slice(1).trim();
       if (x[0] === '@') { if (row.who) row.bad.push('more than one person'); else row.who = t; }
       else if (x[0] === '#') row.resList.push({ t });
-      else {
-        const m = t.match(/^(\d+)\s*([a-z]*)$/i);
-        const unit = m ? (m[2] || 'd').toLowerCase().replace(/^days?$/, 'd').replace(/^(w|wk|wks|weeks?)$/, 'w') : '';
-        if (row.delay !== null) row.bad.push('more than one delay');
-        else if (!m || !DAYS[unit]) row.bad.push('the delay "+' + t + '" (use +2d or +1w)');
-        else { row.delay = Number(m[1]) * DAYS[unit]; row.delayText = m[1] + (unit === 'w' ? ' wk' : ' d'); }
-      }
+      else plus.push(t);
     });
+    // the time: +... counts after (the step before, or the milestone named on the line); -...- counts before the milestone
+    const spans = [];
+    plus.forEach((t) => { const sp = parseSpan(t); if (sp) spans.push({ ...sp, sign: 1 }); else row.bad.push('the time "+' + t + '" (use +2d, +1w, +3h, +30m, or add them: +1w+2d)'); });
+    negs.forEach((t) => { const sp = parseSpan(t); if (sp) spans.push({ ...sp, sign: -1 }); else row.bad.push('the time "-' + t + '-" (use -2d-, -1w-, -3h-)'); });
+    if (refs.length > 1) row.bad.push('more than one milestone');
+    if (refs.length) { row.refName = refs[0]; row.ref = refs[0].toLowerCase(); }
+    if (spans.length) {
+      const before = spans.some((x) => x.sign < 0), after = spans.some((x) => x.sign > 0);
+      if (before && after) row.bad.push('a time both before and after (use one: +2d or -2d-)');
+      else {
+        const tot = spans.reduce((n, x) => n + x.min, 0), rank = (u) => ['minutes', 'hours', 'days'].indexOf(u);
+        row.delayMin = tot; row.delayUnit = spans.reduce((u, x) => (rank(x.unit) < rank(u) ? x.unit : u), 'days');
+        row.dir = before ? 'before' : 'after';
+        row.delayText = spans.map((x) => x.text).join(' ');
+        if (!before && !row.ref) row.delay = tot / 1440;
+      }
+    }
+    if (row.ref && !row.dir) row.dir = 'at';
     row.resList = row.resList.filter((x) => x.t).map((x) => { const k = known[x.t.toLowerCase()]; return k ? { t: k, needed: false } : { t: x.t, needed: true }; });
     row.needed = row.resList.some((x) => x.needed);
     while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
@@ -79,18 +119,35 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     rows.push(row);
   });
   rows.forEach((r, i) => { r.n = i + 1; });
-  // running day: a branch starts on the day of its decision; what follows a decision starts after its longest branch
+  // milestones: tie a step to the only milestone when none is named; a name that is not a milestone is a problem
+  const msRows = rows.filter((r) => r.ms), msKey = new Set(msRows.map((r) => r.key));
+  rows.forEach((r) => {
+    if (r.ref && !msKey.has(r.ref)) { r.bad.push('the milestone "!' + r.refName + '!" (add a line that starts with !' + r.refName + '!)'); r.ref = ''; r.dir = r.dir === 'at' ? '' : r.dir; if (r.dir === 'after') r.delay = r.delayMin / 1440; }
+    if (!r.ref && r.dir === 'before') {
+      if (msRows.length === 1 && msRows[0] !== r) { r.ref = msRows[0].key; r.refName = msRows[0].name; }
+      else { r.bad.push('the time "-' + r.delayText + '-" (it needs a !milestone! to count from)'); r.dir = ''; r.delayMin = null; r.delayText = ''; }
+    }
+  });
+  // running time in minutes: a step starts after the one before it, or at the milestone it is tied to
+  const msAt = {};
   const walk = (list, start) => {
-    let day = start;
+    let t = start;
     list.forEach((r) => {
-      const at = day + (r.delay || 0);
-      r.day = at;
-      if (r.q) day = Math.max(at, ...r.kids.map((k) => walk([k], at)));
-      else day = r.kids.length ? walk(r.kids, at) : at;
+      const off = r.delayMin || 0;
+      const at = r.ref && msAt[r.ref] != null ? msAt[r.ref] + (r.dir === 'before' ? -off : r.dir === 'at' ? 0 : off) : t + (r.dir === 'before' ? 0 : off);
+      r.at = at;
+      if (r.q) t = Math.max(at, ...r.kids.map((k) => walk([k], at)));
+      else t = r.kids.length ? walk(r.kids, at) : at;
     });
-    return day;
+    return t;
   };
-  walk(rows.filter((r) => !r.parent), 0);
+  for (let pass = 0; pass <= msRows.length + 1; pass++) {
+    walk(rows.filter((r) => !r.parent), 0);
+    let moved = false;
+    msRows.forEach((m) => { if (msAt[m.key] !== m.at) { msAt[m.key] = m.at; moved = true; } });
+    if (!moved) break;
+  }
+  rows.forEach((r) => { r.day = Math.floor(r.at / 1440); r.dayText = dayLabel(r.at); });
   rows.forEach((r) => {
     const label = '"' + (r.name || 'Line ' + (r.line + 1)) + '"';
     if (!r.name) problems.push({ t: 'Line ' + (r.line + 1) + ' has no step name', kind: 'name', row: r });
@@ -98,8 +155,8 @@ export function parsePlan(text, confirmed = {}, known = {}) {
     r.bad.forEach((b) => problems.push({ t: label + ' has ' + b + ' that was not understood', kind: 'detail', row: r }));
     if (r.q && r.kids.length < 2) problems.push({ t: label + ' is a decision with ' + (r.kids.length ? 'one branch' : 'no branches'), kind: 'branches', row: r });
     if (r.branch && !r.kids.length) problems.push({ t: 'Branch ' + label + ' has no steps yet', kind: 'next', row: r });
-    if (!r.q && !r.branch && !r.who) problems.push({ t: label + ' has no owner', kind: 'owner', row: r });
-    if (!r.q && !r.branch && !r.ok) problems.push({ t: label + ' is not confirmed yet', kind: 'confirm', row: r });
+    if (!r.q && !r.branch && !r.ms && !r.who) problems.push({ t: label + ' has no owner', kind: 'owner', row: r });
+    if (!r.q && !r.branch && !r.ms && !r.ok) problems.push({ t: label + ' is not confirmed yet', kind: 'confirm', row: r });
   });
   return { rows, problems, needed: rows.filter((r) => r.needed) };
 }
@@ -116,14 +173,17 @@ export function buildSteps(parsed, resId, makeId = rand) {
       assignees: r.who ? [{ id: `plan-${r.who.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: r.who, type: 'role' }] : [],
       logic: { in: [], out: [] }, links: [],
       datapoints: r.tags.map((t) => ({ name: t })),
-      planConfirmed: !!r.ok, planDelayDays: r.delay, planDay: r.day, planResources: r.resList.map((x) => ({ name: x.t, needed: !!x.needed })),
+      planConfirmed: !!r.ok, planDelayDays: r.delay, planDay: r.day, planMilestone: !!r.ms, planResources: r.resList.map((x) => ({ name: x.t, needed: !!x.needed })),
     };
     steps.push(s);
     return s;
   };
-  const link = (from, to, rule, wait) => {
+  const link = (from, to, rule, row) => {
     const l = { targetId: `${resId}-${to.id}`, type: rule ? 'condition' : 'next', types: [rule ? 'condition' : 'next'], rule: rule || '' };
-    if (wait > 0) { l.delayValue = String(wait); l.delayUnit = 'days'; }   // the wait before a step sits on the link into it
+    // the wait before a step sits on the link into it; a time tied to a milestone is saved as "N before/after <milestone>"
+    const per = { minutes: 1, hours: 60, days: 1440 }[row.delayUnit] || 1440, n = row.delayMin ? row.delayMin / per : 0;
+    if (n > 0) { l.delayValue = String(n); l.delayUnit = row.delayUnit; }
+    if (row.ref) { l.delayAnchor = row.dir === 'before' ? 'before' : 'after'; l.delayAnchorName = row.refName; }
     from.logic.out.push(l);
   };
   // build(rows, prev): prev is the list of { step, rule } that should lead into the first step here.
@@ -131,7 +191,7 @@ export function buildSteps(parsed, resId, makeId = rand) {
     let tails = prev;
     list.forEach((r) => {
       const s = mk(r);
-      tails.forEach((t) => link(t.step, s, t.rule, r.delay || 0));
+      tails.forEach((t) => link(t.step, s, t.rule, r));
       if (r.q) {
         const ends = [];
         r.kids.forEach((b) => {
@@ -211,20 +271,21 @@ export function createPlanUI(deps) {
   const parsedNow = () => { const p = getPlan(); const d = project(); return parsePlan(p.text, p.confirmed, knownResources(d, p.draftId)); };
 
   function card(r) {
-    const bg = r.q ? 'rgba(245,184,0,0.14)' : r.branch ? 'rgba(127,127,127,0.10)' : 'rgba(127,127,127,0.05)';
-    const border = r.ok || r.q || r.branch ? '1px solid var(--line)' : '1px dashed var(--line)';
+    const bg = r.ms ? 'rgba(99,102,241,0.12)' : r.q ? 'rgba(245,184,0,0.14)' : r.branch ? 'rgba(127,127,127,0.10)' : 'rgba(127,127,127,0.05)';
+    const border = r.ok || r.q || r.branch || r.ms ? '1px solid var(--line)' : '1px dashed var(--line)';
     return `<div style="margin-left:${r.depth * 22}px;margin-top:6px;padding:8px 10px;border-radius:8px;border:${border};background:${bg};">
       <div style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;">
         <div style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:18px;">
           <span style="opacity:.6;font-size:11px;">${r.n}</span>
-          ${!r.q && !r.branch && r.name ? `<button type="button" data-fm2="plan-confirm" data-key="${esc(r.key)}" aria-pressed="${r.ok}" aria-label="${r.ok ? 'Confirmed' : 'Not confirmed'}" title="${r.ok ? 'Confirmed (click to undo)' : 'Not confirmed (click to confirm)'}" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:6px;border:1px solid var(--line);background:transparent;cursor:pointer;color:inherit;opacity:.7;${r.ok ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);opacity:1;' : ''}">${ICON(r.ok ? 'square-check' : 'square', 14)}</button>` : ''}
+          ${!r.q && !r.branch && !r.ms && r.name ? `<button type="button" data-fm2="plan-confirm" data-key="${esc(r.key)}" aria-pressed="${r.ok}" aria-label="${r.ok ? 'Confirmed' : 'Not confirmed'}" title="${r.ok ? 'Confirmed (click to undo)' : 'Not confirmed (click to confirm)'}" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:6px;border:1px solid var(--line);background:transparent;cursor:pointer;color:inherit;opacity:.7;${r.ok ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);opacity:1;' : ''}">${ICON(r.ok ? 'square-check' : 'square', 14)}</button>` : ''}
         </div>
-        <span style="min-width:0;flex:1;overflow-wrap:break-word;word-break:normal;">${r.q ? '? ' : ''}${esc(r.name || '(no name yet)')}${r.branch ? ' (branch)' : ''}</span>
+        <span style="min-width:0;flex:1;overflow-wrap:break-word;word-break:normal;">${r.q ? '? ' : ''}${r.ms ? ICON('flag', 12) + ' ' : ''}${esc(r.name || '(no name yet)')}${r.branch ? ' (branch)' : ''}</span>
       </div>
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${r.who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(r.who)}</span>` : ''}
-        ${r.delay !== null ? `<span style="${CHIP}">after ${esc(r.delayText)}</span>` : ''}
-        <span style="${CHIP}">Day ${r.day}</span>
+        ${r.delayMin && !r.ref && r.dir === 'after' ? `<span style="${CHIP}">after ${esc(r.delayText)}</span>` : ''}
+        ${r.ref ? `<span style="${CHIP}background:#e8f0ff;color:#1a3f8f;">${ICON('flag', 10)} ${r.delayMin ? esc(r.delayText) + ' ' + (r.dir === 'before' ? 'before' : 'after') : 'at'} ${esc(r.refName)}</span>` : ''}
+        <span style="${CHIP}">${esc(r.dayText)}</span>
         ${r.resList.map((x) => `<span style="${CHIP}${x.needed ? 'background:#ffe39a;color:#3d2700;' : ''}">${x.needed ? 'Needed: ' : ''}${esc(x.t)}</span>`).join('')}
         ${r.tags.map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}
       </div></div>`;
@@ -237,12 +298,12 @@ export function createPlanUI(deps) {
     if (p.view === 'steps') {
       // the plan as a flow: each step under the one before it, a decision splitting into its branches side by side
       const stem = '<div style="width:2px;height:14px;background:var(--line);"></div>';
-      const seq = (list) => `<div style="display:flex;flex-direction:column;align-items:center;">${list.filter((r) => !r.branch).map((r, i) => `${i ? stem : ''}<div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? stem + seq(r.kids) : ''}`).join('')}</div>`;
+      const seq = (list) => `<div style="display:flex;flex-direction:column;align-items:center;">${list.filter((r) => !r.branch).map((r, i) => `${i ? stem : ''}<div style="width:250px;">${card({ ...r, depth: 0 })}</div>${r.q ? `${stem}<div style="display:flex;gap:18px;align-items:flex-start;">${r.kids.map((k) => `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:250px;box-sizing:border-box;padding:5px 8px;border-radius:6px;background:#fdf0d5;color:#5c3b00;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere;">${esc(k.name || '(no name yet)')}</div>${k.kids.length ? stem + seq(k.kids) : ''}</div>`).join('')}</div>` : r.kids.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;margin-left:56px;padding-left:12px;border-left:2px solid var(--line);margin-top:6px;">${seq(r.kids)}</div>` : ''}`).join('')}</div>`;
       body = `<div style="overflow-x:auto;padding:4px 0 10px;"><div style="width:max-content;min-width:100%;display:flex;justify-content:center;">${seq(rows.filter((r) => !r.parent))}</div></div>`;
     } else if (p.view === 'lanes') {
       // swimlanes: the steps in the order they happen, each in the lane of whoever does it. Rows by default; flip for columns.
       const seqRows = rows.filter((r) => !r.branch);
-      const laneOf = (r) => r.who || 'No owner yet';
+      const laneOf = (r) => (r.ms ? 'Milestones' : r.who || 'No owner yet');
       const lanes = []; seqRows.forEach((r) => { const l = laneOf(r); if (!lanes.includes(l)) lanes.push(l); });
       const note = (r, i) => {
         const prev = i > 0 ? laneOf(seqRows[i - 1]) : null;
