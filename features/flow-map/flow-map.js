@@ -34,7 +34,7 @@ import { createPlanUI, emptyPlan, drawLaneLines } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
-import { subCardHtml, subEditorHtml } from './substeps.js';
+import { subCardHtml, subEditorHtml, indentKey } from './substeps.js';
 import { itemsOf, addReply, removeReply, addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
@@ -217,11 +217,19 @@ function stepRefs(st) {
     const key = String(id || name || ''); if (!key || seen.has(key)) return; seen.add(key);
     const lib = id ? (d.resources || []).find((r) => String(r.id) === String(id)) : null;
     const label = String(name || (lib && lib.name) || '').trim();
-    if (label) out.push({ label, kind: String(kind || (lib && lib.type) || 'Reference') });
+    if (label) out.push({ label, kind: String(kind || (lib && lib.type) || 'Reference'), lib });
   };
   (st.links || []).forEach((l) => l && add(l.id, l.name, l.type));
   assetsOf(st).forEach((c) => add(c.libId || c.id, c.name, c.kind));
-  return out;
+  // A Zap import links a step to a "[Discovered] <file id>" card for the sheet or folder it uses. When the same step is also linked to
+  // the real, named card for that file, the discovered one is just the same thing under its id, so it is not shown a second time.
+  const idOf = (r) => String(r.discoveredKey || '').split('|').slice(2).join('|');
+  const holds = (r, id) => !!id && ['externalUrl', 'externalId', 'url', 'link', 'sheetId', 'fileId', 'folderId', 'documentId'].some((k) => typeof r[k] === 'string' && r[k].includes(id));
+  return out.filter((x) => {
+    if (!x.lib || !x.lib.discoveredKey) return true;
+    const id = idOf(x.lib);
+    return !out.some((o) => o !== x && o.lib && !o.lib.discoveredKey && (holds(o.lib, id) || (x.lib.externalUrl && o.lib.externalUrl === x.lib.externalUrl)));
+  }).map(({ label, kind }) => ({ label, kind }));
 }
 function cardChips(route, st) {
   const chips = []; let lim = 3;
@@ -2292,6 +2300,7 @@ function onDrop(ev) {
 function onDragEnd() { S.drag = null; document.querySelectorAll('[data-fm2="manage-row"]').forEach((r) => { r.style.opacity = ''; r.style.outline = ''; }); }
 
 function onKey(ev) {
+  if (ev.target && ev.target.dataset && ev.target.dataset.fm2 === 'sub-text' && indentKey(ev)) return;
   if (ev.target && ev.target.id === 'fm2-cond-input') {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); const b = document.querySelector('[data-fm2="cond-save"]'); if (b) b.click(); }
     else if (ev.key === 'Escape') { ev.preventDefault(); S.condEdit = ''; draw(); }
@@ -2363,6 +2372,8 @@ export function openFlowMap2() {
   root.addEventListener('change', onChange);
   root.addEventListener('input', onInput);
   root.addEventListener('keydown', onKey);
+  // text changed by Tab / Shift+Tab is not seen as an edit by the browser, so saving is done when the box is left
+  root.addEventListener('focusout', (ev) => { const t = ev.target; if (t && t.dataset && t.dataset.fm2 === 'sub-text' && t.dataset.dirty) { delete t.dataset.dirty; t.dispatchEvent(new Event('change', { bubbles: true })); } });
   root.addEventListener('dragstart', onDragStart); root.addEventListener('dragover', onDragOver); root.addEventListener('dragleave', onDragLeave); root.addEventListener('drop', onDrop); root.addEventListener('dragend', onDragEnd);
   ['keyup', 'mouseup', 'focusin'].forEach((t) => root.addEventListener(t, (ev) => { if (S.mode === 'plan') planUI.onCursor(ev); }));
   document.body.appendChild(root);

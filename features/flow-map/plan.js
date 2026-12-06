@@ -43,6 +43,7 @@ function parseSpan(text) {
   return { min, unit: ['minutes', 'hours', 'days'][rank], text: shown.join(' ') };
 }
 // The steps indented under an ordinary step, as columns side by side. A step marked & stacks below the one above it.
+import { indentKey } from './substeps.js';
 export function columnsOf(kids) { const cols = []; kids.forEach((k) => { if (k.amp && cols.length) cols[cols.length - 1].push(k); else cols.push([k]); }); return cols; }
 export function dayLabel(at) {
   const d = Math.floor(at / 1440), rem = Math.round(at - d * 1440), h = Math.floor(rem / 60), m = rem % 60;
@@ -542,12 +543,7 @@ export function createPlanUI(deps) {
     if (!ta || ta.id !== 'fm2-plan-text') return false;
     const v = ta.value, pos = ta.selectionStart, ls = v.lastIndexOf('\n', pos - 1) + 1;
     const put = (value, at) => { ta.value = value; ta.selectionStart = ta.selectionEnd = at; ta.dispatchEvent(new Event('input', { bubbles: true })); };
-    if (ev.key === 'Tab') {
-      ev.preventDefault();
-      if (ev.shiftKey) { const m = v.slice(ls).match(/^ {1,2}/); if (m) put(v.slice(0, ls) + v.slice(ls + m[0].length), Math.max(ls, pos - m[0].length)); }
-      else put(v.slice(0, ls) + '  ' + v.slice(ls), pos + 2);
-      return true;
-    }
+    if (ev.key === 'Tab') return indentKey(ev, { keepOnEnter: false });   // all selected lines, not just the one the cursor is on
     if (ev.key === 'Enter' && !ev.shiftKey && ta.selectionStart === ta.selectionEnd) {
       ev.preventDefault();
       const line = v.slice(ls, pos), indent = line.match(/^ */)[0] + (line.trim()[0] === '?' ? '  ' : '');
