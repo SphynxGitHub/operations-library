@@ -34,6 +34,7 @@ import { createPlanUI, emptyPlan, drawLaneLines } from './plan.js';
 import { createViews } from './views.js';
 import * as RH from './route-hide.js';
 import { dataModel, dataHtml, stepKeysOf, ACTIONS as DATA_ACTIONS } from './data.js';
+import { subCardHtml, subEditorHtml } from './substeps.js';
 import { itemsOf, addReply, removeReply, addItem, updateItem, removeItem, addAsset, removeAsset, collectEntries, itemsText, countChips, stepItemsHtml, stepItemsSummaryHtml, stepAssetsHtml, itemsViewHtml, assetsOf } from './items.js';
 import { pathsOf, hiddenForTicked, tickedPaths, toggledTicks } from './paths.js';
 
@@ -51,7 +52,7 @@ const S = {
   fold: {},
   showAssets: true, showData: false, openUI: {}, armView: '',
   recent: [], pickFilters: { type: [], app: [], start: [] }, pickMenu: '',
-  recentAssets: [], condEdit: '', search: { q: '', idx: 0, n: 0 }, shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, optMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
+  recentAssets: [], subOpen: {}, condEdit: '', search: { q: '', idx: 0, n: 0 }, shape: 'auto', showFrames: false, verOpen: {}, replyOpen: '', replyDraft: '', itemPop: null, printMenu: false, optMenu: false, itemKind: 'question', itemDraft: {}, itemsFilter: 'open', itemsKind: 'all', assetForm: null, showWho: true, showNames: true, tlMode: '', tlWide: false, tlTiming: null, drag: null, focusAt: '', manageDraft: {}, manage: false, manageAsk: '', dataTab: 'data', dataPick: '', destPick: '', dataSearch: '', dataSource: '', dataDraft: '', dataError: '', follow: '', add: { res: '', step: '', action: 'Collects', name: '', to: '' },
   place: null,           // null | { mode: 'move'|'copy', wfId, resId, query, to } while the workflow chooser is open
 
   allViews: {},          // saved views the person chose "Update everywhere" for, this session
@@ -252,6 +253,7 @@ function treeCard(route, st, others, apps, owners) {
     ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(resName(m.res))})`).join('; ')}</span></div>` : ''}
     ${cardChips(route, st)}
     ${owners.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${owners.slice(0, 2).map((o) => `<span style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#e0eefa;color:#1f6fb5;">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${owners.length - 2}</span>` : ''}</div>` : ''}
+    ${subCardHtml(route, st, !!S.subOpen[`${route.res.id}|${st.id}`], ICON)}
   </div>`;
 }
 
@@ -642,6 +644,7 @@ function panelHtml(model) {
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
     ${actionsHtml(route, res, st, { FIELD, SEC, LBL })}
     ${stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
+    ${subEditorHtml(res, st, { ICON, FIELD, SEC, LBL })}
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     <div style="${SEC}">What happens next</div>
     ${outLinks(res, st).map((l) => {
@@ -1695,8 +1698,9 @@ async function setStepField(resId, stepId, field, value) {
   const st = (res.steps || []).find((s) => String(s.id) === String(stepId));
   if (!st) throw new Error(`Could not save: step ${stepId} was not found.`);
   if (field === 'name' && st.zap) throw new Error('This step comes from a Zap import, so its name is set by Zapier.');
+  const before = st[field], had = Object.prototype.hasOwnProperty.call(st, field);
   st[field] = value;
-  await save();
+  try { await save(); } catch (e) { if (had) st[field] = before; else delete st[field]; throw e; }
 }
 
 // Where a route goes: the workflow list, as "Stage > Workflow".
@@ -2016,6 +2020,7 @@ function onClick(ev) {
     S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; return draw();
   }
   if (kind === 'item-pop-close') { S.itemPop = null; return draw(); }
+  if (kind === 'sub-toggle') { const k = `${el.dataset.res}|${el.dataset.step}`; S.subOpen[k] = !S.subOpen[k]; return draw(); }
   if (kind === 'item-suggest') { S.itemKind = 'question'; S.itemDraft = { ...(S.itemDraft || {}), text: el.dataset.text }; S.focusAt = 'fm2-item-text'; return draw(); }
   if (kind === 'item-kind') { S.itemKind = el.dataset.kind; return draw(); }
   if (kind === 'item-add') {
@@ -2241,6 +2246,7 @@ function onInput(ev) {
 function onChange(ev) {
   const t = ev.target;
   if (t.dataset && t.dataset.fm2 === 'shape') { const v = t.value; S.shape = v === 'auto' || v === 'wide' ? v : Number(v); return draw(); }
+  if (t.dataset && t.dataset.fm2 === 'sub-text') return run(() => setStepField(t.dataset.res, t.dataset.step, 'subText', t.value.replace(/\s+$/, '')));
   if (t.dataset && t.dataset.fm2 === 'item-text') return run(() => updateItem(project, save, t.dataset.res, t.dataset.step, t.dataset.id, { text: t.value }));
   if (t.dataset && t.dataset.fm2 === 'tl-mname') return run(() => setMilestone(t.dataset.res, t.dataset.step, t.value));
   if (t.dataset && t.dataset.fm2 === 'tl-amount') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'value', t.value));
