@@ -1060,7 +1060,7 @@ function draw() {
   const stageOpts = model.stageList.map((sg) => [String(sg.stage.id), sg.stage.name]);
   const stageBtns = [['__overview', 'Overview'], ['__all', 'All stages']].map(stageBtn).join('')
     + (stageOpts.length > 4
-      ? `<select data-fm2="stage-pick" aria-label="Pick a stage" style="${BTN}${stageOpts.some(([id]) => String(S.stage) === id) ? BTN_ON : ''}max-width:260px;"><option value="">Pick a stage</option>${stageOpts.map(([id, n]) => `<option value="${esc(id)}"${String(S.stage) === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+      ? `<select data-fm2="stage-pick" aria-label="Pick a stage" style="${BTN}${stageOpts.some(([id]) => String(S.stage) === id) ? BTN_ON : ''}max-width:260px;"><option value="">Pick a stage</option>${model.stageList.map((sg) => `<option value="${esc(String(sg.stage.id))}"${String(S.stage) === String(sg.stage.id) ? ' selected' : ''}>${esc(sg.stage.name)}</option>${sg.workflows.map(({ wf }) => `<option value="wf:${esc(String(wf.id))}">&nbsp;&nbsp;&nbsp;&nbsp;${esc(wf.name || 'Workflow')}</option>`).join('')}`).join('')}</select>`
       : stageOpts.map(stageBtn).join(''));
   const viewBtns = [['steps', 'Steps', 'hexagon'], ['list', 'List', 'list'], ['timeline', 'Timeline', 'calendar-range'], ['lanes', 'Swimlanes', 'rows-3'], ['items', 'Questions & actions', 'list-checks'], ['data', 'Data', 'database']]
     .map(([id, label, icon]) => `<button type="button" data-fm2="view" data-view="${id}" style="${BTN}${S.view === id ? BTN_ON : ''}">${ICON(icon, 13)} ${label}</button>`).join('');
@@ -2294,7 +2294,7 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'tl-amount') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'value', t.value));
   if (t.dataset && t.dataset.fm2 === 'tl-unit') return run(() => setLinkWait(t.dataset.res, t.dataset.from, t.dataset.target, 'unit', t.value));
   if (t.dataset && t.dataset.fm2 === 'manage-name') return run(() => renameItem(t.dataset.kind, t.dataset.id, t.value));
-  if (t.dataset && t.dataset.fm2 === 'stage-pick') { if (!t.value) return; S.stage = t.value; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (t.dataset && t.dataset.fm2 === 'stage-pick') { if (!t.value) return; if (t.value.startsWith('wf:')) { const wid = t.value.slice(3); const w = (project().workflows || []).find((x) => String(x.id) === wid); if (!w) return; S.stage = String(w.stageId); S.sel = null; S.confirmRemove = null; S.notice = ''; draw(); const a = document.getElementById('fm2-wf-' + wid); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' }); return; } S.stage = t.value; S.sel = null; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (t.dataset && t.dataset.fm2 === 'view-rename') return run(() => renameView(t.dataset.res, t.dataset.view, t.value));
   if (t.dataset && t.dataset.fm2 === 'rview-pick') return t.value ? run(async () => { await applyRouteView(t.dataset.wf, t.dataset.res, t.value); S.notice = 'View applied to this route.'; }) : undefined;
   if (!S.sel || S.sel.stepId == null) return;
