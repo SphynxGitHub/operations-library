@@ -118,7 +118,7 @@ export function routeTree(res, showArchived = false, hidden = null) {
     rows.push({ res, step: st, idx });
   });
   const tree = buildListTree(rows, {
-    effOut: (st, r) => OL()._fvGetEffectiveOut(st, r),
+    effOut: (st, r) => effOutKeep(st, r),
     refSplit: (t) => OL()._refSplitIdx(t),
   });
   tree.alwaysRuns = (k) => !!(tree.info.get(k) && tree.info.get(k).step.alwaysRuns);
@@ -548,7 +548,7 @@ function overview(model) {
 }
 
 let _views = null;
-const views = () => _views || (_views = createViews({ resName, showWho: () => S.showWho, esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => OL()._fvGetEffectiveOut(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
+const views = () => _views || (_views = createViews({ resName, showWho: () => S.showWho, esc, ICON, CHIP, isSel, stepApp, ownersOf, routeTree, flatten, effOut: (st, r) => effOutKeep(st, r), stepsOf: routeSteps, refSplit: (r) => OL()._refSplitIdx(r) }));
 
 // ---- Timeline controls: mark milestones, set timings, width --------------------------------------------------------------------
 function timelineBar(list) {
@@ -569,7 +569,7 @@ function timelineBar(list) {
 function incomingLinks(res, st) {
   const out = []; const me = `${res.id}-${st.id}`;
   (res.steps || []).forEach((p) => { if (!p || p.isArchived || String(p.id) === String(st.id)) return;
-    OL()._fvGetEffectiveOut(p, res).forEach((l) => { if (String(l.targetId) === me) out.push({ fromId: p.id, fromName: p.name || 'Untitled step', targetId: l.targetId, link: l }); }); });
+    effOutKeep(p, res).forEach((l) => { if (String(l.targetId) === me) out.push({ fromId: p.id, fromName: p.name || 'Untitled step', targetId: l.targetId, link: l }); }); });
   return out;
 }
 function timingHtml() {
@@ -854,7 +854,21 @@ function viewBlock(res, st, l) {
 }
 
 // ---- paths on a route ---------------------------------------------------------------------------------------------------
-const effOutFn = (st, r) => OL()._fvGetEffectiveOut(st, r);
+// The lines out of a step, as the current List view reads them, except that the wording a person typed on a line is kept. The shared
+// helper drops the wording (and the "condition" type) of any line into a step marked "runs every time", so a path named in the panel
+// showed an empty box and came back as "Branch not named yet" even though it was stored. Saving from that view would also have
+// written the blanks back over the stored wording of every such line.
+function effOutKeep(st, res) {
+  const out = OL()._fvGetEffectiveOut(st, res);
+  const raw = (st.logic && st.logic.out) || [];
+  if (!raw.length) return out;
+  return out.map((l) => {
+    const r = raw.find((x) => x && String(x.targetId) === String(l.targetId));
+    if (!r || (l.rule === r.rule && l.type === r.type)) return l;
+    return { ...l, rule: r.rule, type: r.type, types: r.types };
+  });
+}
+const effOutFn = (st, r) => effOutKeep(st, r);
 const refSplitFn = (r) => OL()._refSplitIdx(r);
 
 function pathsPanel(route, lk = null) {
@@ -1100,7 +1114,7 @@ function firstStep(res) { return (res.steps || []).find((x) => !x.isArchived) ||
 // Every link out of this step, in order: [{ targetId, rule, cross, res, step }]
 function outLinks(res, st) {
   const d = project();
-  return OL()._fvGetEffectiveOut(st, res).map((l) => {
+  return effOutKeep(st, res).map((l) => {
     const ref = String(l.targetId);
     const k = OL()._refSplitIdx(ref);
     const rid = ref.substring(0, k), sid = ref.substring(k + 1);
@@ -1178,7 +1192,7 @@ async function ungroup(resId, stepId) {
 function crossLinks(res, st) {
   const d = project();
   const out = [];
-  OL()._fvGetEffectiveOut(st, res).forEach((l) => {
+  effOutKeep(st, res).forEach((l) => {
     const ref = String(l.targetId);
     const k = OL()._refSplitIdx(ref);
     const rid = ref.substring(0, k), sid = ref.substring(k + 1);
@@ -1208,12 +1222,12 @@ async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId) {
   const ref = `${target.id}-${first.id}`;
   const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
   if (!wf) throw new Error(`Could not add the link: workflow ${wfId} was not found.`);
-  const todo = sts.filter((st) => !OL()._fvGetEffectiveOut(st, res).some((l) => String(l.targetId) === ref));
+  const todo = sts.filter((st) => !effOutKeep(st, res).some((l) => String(l.targetId) === ref));
   if (!todo.length) throw new Error(sts.length === 1 ? 'This step already continues to that resource.' : 'These steps already continue to that resource.');
   const snap = todo.map((st) => ({ st, logic: st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, noAuto: st.noAutoNext }));
   const beforeIds = (wf.resourceIds || []).slice();
   todo.forEach((st) => {
-    const existing = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));   // keep the next step, which is only implied until it is written out
+    const existing = effOutKeep(st, res).map((l) => ({ ...l }));   // keep the next step, which is only implied until it is written out
     existing.forEach((l) => { delete l._implicit; });
     st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '', ...(viewId ? { viewId } : {}) }]) };
   });
@@ -1231,7 +1245,7 @@ async function addSameLink(resId, stepId, toStepId) {
   if (!st || !to) throw new Error('Could not add the next step: that step was not found.');
   if (String(to.id) === String(st.id)) throw new Error('A step cannot lead to itself.');
   const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
-  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
   out.forEach((l) => { delete l._implicit; });
   const targetId = `${res.id}-${to.id}`;
   if (out.some((l) => String(l.targetId) === targetId)) throw new Error('That step is already a next step.');
@@ -1267,7 +1281,7 @@ async function setLinkWait(resId, stepId, targetId, field, value) {
   const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
   if (!st) throw new Error('Could not save the wait: that step was not found.');
   const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
-  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
   const link = out.find((l) => String(l.targetId) === String(targetId));
   if (!link) throw new Error('Could not save the wait: that link was not found on this step.');
   out.forEach((l) => { delete l._implicit; });
@@ -1342,7 +1356,7 @@ async function setLinkRule(resId, stepId, targetId, rule) {
   if (!st) throw new Error('Could not save the condition: that step was not found.');
   const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null;
   const beforeNoAuto = st.noAutoNext;
-  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
   const link = out.find((l) => String(l.targetId) === String(targetId));
   if (!link) throw new Error('Could not save the condition: that link was not found on this step.');
   const text = String(rule || '').trim();
@@ -1381,7 +1395,7 @@ function linkCtx(srcResId, srcStepId, targetRef, what) {
   const target = (d.resources || []).find((r) => String(r.id) === ref.substring(0, k));
   if (!target) throw new Error(`Could not ${what}: the other resource no longer exists.`);
   const snap = { logic: st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, noAuto: st.noAutoNext, views: target.views ? JSON.parse(JSON.stringify(target.views)) : undefined };
-  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
   const link = out.find((l) => String(l.targetId) === ref);
   if (!link) throw new Error(`Could not ${what}: that link was not found on this step.`);
   out.forEach((l) => { delete l._implicit; });
@@ -1504,7 +1518,7 @@ async function setLinkPaths(srcResId, srcStepId, targetRef, key, mode) {
   const target = (d.resources || []).find((r) => String(r.id) === ref.substring(0, k));
   if (!target) throw new Error('Could not save the paths: the other resource no longer exists.');
   const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
-  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
   const link = out.find((l) => String(l.targetId) === ref);
   if (!link) throw new Error('Could not save the paths: that link was not found on this step.');
   const paths = pathsOf(target, effOutFn, refSplitFn);
@@ -1535,7 +1549,7 @@ async function setLinkEntry(resId, stepId, targetRef, entryId) {
   const ref = `${target.id}-${entry.id}`;
   if (ref === old) return;
   const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
-  const out = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l }));
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
   const link = out.find((l) => String(l.targetId) === old);
   if (!link) throw new Error('Could not change where the link enters: that link was not found on this step.');
   if (out.some((l) => String(l.targetId) === ref)) throw new Error('This step already continues to that step.');
@@ -1552,11 +1566,11 @@ async function removeLinks(resId, stepIds, targetId) {
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   const sts = (stepIds || []).map((id) => res && (res.steps || []).find((x) => String(x.id) === String(id)));
   if (!sts.length || sts.some((x) => !x)) throw new Error('Could not remove the link: that step was not found.');
-  const hit = sts.filter((st) => OL()._fvGetEffectiveOut(st, res).some((l) => String(l.targetId) === String(targetId)));
+  const hit = sts.filter((st) => effOutKeep(st, res).some((l) => String(l.targetId) === String(targetId)));
   if (!hit.length) throw new Error('Could not remove the link: it was not found.');
   const snap = hit.map((st) => ({ st, logic: st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, noAuto: st.noAutoNext }));
   hit.forEach((st) => {
-    const kept = OL()._fvGetEffectiveOut(st, res).map((l) => ({ ...l })).filter((l) => String(l.targetId) !== String(targetId));
+    const kept = effOutKeep(st, res).map((l) => ({ ...l })).filter((l) => String(l.targetId) !== String(targetId));
     kept.forEach((l) => { delete l._implicit; });
     st.logic = { ...(st.logic || {}), out: kept };
     if (!kept.length) st.noAutoNext = true;   // removed on purpose, so no next step is implied
