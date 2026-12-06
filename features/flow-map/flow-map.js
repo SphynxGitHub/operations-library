@@ -383,7 +383,7 @@ function treeBody(route, ctx) {
     // Every path of this split is left off the route: ask whether the route really stops here, as the mock-up does.
     if (stopPts.has(String(n.step.id))) {
       const sure = ((route.wf.routeStops || {})[String(route.res.id)] || []).map(String).includes(String(n.step.id));
-      kids.push(sure
+      if (!(sure && kids.length)) kids.push(sure   // a confirmed stop is only worth saying when no other path carries on from this step
         ? `<div class="fm2t-kid"><div style="width:${NODE_W}px;box-sizing:border-box;text-align:center;font-size:12px;font-weight:600;color:#4a5a68;">This route stops here</div></div>`
         : `<div class="fm2t-kid"><div style="width:${NODE_W}px;box-sizing:border-box;padding:8px;border:2px dashed #8a5300;border-radius:8px;background:#ffffff;color:#6b4000;font-size:12px;display:flex;flex-direction:column;gap:6px;">No path is selected here. Does this route stop here?
           <button type="button" data-fm2="stop-here" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(n.step.id)}" style="min-height:44px;border:1px solid #8a5300;border-radius:6px;background:#ffffff;color:#6b4000;font-weight:600;cursor:pointer;font:inherit;font-size:12px;">Yes, stop here</button></div></div>`);
