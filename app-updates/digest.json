@@ -1,6 +1,38 @@
 {
-  "updatedAt": "2026-12-05T10:22:52Z",
+  "updatedAt": "2026-12-06T04:08:15Z",
   "items": [
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-04",
+      "summary": "Google Forms file-upload questions now work in forms stored in shared drives, which helps collect client documents into a firm-owned location. Rapid Release began Dec 2; Scheduled Release starts Jan 6, 2027.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/use-file-upload-questions-in-google-forms-stored-in-shared-drives.html",
+      "checkedAt": "2026-12-06"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-03",
+      "summary": "When recording or 'Take notes for me' is on, Meet can now produce an AI-narrated video recap of the meeting, built with Google Vids, for people who missed it.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/catch-up-on-missed-meetings-with-video-recaps-in-Google-Meet.html",
+      "checkedAt": "2026-12-06"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-30",
+      "summary": "The Plugins page is rolling out to Team plans, with Enterprise to follow, giving admins and members a place to find and manage plugins.",
+      "sourceUrl": "https://claude.com/changelog/plugins-page-reaches-team-enterprise",
+      "checkedAt": "2026-12-06"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-01",
+      "summary": "Claude auto-connect is now generally available: once an admin turns it on, matching members are connected to supported apps on first use without a separate sign-in step.",
+      "sourceUrl": "https://claude.com/changelog/claude-auto-connect-is-generally-available",
+      "checkedAt": "2026-12-06"
+    },
     {
       "app": "ChatGPT",
       "kind": "pricing",
