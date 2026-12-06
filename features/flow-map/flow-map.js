@@ -385,13 +385,14 @@ function treeBody(route, ctx) {
       // drew the route, so two links into one route can follow different paths of it.
       const target = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id)) : null;
       const entryId = c.step ? String(c.step.id) : '';
-      const firstLive = c.res && (c.res.steps || []).find((x) => x && !x.isArchived);
+      const firstLive = c.res && (c.res.steps || []).find((x) => x && !x.isArchived && !x.hideOnMap);   // a hidden Catch Hook is not a step on the map, so entering at the first one drawn is entering at the start
       const partial = !!(entryId && firstLive && String(firstLive.id) !== entryId);
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
       let next = null;
       if (target && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
+        else if (!partial && !off.size) { /* the whole route is already drawn once: a "Continues to" box, not a second full copy */ }
         else {
           next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off };
           if (partial) { next.scope = new Set([entryId, ...stepsAfter(c.res, entryId)]); next.entry = c.step; }
