@@ -324,6 +324,22 @@ const NODE_W = 200;
 // The chip for a path that has no condition yet. Clicking it opens the step the path leaves, where the condition is typed.
 const unnamed = (route, st) => `<button type="button" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" title="Open this step to name each path" style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;border:1px dashed #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:600;font-style:italic;cursor:pointer;">Branch not named yet</button><div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
 
+// A link into a version that was folded into a grouped card goes to the card's lead route, so one linked hook links the whole group.
+function resolveLinkTarget(ctx, c) {
+  if (!ctx || !c.res) return { target: null, res: c.res, step: c.step };
+  const direct = ctx.routes.find((x) => String(x.res.id) === String(c.res.id));
+  if (direct) return { target: direct, res: c.res, step: c.step };
+  if (c.step && c.step.stepGroup) {
+    const g = vGroupOf({ res: c.res }, c.step);
+    const e = _gAll.get(String(c.step.stepGroup));
+    if (g && g.folds && e) {
+      const [leadRes, leadStep] = String(e.first).split('|');
+      const target = ctx.routes.find((x) => String(x.res.id) === leadRes);
+      if (target) return { target, res: target.res, step: (target.res.steps || []).find((x) => String(x.id) === leadStep) || null };
+    }
+  }
+  return { target: null, res: c.res, step: c.step };
+}
 function treeBody(route, ctx) {
   const hide = hiddenOf(route);
   if (route.extraHide) route.extraHide.forEach((id) => hide.add(String(id)));
@@ -383,11 +399,12 @@ function treeBody(route, ctx) {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
       // Each link into a route draws its own copy when it enters partway or has its own path choice, or when another link already
       // drew the route, so two links into one route can follow different paths of it.
-      const target = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id)) : null;
-      const entryId = c.step ? String(c.step.id) : '';
+      const rt = resolveLinkTarget(ctx, c);
+      const target = rt.target;
+      const entryId = rt.step ? String(rt.step.id) : '';
       // Entering partway means entering after the first step that is drawn. A hidden Catch Hook is not drawn, so entering at it (or
       // at the first step drawn) is entering at the start of the route.
-      const live = c.res ? (c.res.steps || []).filter((x) => x && !x.isArchived) : [];
+      const live = rt.res ? (rt.res.steps || []).filter((x) => x && !x.isArchived) : [];
       const firstShown = live.find((x) => !x.hideOnMap);
       const partial = !!(entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown));
       const off = new Set((c.off || []).map(String));
@@ -397,7 +414,7 @@ function treeBody(route, ctx) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
         else {
           next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off };
-          if (partial) { next.scope = new Set([entryId, ...stepsAfter(c.res, entryId)]); next.entry = c.step; }
+          if (partial) { next.scope = new Set([entryId, ...stepsAfter(rt.res, entryId)]); next.entry = rt.step; }
           ctx.touched.add(target.key);
         }
       }
@@ -520,7 +537,7 @@ function workflowBlock(stage, w, view) {
   const targeted = new Set();
   w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
     if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
-    outLinks(r.res, st).filter((l) => l.cross && l.res).forEach((l) => { if (w.routes.some((x) => x !== r && String(x.res.id) === String(l.res.id))) targeted.add(String(l.res.id)); });
+    outLinks(r.res, st).filter((l) => l.cross && l.res).forEach((l) => { const t = resolveLinkTarget({ routes: w.routes }, l).target; if (t && t !== r) targeted.add(String(t.res.id)); });
   }));
   const frames = [];
   w.routes.forEach((r) => {
