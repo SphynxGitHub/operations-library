@@ -395,7 +395,6 @@ function treeBody(route, ctx) {
       let next = null;
       if (target && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
-        else if (!partial && !off.size) { /* the whole route is already drawn once: a "Continues to" box, not a second full copy */ }
         else {
           next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off };
           if (partial) { next.scope = new Set([entryId, ...stepsAfter(c.res, entryId)]); next.entry = c.step; }
