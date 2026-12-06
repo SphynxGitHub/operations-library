@@ -385,8 +385,11 @@ function treeBody(route, ctx) {
       // drew the route, so two links into one route can follow different paths of it.
       const target = ctx && c.res ? ctx.routes.find((x) => String(x.res.id) === String(c.res.id)) : null;
       const entryId = c.step ? String(c.step.id) : '';
-      const firstLive = c.res && (c.res.steps || []).find((x) => x && !x.isArchived && !x.hideOnMap);   // a hidden Catch Hook is not a step on the map, so entering at the first one drawn is entering at the start
-      const partial = !!(entryId && firstLive && String(firstLive.id) !== entryId);
+      // Entering partway means entering after the first step that is drawn. A hidden Catch Hook is not drawn, so entering at it (or
+      // at the first step drawn) is entering at the start of the route.
+      const live = c.res ? (c.res.steps || []).filter((x) => x && !x.isArchived) : [];
+      const firstShown = live.find((x) => !x.hideOnMap);
+      const partial = !!(entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown));
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
       let next = null;
