@@ -233,14 +233,14 @@ function cardChips(route, st) {
       if (open && S.showNames) g.members.forEach((m) => chips.push({ t: resName(m.res), tip: `Version in ${m.wf.name || 'a workflow'}`, bd: '#8a5300', bg: '#fff8e6', fg: '#5c3b00' }));
     } }
   if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
-  countChips(st).forEach((c) => chips.push(c));
+  countChips(st).forEach((c) => chips.push({ ...c, pop: true }));   // clicking one opens the questions / actions / notes window
   const names = new Set();
   if (S.showData) tagsOf(st).forEach((t) => names.add(t));
   if (_followKeys && _followKeys.has(`${route.res.id}|${st.id}`) && _followName) names.add(_followName);
   names.forEach((t) => chips.push({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
   if (!chips.length) return '';
   const shown = chips.slice(0, lim), more = chips.length - shown.length;
-  return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<${c.btn ? `button type="button" data-fm2="ver-toggle" data-g="${esc(c.btn)}"` : 'span'} title="${esc(c.tip)}" style="${c.btn ? 'cursor:pointer;font:inherit;font-size:10px;' : ''}display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</${c.btn ? 'button' : 'span'}>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
+  return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<${c.btn ? `button type="button" data-fm2="ver-toggle" data-g="${esc(c.btn)}"` : c.pop ? `button type="button" data-fm2="item-pop" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" aria-label="${esc(c.tip)}. Click to open."` : 'span'} title="${esc(c.tip)}${c.pop ? '. Click to open.' : ''}" style="${c.btn || c.pop ? 'cursor:pointer;font:inherit;font-size:10px;' : ''}display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</${c.btn || c.pop ? 'button' : 'span'}>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
 }
 function treeCard(route, st, others, apps, owners) {
   const on = isSel(route, st.id);
@@ -2011,7 +2011,10 @@ function onClick(ev) {
   if (kind === 'reply-cancel') { S.replyOpen = ''; S.replyDraft = ''; return draw(); }
   if (kind === 'reply-add') return run(async () => { const t = document.getElementById('fm2-reply-text'); await addReply(project, save, el.dataset.res, el.dataset.step, el.dataset.id, t ? t.value : ''); S.replyOpen = ''; S.replyDraft = ''; });
   if (kind === 'reply-remove') return run(() => removeReply(project, save, el.dataset.res, el.dataset.step, el.dataset.id, el.dataset.reply));
-  if (kind === 'item-pop') { S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; return draw(); }
+  if (kind === 'item-pop') {
+    if (el.dataset.wf) { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; }   // the window belongs to the selected step
+    S.itemPop = { resId: el.dataset.res, stepId: el.dataset.step }; S.focusAt = 'fm2-item-text'; return draw();
+  }
   if (kind === 'item-pop-close') { S.itemPop = null; return draw(); }
   if (kind === 'item-suggest') { S.itemKind = 'question'; S.itemDraft = { ...(S.itemDraft || {}), text: el.dataset.text }; S.focusAt = 'fm2-item-text'; return draw(); }
   if (kind === 'item-kind') { S.itemKind = el.dataset.kind; return draw(); }
