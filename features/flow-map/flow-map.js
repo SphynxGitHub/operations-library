@@ -669,7 +669,12 @@ function panelHtml(model) {
     <button type="button" data-fm2="back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Back to route</button>
     <label for="fm2-name" style="${LBL}">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
-    <div style="display:flex;flex-wrap:wrap;gap:6px;">${stepApp(st) ? `<span style="${CHIP}">${esc(stepApp(st))}</span>` : ''}${ownersOf(st).map((o) => `<span style="${CHIP}">${esc(o)}</span>`).join('') || '<span style="font-size:11px;opacity:.7;">No owner set</span>'}</div>
+    <label for="fm2-owners" style="${LBL}">Responsible party</label>
+    <input id="fm2-owners" type="text" list="fm2-people" value="${esc(ownersOf(st).join(', '))}" placeholder="Who does this step? Separate several with commas" style="${FIELD}">
+    <datalist id="fm2-people">${(() => { const o = []; (project().resources || []).forEach((r) => (r.steps || []).forEach((x) => ownersOf(x).forEach((n) => { if (!o.includes(n)) o.push(n); }))); return o.map((n) => `<option value="${esc(n)}"></option>`).join(''); })()}</datalist>
+    <label for="fm2-app" style="${LBL}">Application${fromZap ? ' (taken from the Zap unless you change it)' : ''}</label>
+    <input id="fm2-app" type="text" list="fm2-apps" value="${esc(stepApp(st))}" placeholder="Which app is this step in?" style="${FIELD}">
+    <datalist id="fm2-apps">${(() => { const o = []; (project().resources || []).forEach((r) => (r.steps || []).forEach((x) => { const a = stepApp(x); if (a && !o.includes(a)) o.push(a); })); return o.sort().map((n) => `<option value="${esc(n)}"></option>`).join(''); })()}</datalist>
     ${actionsHtml(route, res, st, { FIELD, SEC, LBL })}
     ${stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SEC, LBL })}
     ${subEditorHtml(res, st, { ICON, FIELD, SEC, LBL })}
@@ -2099,6 +2104,7 @@ function onClick(ev) {
     return run(async () => { const g = (id) => { const e = document.getElementById(id); return e ? e.value : ''; };
       await addAsset(project, save, el.dataset.res, el.dataset.step, { kind: g('fm2-asset-kind') || 'other', name: g('fm2-asset-name'), url: g('fm2-asset-url'), note: g('fm2-asset-note') }); S.assetForm = null; });
   }
+  if (kind === 'asset-edit') { if (typeof OL().openResourceModal !== 'function') throw new Error('The asset editor is not loaded. Refresh the page and try again.'); return OL().openResourceModal(el.dataset.id); }
   if (kind === 'asset-remove') return run(() => removeAsset(project, save, el.dataset.res, el.dataset.step, el.dataset.id));
   if (kind === 'manage-open') { S.manage = true; S.error = ''; return draw(); }
   if (kind === 'manage-close') { S.manage = false; S.manageAsk = ''; S.manageDraft = {}; S.error = ''; return draw(); }
@@ -2304,6 +2310,14 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
+  if (t.id === 'fm2-owners') return run(() => {
+    const res = (project().resources || []).find((r) => String(r.id) === String(resId)); const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+    if (!st) throw new Error('Could not save: that step was not found.');
+    const names = [...new Set(t.value.split(',').map((x) => x.trim()).filter(Boolean))];
+    const keep = new Map((st.assignees || []).filter((a) => a && a.name).map((a) => [a.name, a]));
+    return setStepField(resId, stepId, 'assignees', names.map((n) => keep.get(n) || { id: 'person-' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: n, type: 'person' }));
+  });
+  if (t.id === 'fm2-app') return run(() => setStepField(resId, stepId, 'appName', t.value.trim()));
   if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
   if (t.id === 'fm2-group-pick') {
     if (t.value === '__new') { S.openUI[`group-new|${resId}|${stepId}`] = true; return draw(); }

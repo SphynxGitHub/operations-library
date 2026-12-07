@@ -255,7 +255,7 @@ export function stepAssetsHtml(res, st, S, project, { ICON, BTN, CHIP, FIELD, SE
   const kindIcon = (k) => (CALLOUT_KINDS.find((x) => x.key === k) || {}).icon || 'paperclip';
   const row = (c) => `<div style="display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;">
       <span style="display:inline-flex;">${ICON(kindIcon(c.kind), 14)}</span>
-      <div style="min-width:0;flex:1;overflow-wrap:anywhere;"><div style="font-size:12px;font-weight:700;">${esc(c.name || 'Untitled')}</div>
+      <div style="min-width:0;flex:1;overflow-wrap:anywhere;"><div style="font-size:12px;font-weight:700;">${c.libId ? `<button type="button" data-fm2="asset-edit" data-id="${esc(c.libId)}" title="Open this asset in the editor" style="all:unset;cursor:pointer;text-decoration:underline;color:var(--accent);">${esc(c.name || 'Untitled')}</button>` : esc(c.name || 'Untitled')}</div>
         <div style="font-size:11px;opacity:.75;">${esc((CALLOUT_KINDS.find((x) => x.key === c.kind) || {}).label || 'Asset')}${c.libId ? ', from the library' : ''}</div>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--accent);">Open</a>` : ''}</div>
       <button type="button" data-fm2="asset-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name || 'asset')}" style="${BTN}padding:3px 6px;">${ICON('x', 13)}</button></div>`;
   let body = '';
