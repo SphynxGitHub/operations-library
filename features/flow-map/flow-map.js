@@ -721,7 +721,9 @@ function panelHtml(model) {
         ${l.cross && l.res ? (() => {
           const live = (l.res.steps || []).filter((x) => x && !x.isArchived);
           const paths = pathsOf(l.res, effOutFn, refSplitFn);
-          const opt = (id, t) => `<option value="${esc(id)}" ${l.step && String(l.step.id) === String(id) ? 'selected' : ''}>${esc(t)}</option>`;
+          const startId = live[0] ? String(live[0].id) : '';
+          // the start of the resource and its first step are the same place: only the "start" line shows as chosen
+          const opt = (id, t, isStart) => `<option value="${esc(id)}" ${l.step && String(l.step.id) === String(id) && (isStart || String(id) !== startId) ? 'selected' : ''}>${esc(t)}</option>`;
           const curView = (l.res.views || []).find((v) => String(v.id) === l.viewId);
           const hiddenN = (l.off || []).length;
           const sum = `Enters at "${l.step ? (l.step.name || 'Untitled step') : 'the start'}". ${curView ? `View: ${curView.name}.` : 'This link only.'} ${hiddenN ? `${hiddenN} ${hiddenN === 1 ? 'step' : 'steps'} left out.` : 'All paths run.'}`;
@@ -730,7 +732,7 @@ function panelHtml(model) {
             ${isOpen('more') ? `<div style="display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:8px;border:1px solid var(--line);">
               <label style="display:flex;flex-direction:column;gap:5px;${LBL}">Enters ${esc(resName(l.res))} at
                 <select data-fm2="link-entry" data-target="${esc(l.targetId)}" aria-label="Where this link enters the other resource" style="${FIELD}font-weight:400;">
-                  ${live[0] ? `<optgroup label="Start">${opt(live[0].id, 'The start of the resource')}</optgroup>` : ''}
+                  ${live[0] ? `<optgroup label="Start">${opt(live[0].id, 'The start of the resource', true)}</optgroup>` : ''}
                   ${paths.length ? `<optgroup label="A path">${paths.map((p) => opt(p.targetId, `${'  '.repeat(p.depth)}${p.name}`)).join('')}</optgroup>` : ''}
                   <optgroup label="A specific step">${live.map((x, i) => opt(x.id, `${i + 1}. ${x.name || 'Untitled step'}`)).join('')}</optgroup>
                 </select></label>
