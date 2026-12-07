@@ -412,7 +412,7 @@ function treeBody(route, ctx) {
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
       let next = null;
-      if (target && !ctx.active.has(gk)) {
+      if (target && !c.tag && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = { ...target, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } }; ctx.drawn.add(target.key); }
         else {
           next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } };
@@ -539,7 +539,7 @@ function workflowBlock(stage, w, view) {
   const targeted = new Set();
   w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
     if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
-    outLinks(r.res, st).filter((l) => l.cross && l.res).forEach((l) => { const t = resolveLinkTarget({ routes: w.routes }, l).target; if (t && t !== r) targeted.add(String(t.res.id)); });
+    outLinks(r.res, st).filter((l) => l.cross && l.res && !l.tag).forEach((l) => { const t = resolveLinkTarget({ routes: w.routes }, l).target; if (t && t !== r) targeted.add(String(t.res.id)); });
   }));
   const frames = [];
   w.routes.forEach((r) => {
@@ -739,6 +739,7 @@ function panelHtml(model) {
               ${viewBlock(res, st, l)}
               ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
+        ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     ${addNextHtml(route, res, st, { FIELD, LBL })}
@@ -1163,7 +1164,7 @@ function outLinks(res, st) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', tag: !!l.tagOut, viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1391,6 +1392,20 @@ async function removeHandEntry(resId, stepId, index) {
   try { await save(); } catch (e) { st.datapoints = before; throw e; }
 }
 
+async function setLinkTag(resId, stepId, targetId, on) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save: that step was not found.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === String(targetId));
+  if (!link) throw new Error('Could not save: that link was not found on this step.');
+  out.forEach((l) => { delete l._implicit; });
+  if (on) link.tagOut = true; else delete link.tagOut;
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
 async function setLinkRule(resId, stepId, targetId, rule) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
@@ -2332,6 +2347,7 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'link-wait') return run(() => setLinkWait(resId, stepId, t.dataset.target, t.dataset.field, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
+  if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-owners') return run(() => {
     const res = (project().resources || []).find((r) => String(r.id) === String(resId)); const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
