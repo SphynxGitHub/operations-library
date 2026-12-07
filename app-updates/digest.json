@@ -1,6 +1,14 @@
 {
-  "updatedAt": "2026-12-07T10:23:03Z",
+  "updatedAt": "2026-12-07T18:39:58Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-01",
+      "summary": "Claude Design now lives inside Claude itself, and the separate claude.ai/design site closes on December 14, so any projects there should be moved or downloaded before then.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-07"
+    },
     {
       "app": "Google Workspace",
       "kind": "feature",
