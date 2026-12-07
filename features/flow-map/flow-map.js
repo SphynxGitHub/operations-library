@@ -455,7 +455,7 @@ function treeBody(route, ctx) {
       const dest = c.res ? placeOf(c.res.id) : '';
       const inner = c.tag && dest ? `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues in ${esc(wfLabel(dest))}</span>` : `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues to ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}${c.tag ? '<span style="display:block;font-size:11px;font-weight:600;margin-top:2px;">Not on the map yet.</span>' : ''}</span>`;
       const boxCss = `width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font:inherit;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;`;
-      const box = c.tag && dest && c.res ? `<button type="button" data-fm2="jump-route" data-wf="${esc(dest)}" data-res="${esc(c.res.id)}" style="${boxCss}cursor:pointer;">${inner}</button>` : `<div style="${boxCss}">${inner}</div>`;
+      const box = c.tag && dest && c.res ? `<button type="button" data-fm2="jump-route" data-wf="${esc(dest)}" data-res="${esc(c.res.id)}" data-tagout="${esc(`${route.wf.id}|${route.res.id}|${n.step.id}`)}" style="${boxCss}cursor:pointer;">${inner}</button>` : `<div style="${boxCss}">${inner}</div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
         ? `<div class="fm2t-kid">${lab(c.rule, c.targetId)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
@@ -547,7 +547,7 @@ function treeHead(r, nested, folded) {
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
     ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
-    ${nested ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
+    ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
 }
@@ -2101,8 +2101,12 @@ function onClick(ev) {
     const w = (project().workflows || []).find((x) => String(x.id) === String(el.dataset.wf)); if (!w) return;
     S.stage = String(w.stageId); S.sel = null; if (S.view !== 'steps') S.view = 'steps'; draw();
     const a = document.getElementById(`fm2-route-${el.dataset.wf}-${el.dataset.res}`) || document.getElementById('fm2-wf-' + el.dataset.wf);
-    if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start', inline: 'center' });
-    flash(a);
+    // land on the matching tag-out marker at the other end, not on the stage or resource header
+    const q = (attr, v) => Array.from(document.querySelectorAll(`[${attr}]`)).find((n) => n.getAttribute(attr) === v);
+    const mark = el.dataset.tagout ? q('data-tagin', el.dataset.tagout) : el.dataset.tagin ? q('data-tagout', el.dataset.tagin) : null;
+    const goal = mark || a;
+    if (goal && goal.scrollIntoView) goal.scrollIntoView({ block: mark ? 'center' : 'start', inline: 'center' });
+    flash(goal);
     return;
   }
   if (kind === 'jump') {
