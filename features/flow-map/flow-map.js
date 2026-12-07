@@ -256,7 +256,7 @@ function cardChips(route, st) {
 function treeCard(route, st, others, apps, owners) {
   const on = isSel(route, st.id);
   const hit = !!(_followKeys && _followKeys.has(`${route.res.id}|${st.id}`));
-  return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"
+  return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"${route.via ? ` data-via-res="${esc(route.via.resId)}" data-via-step="${esc(route.via.stepId)}" data-via-target="${esc(route.via.targetId)}"` : ''}
       style="box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:8px;border:${on ? '2px solid var(--accent)' : hit ? '2px solid #b7791f' : '1px solid #b7c3cc'};background:${on ? '#e6f4fb' : hit ? '#fff4d6' : '#ffffff'};color:#14212b;font-size:12px;line-height:15px;overflow-wrap:anywhere;">
     ${apps.length ? `<div style="font-size:11px;color:#4a5a68;">${apps.map(esc).join(' &middot; ')}</div>` : ''}
     <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? ICON('flag', 12) : ''}<span>${esc(st.name || 'Untitled step')}</span></div>
@@ -413,9 +413,9 @@ function treeBody(route, ctx) {
       const gk = target ? `${target.key}>${entryId}` : '';
       let next = null;
       if (target && !ctx.active.has(gk)) {
-        if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = target; ctx.drawn.add(target.key); }
+        if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = { ...target, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } }; ctx.drawn.add(target.key); }
         else {
-          next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off };
+          next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } };
           if (partial) { next.scope = new Set([entryId, ...stepsAfter(rt.res, entryId)]); next.entry = rt.step; }
           ctx.touched.add(target.key);
         }
@@ -669,6 +669,8 @@ function panelHtml(model) {
     ${crumb(st.name || '')}
     <div style="font-size:11px;opacity:.75;overflow-wrap:anywhere;">${esc(resName(res))}</div>
     <button type="button" data-fm2="back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Back to route</button>
+    ${(() => { const v = S.sel.via; if (!v) return ''; const vr = (project().resources || []).find((r) => String(r.id) === String(v.resId)); const vs = vr && (vr.steps || []).find((x) => String(x.id) === String(v.stepId)); if (!vs) return '';
+      return `<div style="padding:12px;border:1px solid #b7791f;border-radius:10px;background:#fff4d6;color:#4a3000;display:flex;flex-direction:column;gap:8px;font-size:12px;"><div>This step is drawn through the link from <b>${esc(resName(vr))} &rsaquo; ${esc(vs.name || 'Untitled step')}</b>. Which paths show here is set on that link, so each place this route appears can show different paths.</div><button type="button" data-fm2="via-open" style="${BTN}align-self:flex-start;">Choose the paths shown here</button></div>`; })()}
     <label for="fm2-name" style="${LBL}">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
     <label for="fm2-owners" style="${LBL}">Responsible party</label>
@@ -2134,6 +2136,10 @@ function onClick(ev) {
   if (kind === 'fold') { S.fold[el.dataset.key] = !S.fold[el.dataset.key]; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
   if (kind === 'add-link') { S.picker = { mode: 'link', wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, query: '' }; S.notice = ''; return draw(); }
+  if (kind === 'via-open') {   // from a step inside a copy to the link that draws this copy, where its paths are chosen
+    const v = S.sel && S.sel.via; if (!v) return;
+    S.sel = { wfId: S.sel.wfId, resId: v.resId, stepId: v.stepId, via: null }; S.openUI = { ...(S.openUI || {}), [`more|${v.stepId}|${v.targetId}`]: true }; return draw();
+  }
   if (kind === 'link-cut') {
     const { wf: wfId, res: resId, target } = el.dataset; const include = !!el.checked;
     return run(async () => { await setLinkIncluded(wfId, resId, target, include); });
@@ -2251,7 +2257,7 @@ function onClick(ev) {
   if (kind === 'tl-time-close') { S.tlTiming = null; S.error = ''; return draw(); }
   if (kind === 'tl-time-bg') { if (ev.target === el) { S.tlTiming = null; draw(); } return; }
   if (kind === 'tl-amount-clear') return run(() => setLinkWait(el.dataset.res, el.dataset.from, el.dataset.target, 'value', ''));
-  if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step }; S.confirmRemove = null; S.notice = ''; return draw(); }
+  if (kind === 'step') { S.sel = { wfId: el.dataset.wf, resId: el.dataset.res, stepId: el.dataset.step, via: el.dataset.viaRes ? { resId: el.dataset.viaRes, stepId: el.dataset.viaStep, targetId: el.dataset.viaTarget } : null }; S.confirmRemove = null; S.notice = ''; return draw(); }
   if (kind === 'back') { if (S.sel) S.sel.stepId = null; return draw(); }
   if (kind === 'empty') { if (ev.target && ev.target.closest && ev.target.closest('#fm2-itempop')) return; if (S.sel) { S.sel = null; S.confirmRemove = null; draw(); } return; }   // a click anywhere on the map that is not a route, step or button closes the panel
   if (kind === 'open-resource') { const f = OL().openResourceModal; if (typeof f !== 'function') return run(async () => { throw new Error('The full resource view is not available.'); }); return f(el.dataset.res); }
