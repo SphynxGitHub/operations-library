@@ -224,6 +224,14 @@ function buildTagIn(model) {
   }))));
 }
 // Where a resource sits on the map: the first workflow that holds it
+// Briefly light up a jumped-to spot, then fade it out slowly
+function flash(el) {
+  if (!el || !el.animate) return;
+  el.animate([
+    { backgroundColor: 'rgba(250,204,21,0.75)', boxShadow: '0 0 0 6px rgba(250,204,21,0.55)' },
+    { backgroundColor: 'rgba(250,204,21,0.75)', boxShadow: '0 0 0 6px rgba(250,204,21,0.55)', offset: 0.35 },
+    { backgroundColor: 'rgba(250,204,21,0)', boxShadow: '0 0 0 6px rgba(250,204,21,0)' }], { duration: 2600, easing: 'ease-out' });
+}
 function placeOf(resId) { const w = (project().workflows || []).find((x) => (x.resourceIds || []).some((i) => String(i) === String(resId))); return w ? String(w.id) : ''; }
 // The data a step handles: what is tagged on it, plus what is tagged on the forms and other library items attached to it.
 function tagsWithRefs(st) {
@@ -445,7 +453,7 @@ function treeBody(route, ctx) {
       let nextHtml = '';
       if (next) { ctx.active.add(gk); nextHtml = routeFrame(next, ctx, true); ctx.active.delete(gk); }
       const dest = c.res ? placeOf(c.res.id) : '';
-      const inner = `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues to ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}${c.tag ? `<span style="display:block;font-size:11px;font-weight:600;margin-top:2px;">${dest ? `In ${esc(wfLabel(dest))}. Click to go there.` : 'Not on the map yet.'}</span>` : ''}</span>`;
+      const inner = c.tag && dest ? `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues in ${esc(wfLabel(dest))}</span>` : `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues to ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}${c.tag ? '<span style="display:block;font-size:11px;font-weight:600;margin-top:2px;">Not on the map yet.</span>' : ''}</span>`;
       const boxCss = `width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font:inherit;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;`;
       const box = c.tag && dest && c.res ? `<button type="button" data-fm2="jump-route" data-wf="${esc(dest)}" data-res="${esc(c.res.id)}" style="${boxCss}cursor:pointer;">${inner}</button>` : `<div style="${boxCss}">${inner}</div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
@@ -539,7 +547,7 @@ function treeHead(r, nested, folded) {
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
     ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
-    ${nested ? '' : (_tagIn.get(String(r.res.id)) || []).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))} &rsaquo; ${esc(resName(x.res))} &rsaquo; ${esc(x.step.name || 'Untitled step')}</button>`).join('')}
+    ${nested ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
 }
@@ -2094,12 +2102,13 @@ function onClick(ev) {
     S.stage = String(w.stageId); S.sel = null; if (S.view !== 'steps') S.view = 'steps'; draw();
     const a = document.getElementById(`fm2-route-${el.dataset.wf}-${el.dataset.res}`) || document.getElementById('fm2-wf-' + el.dataset.wf);
     if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start', inline: 'center' });
+    flash(a);
     return;
   }
   if (kind === 'jump') {
     const w = (project().workflows || []).find((x) => String(x.id) === String(el.dataset.wf)); if (!w) return;
     S.stage = String(w.stageId); S.sel = null; draw();
-    const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' });
+    const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' }); flash(a);
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets', 'showFrames'].includes(k)) return; S[k] = !S[k]; try { if (k === 'showData') localStorage.setItem('fm2_show_data', S[k] ? '1' : '0'); } catch (e) { /* kept for this visit only */ } return draw(); }
