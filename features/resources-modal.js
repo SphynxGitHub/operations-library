@@ -50,6 +50,16 @@ if (!document.getElementById('res-modal-style')) {
 // A resource's own status: Pending, In Process, Built or In Review (core/resource-status.js). Pending when it is
 // created; In Process / Built / In Review follow its requests and tasks automatically, and can also be set by hand.
 // This is separate from the request's own Do Now / Do Later / Don't Do / Done and from task statuses.
+// Roles that can send an email: the standing ones plus this project's own roles.
+OL._emailRoleChoices = function (client) {
+    const base = [
+        { id: 'any-team', name: 'Any Team Member' }, { id: 'all-client', name: 'Any Client' }, { id: 'role-client-1', name: 'Client 1' },
+        { id: 'role-client-2', name: 'Client 2' }, { id: 'role-coi', name: 'COI' }, { id: 'role-sphynx', name: 'Sphynx' }
+    ];
+    const mine = (OL.roleRows && client ? OL.roleRows(client) : (client?.projectData?.roles || [])).map(r => ({ id: r.id, name: r.name })).filter(r => r.id && r.name);
+    return base.concat(mine.filter(r => !base.some(b => b.id === r.id)));
+};
+
 OL.openEditResourceStatusDropdown = function(event, resourceId) {
     const data = OL.getCurrentProjectData();
     const res = data?.resources?.find(r => String(r.id) === String(resourceId));
@@ -1157,6 +1167,9 @@ export function openResourceModal(targetId, draftObj = null) {
                                 <option value="">Select Sender...</option>
                                 ${(client?.projectData?.teamMembers || []).length ? `<optgroup label="Team">${(client?.projectData?.teamMembers || []).map(m => `
                                     <option value="${m.id}" ${res.emailFrom === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}
+                                <optgroup label="Role">
+                                    ${(OL._emailRoleChoices ? OL._emailRoleChoices(client) : []).map(r => `<option value="role:${esc(r.id)}" ${res.emailFrom === 'role:' + r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+                                </optgroup>
                                 <optgroup label="Application">
                                     <option value="app" ${res.emailFrom === 'app' ? 'selected' : ''}>${esc(res.appName || 'The primary app')}${res.appName ? ' (sent by the app)' : ' (set a primary app first)'}</option>
                                 </optgroup>
@@ -2907,7 +2920,8 @@ export function previewEmailTemplate(resId) {
     // 🚀 NEW LOGIC: Pull signature from the selected Team Member
     const team = client?.projectData?.teamMembers || [];
     const sender = team.find(m => m.id === res.emailFrom);
-    const fromLabel = sender ? sender.name : (res.emailFrom === 'app' ? (res.appName || 'The app') : (res.emailFrom === 'custom' ? (res.emailFromCustom || 'Custom sender') : ''));
+    const roleFrom = String(res.emailFrom || '').startsWith('role:') ? (OL._emailRoleChoices ? OL._emailRoleChoices(client) : []).find(r => 'role:' + r.id === res.emailFrom) : null;
+    const fromLabel = sender ? sender.name : roleFrom ? roleFrom.name : (res.emailFrom === 'app' ? (res.appName || 'The app') : (res.emailFrom === 'custom' ? (res.emailFromCustom || 'Custom sender') : ''));
     const toMember = String(res.emailToType || '').startsWith('tm:') ? team.find(m => m.id === String(res.emailToType).slice(3)) : null;
     const toLabel = toMember ? toMember.name : (res.emailToType === 'custom' ? (res.emailToCustom || 'Custom recipient') : (res.emailToType || 'Recipient'));
     const signatureContent = !sender && fromLabel ? '' : sender?.signature 
