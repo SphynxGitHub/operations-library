@@ -695,7 +695,16 @@ function panelHtml(model) {
           ${l.cross ? `<button type="button" data-fm2="remove-link" data-target="${esc(l.targetId)}" aria-label="Remove this link" style="${BTN}padding:3px 7px;">${ICON('x', 12)}</button>` : ''}</div>
         <div style="display:flex;flex-direction:column;gap:5px;"><label for="fm2-rule-${esc(l.targetId)}" style="${LBL}">Condition (optional)</label>
           <input id="fm2-rule-${esc(l.targetId)}" type="text" data-fm2="link-rule" data-target="${esc(l.targetId)}" value="${esc(l.rule || '')}" ${locked ? 'readonly' : ''} placeholder="${locked ? 'Set by Zapier' : 'For example: Moving forward'}" style="${FIELD}${locked ? 'opacity:.7;' : ''}"></div>
-        ${l.cross || !l.step ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Show what follows on this route</label>`}
+        ${l.cross || !l.step ? '' : (() => {
+          // Inside a copy of a route, what shows is also cut by the link that draws the copy, so the box reads and sets that link's paths.
+          const v = S.sel && S.sel.via; const vr = v && (project().resources || []).find((r) => String(r.id) === String(v.resId)); const vs = vr && (vr.steps || []).find((x) => String(x.id) === String(v.stepId));
+          const vl = vs && outLinks(vr, vs).find((x) => String(x.targetId) === String(v.targetId));
+          if (vl) {
+            const off = new Set((vl.off || []).map(String)); const on = !off.has(String(l.step.id)) && !manualHidden(route).has(String(l.step.id));
+            return `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut-via" data-src-res="${esc(v.resId)}" data-src-step="${esc(v.stepId)}" data-via-target="${esc(v.targetId)}" data-path="${esc(`${st.id}>${l.step.id}`)}" ${on ? 'checked' : ''}> Show what follows in this copy</label>`;
+          }
+          return `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-cut" data-wf="${esc(route.wf.id)}" data-res="${esc(res.id)}" data-target="${esc(l.targetId)}" ${manualHidden(route).has(String(l.step.id)) ? '' : 'checked'}> Show what follows on this route</label>`;
+        })()}
         ${(() => {
           const anchored = !!l.delayAnchor;
           const sel = (field, opts, cur, label) => `<select data-fm2="link-wait" data-field="${field}" data-target="${esc(l.targetId)}" aria-label="${label}" style="${FIELD}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -2140,6 +2149,7 @@ function onClick(ev) {
     const v = S.sel && S.sel.via; if (!v) return;
     S.sel = { wfId: S.sel.wfId, resId: v.resId, stepId: v.stepId, via: null }; S.openUI = { ...(S.openUI || {}), [`more|${v.stepId}|${v.targetId}`]: true }; return draw();
   }
+  if (kind === 'link-cut-via') { const d = el.dataset; return run(() => setLinkPaths(d.srcRes, d.srcStep, d.viaTarget, d.path, 'toggle')); }
   if (kind === 'link-cut') {
     const { wf: wfId, res: resId, target } = el.dataset; const include = !!el.checked;
     return run(async () => { await setLinkIncluded(wfId, resId, target, include); });
