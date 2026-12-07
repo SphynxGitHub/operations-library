@@ -425,7 +425,7 @@ function treeBody(route, ctx) {
       const ref = String(l.targetId); const k = refSplitFn(ref); if (k < 0 || ref.substring(0, k) !== String(route.res.id)) return;
       const to = moved.get(ref.substring(k + 1)); if (!to) return;
       const rl = String(l.rule || '').trim();
-      kids.push(`<div class="fm2t-kid">${lab(rl, l.targetId)}<button type="button" data-fm2="jump" data-wf="${esc(to)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
+      kids.push(`<div class="fm2t-kid">${lab(rl, l.targetId)}<button type="button" data-fm2="jump" data-wf="${esc(to)}" data-splitout="${esc(`${route.wf.id}|${route.res.id}`)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
     });
     outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
@@ -546,7 +546,7 @@ function treeHead(r, nested, folded) {
     <div role="button" tabindex="0" data-fm2="route" data-wf="${esc(r.wf.id)}" data-res="${esc(r.res.id)}" style="cursor:pointer;max-width:240px;text-align:center;padding:4px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.18);' : ''}">
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
-    ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
+    ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" data-splitin="${esc(`${from.id}|${r.res.id}`)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
     ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
@@ -2112,7 +2112,11 @@ function onClick(ev) {
   if (kind === 'jump') {
     const w = (project().workflows || []).find((x) => String(x.id) === String(el.dataset.wf)); if (!w) return;
     S.stage = String(w.stageId); S.sel = null; draw();
-    const a = document.getElementById('fm2-wf-' + el.dataset.wf); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'start' }); flash(a);
+    const q = (attr, v) => Array.from(document.querySelectorAll(`[${attr}]`)).find((n) => n.getAttribute(attr) === v);
+    const mark = el.dataset.splitout ? q('data-splitin', el.dataset.splitout) : el.dataset.splitin ? q('data-splitout', el.dataset.splitin) : null;
+    const a = mark || document.getElementById('fm2-wf-' + el.dataset.wf);
+    if (a && a.scrollIntoView) a.scrollIntoView({ block: mark ? 'center' : 'start', inline: 'center' });
+    flash(a);
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets', 'showFrames'].includes(k)) return; S[k] = !S[k]; try { if (k === 'showData') localStorage.setItem('fm2_show_data', S[k] ? '1' : '0'); } catch (e) { /* kept for this visit only */ } return draw(); }
