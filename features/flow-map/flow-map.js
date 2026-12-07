@@ -210,6 +210,13 @@ const isSel = (route, stepId) => S.sel && S.sel.wfId === String(route.wf.id) && 
 
 // A step card as the mock-up draws it: the app in small type above the name, the people below.
 let _followKeys = null, _followName = '';
+// The data a step handles: what is tagged on it, plus what is tagged on the forms and other library items attached to it.
+function tagsWithRefs(st) {
+  const d = project(); const names = new Map(tagsOf(st).map((t) => [t, '']));
+  const ids = new Set(); (st.links || []).forEach((l) => l && l.id && ids.add(String(l.id))); assetsOf(st).forEach((c) => { const i = c.libId || c.id; if (i) ids.add(String(i)); });
+  ids.forEach((id) => { const lib = (d.resources || []).find((r) => String(r.id) === id); if (!lib) return; (lib.steps || []).forEach((x) => tagsOf(x).forEach((t) => { if (!names.has(t)) names.set(t, lib.name || ''); })); });
+  return names;   // tag -> the attached item it comes from ('' when tagged on the step itself)
+}
 // What a step references (forms, emails, documents saved on it) and the data it handles, drawn as small chips on its card.
 function stepRefs(st) {
   const d = project(), seen = new Set(), out = [];
@@ -244,10 +251,10 @@ function cardChips(route, st) {
   if (S.showAssets) stepRefs(st).forEach((r) => chips.push({ t: r.label, tip: `${r.kind}: ${r.label}`, bd: '#5b6fb0', bg: '#eef1fb', fg: '#26356b' }));
   countChips(st).forEach((c) => chips.push({ ...c, pop: true }));   // clicking one opens the questions / actions / notes window
   const names = new Set();
-  if (S.showData) tagsOf(st).forEach((t) => names.add(t));
+  const dataFrom = new Map(); if (S.showData) tagsWithRefs(st).forEach((from, t) => { names.add(t); dataFrom.set(t, from); });
   if (_followKeys && _followKeys.has(`${route.res.id}|${st.id}`) && _followName) names.add(_followName);
   // data tags get their own room, so references and counts cannot push them out of sight
-  const dataChips = [...names].map((t) => ({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
+  const dataChips = [...names].map((t) => ({ t, tip: dataFrom.get(t) ? `Data: ${t}, from ${dataFrom.get(t)}` : `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
   const DATA_LIM = 6;
   if (!chips.length && !dataChips.length) return '';
   const shown = chips.slice(0, lim).concat(dataChips.slice(0, DATA_LIM)), more = (chips.length - Math.min(chips.length, lim)) + Math.max(0, dataChips.length - DATA_LIM);
@@ -1058,7 +1065,7 @@ function drawCurves() {
 
 function draw() {
   _same = null;
-  try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; _followName = fe ? fe.name : ''; } catch (e) { _followKeys = null; }
+  try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; if (fe && _followKeys) (project().resources || []).forEach((r) => (r.steps || []).forEach((x) => { if (x && !x.isArchived && tagsWithRefs(x).has(fe.name)) _followKeys.add(`${r.id}|${x.id}`); })); _followName = fe ? fe.name : ''; } catch (e) { _followKeys = null; }
   const root = document.getElementById(ROOT_ID);
   if (!root) return;
   let model;
