@@ -246,9 +246,11 @@ function cardChips(route, st) {
   const names = new Set();
   if (S.showData) tagsOf(st).forEach((t) => names.add(t));
   if (_followKeys && _followKeys.has(`${route.res.id}|${st.id}`) && _followName) names.add(_followName);
-  names.forEach((t) => chips.push({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
-  if (!chips.length) return '';
-  const shown = chips.slice(0, lim), more = chips.length - shown.length;
+  // data tags get their own room, so references and counts cannot push them out of sight
+  const dataChips = [...names].map((t) => ({ t, tip: `Data: ${t}`, bd: '#e0b84a', bg: '#fff7d6', fg: '#6b4000' }));
+  const DATA_LIM = 6;
+  if (!chips.length && !dataChips.length) return '';
+  const shown = chips.slice(0, lim).concat(dataChips.slice(0, DATA_LIM)), more = (chips.length - Math.min(chips.length, lim)) + Math.max(0, dataChips.length - DATA_LIM);
   return `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${shown.map((c) => `<${c.btn ? `button type="button" data-fm2="ver-toggle" data-g="${esc(c.btn)}"` : c.pop ? `button type="button" data-fm2="item-pop" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" aria-label="${esc(c.tip)}. Click to open."` : 'span'} title="${esc(c.tip)}${c.pop ? '. Click to open.' : ''}" style="${c.btn || c.pop ? 'cursor:pointer;font:inherit;font-size:10px;' : ''}display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};overflow-wrap:anywhere;max-width:100%;">${esc(c.t)}</${c.btn || c.pop ? 'button' : 'span'}>`).join('')}${more > 0 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${more} more</span>` : ''}</div>`;
 }
 function treeCard(route, st, others, apps, owners) {
