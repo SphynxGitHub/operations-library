@@ -415,7 +415,7 @@ function treeBody(route, ctx) {
     const forks = n.kids.length + crossHere + movedHere > 1;
     // Two or more paths that each end by continuing into the same resource: draw that resource once, centred under them, and join
     // the last step of every path to it, instead of repeating it or tagging it out.
-    const own = new Map(); let merged = false;
+    const own = new Map(); let merged = false; const seenTargets = new Set();
     if (forks && n.kids.length > 1) {
       const found = new Map();   // target key -> { target, gk, entry link, branches:Set, tails:[{stepId, targetId}] }
       n.kids.forEach((k, bi) => {
@@ -483,6 +483,9 @@ function treeBody(route, ctx) {
       const partial = !!(entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown));
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
+      // two links from one step into the same place (one of them through a step hidden on the map) draw it once
+      const dk = target ? `${target.key}|${partial ? entryId : ''}|${c.tag ? 't' : ''}` : '';
+      if (dk) { if (seenTargets.has(dk)) return; seenTargets.add(dk); }
       const mdest = target ? mDest(c, route.wf.id) : ''; const mg = target && ctx.merge && ctx.merge.get(mdest === String(route.wf.id) ? target.key : `${target.key}|${mdest}`);
       if (mg && !partial && !off.size && !c.tag && ((mg.tails && mg.tails.has(String(n.step.id))) || (mg.tailKeys && mg.tailKeys.has(`${route.res.id}|${n.step.id}`)))) {
         merged = true;   // keep the path's name under the step, then the lines join below it
