@@ -334,7 +334,86 @@ export function updateAppMeta(appId, field, value) {
 };
 
 // RENDER APPS MODAL
+// The app window has two tabs: Details (everything it always showed) and Features (what the app can do, in the same
+// name / category / description form as the Analysis matrix features).
 export function renderAppModalInnerContent(app, client) {
+    const canTab = !String(app.id).startsWith('draft-');
+    const tab = canTab && OL._appTabs && OL._appTabs[app.id] === 'features' ? 'features' : 'details';
+    const strip = canTab ? `<div style="display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
+        ${[['details', 'Details'], ['features', 'Features']].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
+            style="padding:8px 2px;font-size:13px;cursor:pointer;border-bottom:2px solid ${tab === k ? 'var(--accent)' : 'transparent'};color:${tab === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${tab === k ? '600' : '400'};">${label}</div>`).join('')}</div>` : '';
+    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : renderAppDetailsContent(app, client));
+}
+OL.appTab = function (appId, tab) {
+    OL._appTabs = OL._appTabs || {};
+    OL._appTabs[appId] = tab;
+    openAppModal(appId);
+};
+
+// The features list belongs to the master app. A project's copy shows the master's list and cannot change it.
+function featureOwner(app) {
+    if (app.masterRefId) {
+        const m = (state.master.apps || []).find((a) => a.id === app.masterRefId);
+        if (!m) throw new Error('The master app this one is linked to could not be found.');
+        return { owner: m, readOnly: true };
+    }
+    return { owner: app, readOnly: false };
+}
+function renderAppFeaturesPane(app) {
+    const { owner, readOnly } = featureOwner(app);
+    const list = Array.isArray(owner.features) ? owner.features : [];
+    const cats = [...new Set(list.map((f) => f.category || 'General'))].sort((a, b) => a.localeCompare(b));
+    const allCats = [...new Set([...cats, ...(state.master.analyses || []).flatMap((a) => (a.features || []).map((f) => f.category)).filter(Boolean)])].sort();
+    const aid = esc(String(app.id));
+    const rows = cats.map((c) => `
+        <div style="margin-bottom:14px;">
+            <div class="tiny muted bold" style="text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;">${esc(c)}</div>
+            ${list.filter((f) => (f.category || 'General') === c).map((f) => `
+                <div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);">
+                    <div style="flex:1;min-width:0;"><div style="font-size:13px;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
+                    ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
+                </div>`).join('')}
+        </div>`).join('');
+    return `
+        ${readOnly ? '<div class="tiny muted" style="margin-bottom:10px;">These come from the Master Vault app. Edit them there.</div>' : ''}
+        ${rows || '<div class="tiny muted" style="margin-bottom:12px;">No features listed yet.</div>'}
+        ${readOnly ? '' : `
+        <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:8px;">
+            <input id="app-feat-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Feature name">
+            <input id="app-feat-cat" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Category" list="app-feat-cats">
+        </div>
+        <datalist id="app-feat-cats">${allCats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+        <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>`}`;
+}
+function appForFeatures(appId) {
+    const client = getActiveClient();
+    const app = (state.master.apps || []).find((a) => String(a.id) === String(appId)) || (client?.projectData?.localApps || []).find((a) => String(a.id) === String(appId));
+    if (!app) throw new Error('That app could not be found.');
+    return app;
+}
+OL.addAppFeature = async function (appId) {
+    const name = document.getElementById('app-feat-name')?.value.trim();
+    if (!name) { alert('Give the feature a name.'); return; }
+    const category = document.getElementById('app-feat-cat')?.value.trim() || 'General';
+    const description = document.getElementById('app-feat-desc')?.value.trim() || '';
+    const { owner, readOnly } = featureOwner(appForFeatures(appId));
+    if (readOnly) { alert('Edit this in the Master Vault.'); return; }
+    if ((owner.features || []).some((f) => String(f.name).toLowerCase() === name.toLowerCase() && (f.category || 'General') === category)) { alert('That feature is already listed.'); return; }
+    await updateAndSync(() => {
+        if (!Array.isArray(owner.features)) owner.features = [];
+        owner.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description });
+    });
+    openAppModal(appId);
+};
+OL.removeAppFeature = async function (appId, featId) {
+    const { owner, readOnly } = featureOwner(appForFeatures(appId));
+    if (readOnly) { alert('Edit this in the Master Vault.'); return; }
+    await updateAndSync(() => { owner.features = (owner.features || []).filter((f) => String(f.id) !== String(featId)); });
+    openAppModal(appId);
+};
+
+function renderAppDetailsContent(app, client) {
     const isVaultRoute = window.location.hash.startsWith('#/vault');
     const isLinkedToMaster = !!app.masterRefId;
     const linkedGuides = (OL.masterGuidesFor ? OL.masterGuidesFor(client) : (state.master.howToLibrary || [])).filter(ht => (ht.appIds || []).includes(app.id));

@@ -454,7 +454,7 @@ OL.dashUpdateToIntel = (idx) => {
     OL.openIntelModal(null, {
         kind: 'note', title: `${name}: ${String(i.summary || '').split(/(?<=[.!?])\s/)[0].slice(0, 110)}`,
         details: [i.summary, i.sourceUrl ? `Source: ${i.sourceUrl}` : '', i.date ? `Date: ${i.date}` : ''].filter(Boolean).join('\n\n'),
-        apps: allApps,
+        apps: allApps, extract: true,
         source_type: 'manual', source_id: `appupdate:${updKey(i)}`,
     });
 };

@@ -8,7 +8,8 @@
 //   - an error in Error Tracking                    -> "Save as intel", prefilled from the error
 // Every failed database call is shown to the person; nothing reports success it did not get.
 
-import { db, state, esc } from '../core/data.js';
+import { db, state, esc, updateAndSync } from '../core/data.js';
+import { runAi } from '../core/ai-client.js';
 
 const KINDS = [
     { key: 'gotcha',         label: 'Gotcha',         icon: 'alert-triangle', color: '#f59e0b' },
@@ -203,6 +204,7 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
                         <label class="tiny muted bold">Other apps (not in the library), comma separated</label>
                         <input type="text" id="intel-other-apps" class="modal-input tiny" style="width:100%; box-sizing:border-box;" value="${esc(others.join(', '))}" placeholder="e.g. Orion, Practifi">
                     </div>
+                    ${existing ? '' : '<div id="intel-extra" style="margin-top:14px; border-top:1px solid var(--line); padding-top:10px;"></div>'}
                 </div>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
@@ -213,7 +215,105 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
     window.openModal(html);
     if (window.lucide) lucide.createIcons();
     OL.sortIntelApps();
+    if (!existing) OL.startIntelExtra(e);
 };
+
+// ---------- Features and Automation Capabilities suggested from an app update ----------
+// Shown for a new entry. When it comes from an app update the AI reads the update and ticks what it finds; the person edits, then
+// the ticked ones are added to the chosen Master app when the intel is saved.
+const CAP_TYPES = ['Trigger', 'Action', 'Search'];
+OL.startIntelExtra = async function(prefill) {
+    OL._intelExtra = { features: [], caps: [], appId: '', status: '' };
+    const primary = entryApps(prefill || {}).map((a) => (a.id ? (state.master?.apps || []).find((m) => String(m.id) === String(a.id)) : null)).find(Boolean);
+    if (primary) OL._intelExtra.appId = primary.id;
+    if (prefill && prefill.extract && primary) {
+        OL._intelExtra.status = 'Reading the update for features and automation capabilities...';
+        OL.renderIntelExtra();
+        const r = await runAi('app_intel_extract', {
+            app: primary.name,
+            update: [prefill.title, prefill.details].filter(Boolean).join('\n\n'),
+            existingFeatures: (primary.features || []).map((f) => f.name),
+            existingCapabilities: (primary.capabilities || []).map((c) => c.name),
+        }, { sourceKind: 'app_update', sourceId: String(OL._intelSource?.source_id || '') });
+        if (!document.getElementById('intel-extra')) return;   // the window was closed while it worked
+        const st = OL._intelExtra;
+        if (r.off) st.status = 'Turn on "App update features" in the AI panel to have these suggested for you. You can still add them by hand.';
+        else if (!r.ok || r.shadow) st.status = `The AI could not suggest any (${r.error || 'it is in shadow mode'}). You can add them by hand.`;
+        else {
+            st.status = '';
+            (Array.isArray(r.result?.features) ? r.result.features : []).forEach((f) => { if (f && f.name) st.features.push({ on: true, name: String(f.name), category: String(f.category || 'General'), description: String(f.description || '') }); });
+            (Array.isArray(r.result?.capabilities) ? r.result.capabilities : []).forEach((c) => { if (c && c.name) st.caps.push({ on: true, name: String(c.name), type: CAP_TYPES.includes(c.type) ? c.type : 'Action' }); });
+            if (!st.features.length && !st.caps.length) st.status = 'Nothing new to add to the app from this update.';
+        }
+    }
+    OL.renderIntelExtra();
+};
+OL.renderIntelExtra = function() {
+    const el = document.getElementById('intel-extra');
+    const st = OL._intelExtra;
+    if (!el || !st) return;
+    const apps = masterApps();
+    const featRow = (f, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+        <input type="checkbox" ${f.on ? 'checked' : ''} onchange="OL._intelExtra.features[${i}].on=this.checked">
+        <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(f.name)}" onchange="OL._intelExtra.features[${i}].name=this.value" title="${esc(f.description)}">
+        <input class="modal-input tiny" style="flex:1;min-width:0;" value="${esc(f.category)}" onchange="OL._intelExtra.features[${i}].category=this.value"></div>`;
+    const capRow = (c, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+        <input type="checkbox" ${c.on ? 'checked' : ''} onchange="OL._intelExtra.caps[${i}].on=this.checked">
+        <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(c.name)}" onchange="OL._intelExtra.caps[${i}].name=this.value">
+        <select class="modal-input tiny" style="flex:1;min-width:0;" onchange="OL._intelExtra.caps[${i}].type=this.value">${CAP_TYPES.map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+    el.innerHTML = `
+        <label class="tiny muted bold">Add to the app's Features and Automation Capabilities</label>
+        <select class="modal-input tiny" style="width:100%;margin:4px 0 6px;" onchange="OL._intelExtra.appId=this.value">
+            <option value="">Do not add to an app</option>
+            ${apps.map((a) => `<option value="${esc(a.id)}" ${String(a.id) === String(st.appId) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+        </select>
+        ${st.status ? `<div class="tiny muted" style="margin-bottom:6px;">${esc(st.status)}</div>` : ''}
+        <div class="tiny muted bold" style="margin-top:4px;">Features</div>
+        ${st.features.map(featRow).join('') || '<div class="tiny muted">None.</div>'}
+        <div style="display:flex;gap:6px;margin:4px 0 8px;"><input id="intel-new-feat" class="modal-input tiny" style="flex:2;min-width:0;" placeholder="Add a feature"><input id="intel-new-feat-cat" class="modal-input tiny" style="flex:1;min-width:0;" placeholder="Category"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('feat')">Add</button></div>
+        <div class="tiny muted bold">Automation capabilities</div>
+        ${st.caps.map(capRow).join('') || '<div class="tiny muted">None.</div>'}
+        <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger, action or search"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
+};
+OL.addIntelExtra = function(kind) {
+    const st = OL._intelExtra; if (!st) return;
+    if (kind === 'feat') {
+        const n = document.getElementById('intel-new-feat')?.value.trim(); if (!n) return;
+        st.features.push({ on: true, name: n, category: document.getElementById('intel-new-feat-cat')?.value.trim() || 'General', description: '' });
+    } else {
+        const n = document.getElementById('intel-new-cap')?.value.trim(); if (!n) return;
+        st.caps.push({ on: true, name: n, type: 'Action' });
+    }
+    OL.renderIntelExtra();
+};
+// Adds the ticked ones to the chosen Master app, skipping any it already has. Throws if the app is gone.
+async function applyIntelExtra() {
+    const st = OL._intelExtra;
+    if (!st || !st.appId) return 0;
+    const feats = st.features.filter((f) => f.on && String(f.name).trim());
+    const caps = st.caps.filter((c) => c.on && String(c.name).trim());
+    if (!feats.length && !caps.length) return 0;
+    const app = (state.master?.apps || []).find((a) => String(a.id) === String(st.appId));
+    if (!app) throw new Error('The app to add features to could not be found in the Master Apps library.');
+    let added = 0;
+    await updateAndSync(() => {
+        if (!Array.isArray(app.features)) app.features = [];
+        if (!Array.isArray(app.capabilities)) app.capabilities = [];
+        feats.forEach((f) => {
+            const name = f.name.trim(), category = (f.category || 'General').trim() || 'General';
+            if (app.features.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && (x.category || 'General') === category)) return;
+            app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '' });
+            added++;
+        });
+        caps.forEach((c) => {
+            const name = c.name.trim();
+            if (app.capabilities.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && x.type === c.type)) return;
+            app.capabilities.push({ name, type: c.type });
+            added++;
+        });
+    });
+    return added;
+}
 
 // Ticked apps first (so they are easy to see and untick), the rest alphabetical as in the library.
 OL.sortIntelApps = function() {
@@ -268,6 +368,10 @@ OL.saveIntel = async function() {
     const i = rows.findIndex((r) => String(r.id) === String(row2.id));
     if (i >= 0) rows[i] = row2; else rows.unshift(row2);
     if (typeof OL.showToast === 'function') OL.showToast(OL._intelEditId ? 'Intel updated' : 'Intel added');
+    if (!OL._intelEditId) {
+        try { const n = await applyIntelExtra(); if (n && typeof OL.showToast === 'function') OL.showToast(`${n} added to the app`); }
+        catch (e) { console.error(e); alert(`The intel was saved, but adding to the app failed: ${e.message}`); }
+    }
     if (!OL._intelEditId && typeof OL.onIntelSaved === 'function') { try { await OL.onIntelSaved(row2, OL._intelSource); } catch (e) { console.error(e); } }
     OL.closeIntelModal();
     if (location.hash.startsWith('#/business/intel')) OL._paintIntelLibrary();
