@@ -196,7 +196,7 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
                     <div id="intel-app-list" style="max-height:min(52vh, 480px); overflow-y:auto; border:1px solid var(--line); border-radius:6px; padding:6px;">
                         ${library.length ? library.map((a, idx) => `
                             <label data-name="${esc(String(a.name).toLowerCase())}" data-idx="${idx}" style="display:flex !important; align-items:center; gap:8px; padding:3px 4px; margin:0 !important; cursor:pointer; font-size:12px;">
-                                <input type="checkbox" class="intel-app-box" onchange="OL.sortIntelApps()" data-id="${esc(a.id)}" data-name="${esc(a.name)}" ${pickedKeys.has(`id:${a.id}`) || pickedKeys.has(`name:${String(a.name).trim().toLowerCase()}`) ? 'checked' : ''}>
+                                <input type="checkbox" class="intel-app-box" onchange="OL.intelAppTicked()" data-id="${esc(a.id)}" data-name="${esc(a.name)}" ${pickedKeys.has(`id:${a.id}`) || pickedKeys.has(`name:${String(a.name).trim().toLowerCase()}`) ? 'checked' : ''}>
                                 ${esc(a.name)}
                             </label>`).join('') : `<div class="tiny muted">No apps in the Master Apps library yet.</div>`}
                     </div>
@@ -224,7 +224,7 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
 // the ticked ones are added to the chosen Master app when the intel is saved.
 const CAP_TYPES = ['Trigger', 'Action', 'Search'];
 OL.startIntelExtra = async function(prefill) {
-    OL._intelExtra = { features: [], caps: [], appId: '', status: '' };
+    OL._intelExtra = { features: [], caps: [], appId: '', off: [], status: '' };
     const primary = entryApps(prefill || {}).map((a) => (a.id ? (state.master?.apps || []).find((m) => String(m.id) === String(a.id)) : null)).find(Boolean);
     if (primary) OL._intelExtra.appId = primary.id;
     if (prefill && prefill.extract && primary) {
@@ -255,8 +255,9 @@ OL.renderIntelExtra = function() {
     const st = OL._intelExtra;
     if (!el || !st) return;
     const apps = masterApps();
-    const target = (state.master?.apps || []).find((a) => String(a.id) === String(st.appId));
-    const tiers = target ? (target.pricingTiers || []).map((t) => t && t.name).filter(Boolean) : [];
+    const targets = intelTargetApps();
+    const target = targets.length ? targets[0] : null;
+    const tiers = [...new Set(targets.flatMap((a) => (a.pricingTiers || []).map((t) => t && t.name).filter(Boolean)))];
     const tierPick = (f, i) => tiers.length ? `<div class="tiny muted" style="margin:0 0 6px 22px;">Tiers (none = all): ${tiers.map((n) => `<label style="display:inline-flex !important;align-items:center;gap:3px;margin:0 8px 0 4px !important;"><input type="checkbox" ${(f.tiers || []).includes(n) ? 'checked' : ''} onchange="OL.setIntelFeatTier(${i}, this.dataset.t, this.checked)" data-t="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : '';
     const featRow = (f, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
         <input type="checkbox" ${f.on ? 'checked' : ''} onchange="OL._intelExtra.features[${i}].on=this.checked">
@@ -268,10 +269,8 @@ OL.renderIntelExtra = function() {
         <select class="modal-input tiny" style="flex:1;min-width:0;" onchange="OL._intelExtra.caps[${i}].type=this.value">${CAP_TYPES.map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
     el.innerHTML = `
         <label class="tiny muted bold">Add to the app's Features and Automation Capabilities</label>
-        <select class="modal-input tiny" style="width:100%;margin:4px 0 6px;" onchange="OL._intelExtra.appId=this.value; OL.renderIntelExtra()">
-            <option value="">Do not add to an app</option>
-            ${apps.map((a) => `<option value="${esc(a.id)}" ${String(a.id) === String(st.appId) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
-        </select>
+        <div class="tiny muted" style="margin:4px 0 6px;">Added to every app ticked in the list. Untick here to leave one out.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px;">${tickedMasterApps().map((a) => `<label style="display:inline-flex !important;align-items:center;gap:4px;margin:0 !important;font-size:12px;"><input type="checkbox" ${(st.off || []).includes(String(a.id)) ? '' : 'checked'} onchange="OL.toggleIntelTarget('${esc(String(a.id))}', this.checked)">${esc(a.name)}</label>`).join('') || '<span class="tiny muted">Tick an app from the Master Apps list first.</span>'}</div>
         ${st.status ? `<div class="tiny muted" style="margin-bottom:6px;">${esc(st.status)}</div>` : ''}
         <div class="tiny muted bold" style="margin-top:4px;">Features</div>
         ${st.features.map(featRow).join('') || '<div class="tiny muted">None.</div>'}
@@ -281,6 +280,23 @@ OL.renderIntelExtra = function() {
         ${st.caps.map(capRow).join('') || '<div class="tiny muted">None.</div>'}
         <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger, action or search"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
 };
+// The Master apps ticked in the list on the left, in the order they appear there.
+function tickedMasterApps() {
+    return [...document.querySelectorAll('.intel-app-box:checked')]
+        .map((b) => (state.master?.apps || []).find((a) => String(a.id) === String(b.dataset.id)))
+        .filter(Boolean);
+}
+function intelTargetApps() {
+    const off = (OL._intelExtra && OL._intelExtra.off) || [];
+    return tickedMasterApps().filter((a) => !off.includes(String(a.id)));
+}
+OL.toggleIntelTarget = function(id, on) {
+    const st = OL._intelExtra; if (!st) return;
+    st.off = (st.off || []).filter((x) => x !== String(id));
+    if (!on) st.off.push(String(id));
+    OL.renderIntelExtra();
+};
+OL.intelAppTicked = function() { OL.sortIntelApps(); OL.renderIntelExtra(); };
 OL.setIntelFeatTier = function(i, tier, on) {
     const f = OL._intelExtra && OL._intelExtra.features[i]; if (!f) return;
     f.tiers = (f.tiers || []).filter((t) => t !== tier);
@@ -297,33 +313,35 @@ OL.addIntelExtra = function(kind) {
     }
     OL.renderIntelExtra();
 };
-// Adds the ticked ones to the chosen Master app, skipping any it already has. Throws if the app is gone.
+// Adds the ticked features and capabilities to every chosen Master app, skipping any an app already has. Throws if a category is missing.
 async function applyIntelExtra() {
     const st = OL._intelExtra;
-    if (!st || !st.appId) return 0;
+    if (!st) return 0;
     const feats = st.features.filter((f) => f.on && String(f.name).trim());
     const caps = st.caps.filter((c) => c.on && String(c.name).trim());
-    if (!feats.length && !caps.length) return 0;
-    const app = (state.master?.apps || []).find((a) => String(a.id) === String(st.appId));
-    if (!app) throw new Error('The app to add features to could not be found in the Master Apps library.');
+    const targets = intelTargetApps();
+    if (!targets.length || (!feats.length && !caps.length)) return 0;
+    feats.forEach((f) => { if (!String(f.category || '').trim()) throw new Error(`Choose a category for the feature "${f.name.trim()}".`); });
     let added = 0;
     await updateAndSync(() => {
-        if (!Array.isArray(app.features)) app.features = [];
-        if (!Array.isArray(app.capabilities)) app.capabilities = [];
-        feats.forEach((f) => {
-            const name = f.name.trim(), category = String(f.category || '').trim();
-            if (!category) throw new Error(`Choose a category for the feature "${name}".`);
-            if (app.features.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && (x.category || 'General') === category)) return;
-            const all = (app.pricingTiers || []).map((t) => t && t.name).filter(Boolean);
-            const tiers = (f.tiers || []).length === all.length ? [] : (f.tiers || []);
-            app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '', tiers });
-            added++;
-        });
-        caps.forEach((c) => {
-            const name = c.name.trim();
-            if (app.capabilities.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && x.type === c.type)) return;
-            app.capabilities.push({ name, type: c.type });
-            added++;
+        targets.forEach((app) => {
+            if (!Array.isArray(app.features)) app.features = [];
+            if (!Array.isArray(app.capabilities)) app.capabilities = [];
+            const own = (app.pricingTiers || []).map((t) => t && t.name).filter(Boolean);
+            feats.forEach((f) => {
+                const name = f.name.trim(), category = String(f.category).trim();
+                if (app.features.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && (x.category || 'General') === category)) return;
+                const mine = (f.tiers || []).filter((t) => own.includes(t));   // only the tiers this app actually has
+                const tiers = mine.length === own.length ? [] : mine;
+                app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '', tiers });
+                added++;
+            });
+            caps.forEach((c) => {
+                const name = c.name.trim();
+                if (app.capabilities.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && x.type === c.type)) return;
+                app.capabilities.push({ name, type: c.type });
+                added++;
+            });
         });
     });
     return added;
@@ -368,7 +386,7 @@ OL.saveIntel = async function() {
         how_to_avoid: document.getElementById('intel-avoid')?.value.trim() || null,
         apps,
     };
-    if (!OL._intelEditId && OL._intelExtra && OL._intelExtra.appId) {
+    if (!OL._intelEditId && OL._intelExtra && intelTargetApps().length) {
         const bad = OL._intelExtra.features.find((f) => f.on && String(f.name).trim() && !String(f.category || '').trim());
         if (bad) { alert(`Choose a category for the feature "${bad.name}", or untick it.`); return; }
     }
