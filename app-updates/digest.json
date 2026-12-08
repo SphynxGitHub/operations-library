@@ -1,6 +1,14 @@
 {
-  "updatedAt": "2026-12-08T10:24:38Z",
+  "updatedAt": "2026-12-08T15:42:15Z",
   "items": [
+    {
+      "app": "Asana",
+      "kind": "pricing",
+      "date": "2026-12-08",
+      "summary": "Asana's pricing page lists on-demand AI usage at $0.60 per request (or $0.50 prepaid) with a monthly spend cap. The same block shows $5.99 per user per month billed annually without explaining how it combines with seat or request charges, so confirm before budgeting.",
+      "sourceUrl": "https://asana.com/pricing",
+      "checkedAt": "2026-12-08"
+    },
     {
       "app": "Morningstar",
       "kind": "feature",
@@ -58,11 +66,27 @@
       "checkedAt": "2026-12-06"
     },
     {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-02",
+      "summary": "Team and Enterprise owners can now restrict or block access to the organization from the Claude mobile apps.",
+      "sourceUrl": "https://claude.com/changelog/control-claude-mobile-access",
+      "checkedAt": "2026-12-08"
+    },
+    {
       "app": "eMoney",
       "kind": "feature",
       "date": "2026-12-02",
       "summary": "eMoney added a retirement-focused lead capture journey in the Premium Client Portal and made document processing, which turns client documents into planning data, available to all users.",
       "sourceUrl": "https://ffnews.com/news/emoney-advisor-delivers-faster-path-to-financial-planning-with-new-prospecting-a-a55ca032",
+      "checkedAt": "2026-12-08"
+    },
+    {
+      "app": "Copilot",
+      "kind": "feature",
+      "date": "2026-12-01",
+      "summary": "Microsoft 365 Copilot connectors can now create, update and delete records in connected apps, with user confirmation for each action, and Planner Agent chat is available in Basic plans.",
+      "sourceUrl": "https://learn.microsoft.com/microsoft-365/copilot/release-notes",
       "checkedAt": "2026-12-08"
     },
     {
