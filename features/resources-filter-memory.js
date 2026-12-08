@@ -31,6 +31,8 @@ function save() {
   vals.showArchived = !!state.showArchivedResources;
   // the quick filters (Favorites, Needs attention ...) are remembered too
   vals.quick = Object.keys(state.libQuick || {}).filter((k) => state.libQuick[k]);
+  // once the person has chosen (turned a quick filter on or off), their choice is kept instead of the Favorites default
+  vals.quickChosen = !!state.libQuickChosen || !!((readAll()[scopeKey()] || {}).quickChosen);
   const all = readAll(); all[scopeKey()] = vals; writeAll(all);
 }
 
@@ -54,7 +56,11 @@ function restoreWhenReady() {
     let changed = false;
     // Quick filters: put the remembered ones back (this project's own, not whatever the last project had) and light their buttons.
     {
+      state.libQuickChosen = !!saved.quickChosen;
       const want = new Set(Array.isArray(saved.quick) ? saved.quick : []);
+      // Default view: Favorites, when the person (or an admin for the team) has starred something here and they have not chosen otherwise.
+      const vault = window.location.hash.includes('vault');
+      if (!saved.quickChosen && !vault && typeof window.OL?.resFavSet === 'function' && window.OL.resFavSet(true).size > 0) { want.clear(); want.add('favorites'); }
       const cur = Object.keys(state.libQuick || {}).filter((k) => state.libQuick[k]);
       if (cur.length !== want.size || cur.some((k) => !want.has(k))) { state.libQuick = {}; want.forEach((k) => { state.libQuick[k] = true; }); changed = true; }
       document.querySelectorAll('[data-quick]').forEach((b) => {

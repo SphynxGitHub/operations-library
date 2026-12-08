@@ -547,6 +547,7 @@ export function libTogglePanel(name) {
 export function libToggleQuick(key) {
     state.libQuick = state.libQuick || {};
     state.libQuick[key] = !state.libQuick[key];
+    state.libQuickChosen = true;   // see resources-filter-memory.js: the person's own choice replaces the Favorites default
     const b = document.getElementById(`lib-q-${key}`);
     if (b) b.style.cssText = `border-radius:20px; ${state.libQuick[key] ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}`;
     OL.syncResourceLibraryFilters();
@@ -1143,6 +1144,7 @@ export function _renderResourceListRow(res, members) {
 export function clearResourceFilters() {
     state.libSearch = "";
     state.libQuick = {};
+    state.libQuickChosen = true;
     document.querySelectorAll('[data-quick]').forEach(b => { b.style.cssText = 'border-radius:20px;'; });
     state.libTypeFilter = "";
     // Reset every filter control in the toolbar back to "All" — not just
