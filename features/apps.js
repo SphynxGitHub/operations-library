@@ -598,6 +598,69 @@ OL.removeAppFeature = async function (appId, featId) {
     openAppModal(appId);
 };
 
+// Pricing tiers as read-only text, with a way to tell us what differs. Only the Master Vault edits the tiers themselves.
+function tiersReadOnlyHtml(app, tiers) {
+    const aid = esc(String(app.id));
+    return `<div style="margin-top:6px;">
+        ${tiers.length ? tiers.map((t) => `<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line);"><div style="flex:1;font-size:13px;">${esc(t.name)}</div><div style="font-size:13px;font-weight:600;">$${esc(String(t.price))}</div>${t.notes ? `<div class="tiny muted" style="flex:2;">${esc(t.notes)}</div>` : ''}</div>`).join('') : '<div class="tiny muted italic">No pricing tiers listed yet.</div>'}
+        <button type="button" class="btn tiny soft full-width" style="border-style:dashed;margin-top:10px;" onclick="OL.suggestPricingUpdate('${aid}')">Suggest an update</button></div>`;
+}
+// "Suggest an update" on a project's pricing: the person describes what differs; it becomes a task for Anthony, due tomorrow.
+OL.suggestPricingUpdate = function (appId) {
+    const app = appForFeatures(appId);
+    OL._pricingSuggestApp = appId;
+    window.openModal(`
+        <div class="modal-head">
+            <div class="modal-title-text">Suggest a pricing update: ${esc(app.name || 'App')}</div>
+            <button class="btn small soft" onclick="OL.closeModal()">Close</button>
+        </div>
+        <div class="modal-body" style="width:100%;max-width:none;box-sizing:border-box;">
+            <label class="tiny muted bold" style="display:block;margin-bottom:4px;">What is different from the pricing we have? *</label>
+            <textarea id="pricing-suggest-note" class="modal-input" rows="8" style="display:block;width:100%;box-sizing:border-box;text-align:left;font-size:13px;padding:8px 10px;border-radius:8px;line-height:1.45;font-family:inherit;resize:vertical;" placeholder="For example: their Pro plan is $24 a month on annual billing, and there is a new Business tier at $40."></textarea>
+            <div class="tiny muted" style="margin-top:6px;">This creates a task for Anthony, due tomorrow, to review it. The tiers shown here are not changed until we accept it.</div>
+            <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button id="pricing-suggest-save" class="btn small primary" onclick="OL.savePricingSuggestion()" style="font-weight:bold;padding:8px 18px;">Send suggestion</button></div>
+        </div>`);
+    setTimeout(() => document.getElementById('pricing-suggest-note')?.focus(), 0);
+};
+OL.savePricingSuggestion = async function () {
+    const note = document.getElementById('pricing-suggest-note')?.value.trim();
+    if (!note) { alert('Describe what is different.'); return; }
+    const btn = document.getElementById('pricing-suggest-save');
+    if (btn) btn.disabled = true;
+    try {
+        const app = appForFeatures(OL._pricingSuggestApp);
+        const team = state.master?.sphynxTeam || [];
+        const anthony = team.find((m) => String(m.name || '').trim().toLowerCase() === 'anthony') || team.find((m) => String(m.name || '').trim().split(/\s+/)[0].toLowerCase() === 'anthony');
+        if (!anthony) throw new Error('Anthony is not on the Sphynx team list, so the task could not be assigned to him.');
+        const client = getActiveClient();
+        const home = (client && client.projectData && !window.location.hash.startsWith('#/vault')) ? client : OL.ensureGeneralProject();
+        if (!home || !home.id) throw new Error('There is no project to put the task in.');
+        const d = new Date(); d.setDate(d.getDate() + 1);
+        const title = 'Review Pricing Update Request';
+        const description = [`App: ${app.name}`, client && home === client ? `Project: ${client.meta?.name || 'Unnamed'}` : '', '', note].filter((x, i) => x || i === 2).join('\n');
+        let made = false;
+        await updateAndSync(() => {
+            const c = state.clients[home.id];
+            if (!c) throw new Error('The project could not be found.');
+            if (!c.projectData) c.projectData = {};
+            if (!c.projectData.clientTasks) c.projectData.clientTasks = [];
+            c.projectData.clientTasks.unshift({
+                id: 'id_' + Math.random().toString(36).slice(2, 10), title, name: title, description,
+                status: 'Pending Sphynx Action', assignee: anthony.name, dueDate: OL.localDateStr(d),
+                isClientTask: OL.computeIsClientTask(anthony.name), loggedHours: 0,
+                createdAt: new Date().toISOString(), createdBy: 'pricing-suggestion', relatedAppId: String(app.id),
+            });
+            made = true;
+        }, home.id);
+        if (!made) throw new Error('The task was not created.');
+        OL.closeModal();
+        if (typeof OL.showToast === 'function') OL.showToast('Sent to Anthony for review');
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        alert(`Could not send the suggestion: ${err.message || err}`);
+    }
+};
+
 function renderAppDetailsContent(app, client) {
     const isVaultRoute = window.location.hash.startsWith('#/vault');
     const isLinkedToMaster = !!app.masterRefId;
@@ -720,9 +783,11 @@ function renderAppDetailsContent(app, client) {
         ${externalLinkHtml}
 
         <div class="card-section" style="background: var(--panel-soft); padding: 15px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 20px;">
-            <label class="modal-section-label">${isMasterCard ? 'MASTER VAULT TIER DEFINITIONS' : 'CLIENT SUBSCRIPTION'}</label>
+            <label class="modal-section-label">${isMasterCard ? 'PRICING TIERS' : 'CLIENT SUBSCRIPTION'}</label>
             
-            ${isMasterCard ? `
+            ${isMasterCard && !isVaultRoute ? `
+                ${tiersReadOnlyHtml(app, availableTiers)}
+            ` : isMasterCard ? `
                 <div class="stacked-tiers-list" style="margin-top:10px;">
                     ${availableTiers.length > 0 ? availableTiers.map((t, idx) => `
                         <div class="subscription-grid" style="margin-bottom:8px; display: flex; align-items: center; gap: 10px;">
@@ -772,6 +837,7 @@ function renderAppDetailsContent(app, client) {
                         </div>
                     </div>
                 </div>
+                ${availableTiers.length || isLinkedToMaster ? `<div style="margin-top:14px; border-top:1px solid var(--line); padding-top:10px;"><div class="tiny muted bold uppercase" style="font-size:9px; margin-bottom:4px;">Pricing tiers</div>${tiersReadOnlyHtml(app, availableTiers)}</div>` : ''}
             `}
         </div>
 
