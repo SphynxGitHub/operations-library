@@ -218,7 +218,7 @@ function buildTagIn(model) {
     if (!st || st.isArchived) return;
     outLinks(r.res, st).filter((l) => l.cross && l.tag && l.res).forEach((l) => {
       const k = String(l.res.id); const list = _tagIn.get(k) || [];
-      if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st });
+      if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st, destWf: tagDest(l) });
       _tagIn.set(k, list);
     });
   }))));
@@ -232,6 +232,9 @@ function flash(el) {
     { backgroundColor: 'rgba(250,204,21,0.75)', boxShadow: '0 0 0 6px rgba(250,204,21,0.55)', offset: 0.35 },
     { backgroundColor: 'rgba(250,204,21,0)', boxShadow: '0 0 0 6px rgba(250,204,21,0)' }], { duration: 2600, easing: 'ease-out' });
 }
+function wfsOf(resId) { return (project().workflows || []).filter((x) => (x.resourceIds || []).some((i) => String(i) === String(resId))).map((x) => String(x.id)); }
+// The copy of the target a tag-out points at: the one picked on the link, else the first workflow that holds it
+function tagDest(l) { const ws = l.res ? wfsOf(l.res.id) : []; return l.tagWf && ws.includes(String(l.tagWf)) ? String(l.tagWf) : (ws[0] || ''); }
 function placeOf(resId) { const w = (project().workflows || []).find((x) => (x.resourceIds || []).some((i) => String(i) === String(resId))); return w ? String(w.id) : ''; }
 // The data a step handles: what is tagged on it, plus what is tagged on the forms and other library items attached to it.
 function tagsWithRefs(st) {
@@ -452,7 +455,7 @@ function treeBody(route, ctx) {
       }
       let nextHtml = '';
       if (next) { ctx.active.add(gk); nextHtml = routeFrame(next, ctx, true); ctx.active.delete(gk); }
-      const dest = c.res ? placeOf(c.res.id) : '';
+      const dest = c.res ? tagDest(c) : '';
       const inner = c.tag && dest ? `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues in ${esc(wfLabel(dest))}</span>` : `${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues to ${esc(c.res ? resName(c.res) : 'a resource that no longer exists')}${c.step ? ` &rsaquo; ${esc(c.step.name || 'Untitled step')}` : ''}${c.tag ? '<span style="display:block;font-size:11px;font-weight:600;margin-top:2px;">Not on the map yet.</span>' : ''}</span>`;
       const boxCss = `width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font:inherit;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;`;
       const box = c.tag && dest && c.res ? `<button type="button" data-fm2="jump-route" data-wf="${esc(dest)}" data-res="${esc(c.res.id)}" data-tagout="${esc(`${route.wf.id}|${route.res.id}|${n.step.id}`)}" style="${boxCss}cursor:pointer;">${inner}</button>` : `<div style="${boxCss}">${inner}</div>`;
@@ -547,7 +550,7 @@ function treeHead(r, nested, folded) {
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
     ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" data-splitin="${esc(`${from.id}|${r.res.id}`)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
-    ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
+    ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x) => x.destWf === String(r.wf.id)).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
 }
@@ -773,7 +776,7 @@ function panelHtml(model) {
               ${viewBlock(res, st, l)}
               ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
-        ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}
+        ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}${l.cross && l.tag && wfsOf(l.res.id).length > 1 ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">Which copy does it point to?<select data-fm2="link-tagwf" data-target="${esc(l.targetId)}" style="padding:6px 8px;border-radius:8px;border:1px solid #b7c3cc;font:inherit;">${wfsOf(l.res.id).map((w) => `<option value="${esc(w)}" ${w === tagDest(l) ? 'selected' : ''}>${esc(wfLabel(w))}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
     ${addNextHtml(route, res, st, { FIELD, LBL })}
@@ -1198,7 +1201,7 @@ function outLinks(res, st) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', tag: !!l.tagOut, viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', tag: !!l.tagOut, tagWf: l.tagWf ? String(l.tagWf) : '', viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1426,7 +1429,7 @@ async function removeHandEntry(resId, stepId, index) {
   try { await save(); } catch (e) { st.datapoints = before; throw e; }
 }
 
-async function setLinkTag(resId, stepId, targetId, on) {
+async function setLinkTag(resId, stepId, targetId, on, wfId) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
@@ -1436,7 +1439,8 @@ async function setLinkTag(resId, stepId, targetId, on) {
   const link = out.find((l) => String(l.targetId) === String(targetId));
   if (!link) throw new Error('Could not save: that link was not found on this step.');
   out.forEach((l) => { delete l._implicit; });
-  if (on) link.tagOut = true; else delete link.tagOut;
+  if (on) link.tagOut = true; else { delete link.tagOut; delete link.tagWf; }
+  if (on && wfId !== undefined) { if (wfId) link.tagWf = String(wfId); else delete link.tagWf; }
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
@@ -2398,6 +2402,7 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked));
+  if (t.dataset && t.dataset.fm2 === 'link-tagwf') return run(() => setLinkTag(resId, stepId, t.dataset.target, true, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-owners') return run(() => {
     const res = (project().resources || []).find((r) => String(r.id) === String(resId)); const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
