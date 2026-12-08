@@ -412,7 +412,8 @@ function treeBody(route, ctx) {
     // chip that opens this step, where each link's condition is set.
     const crossHere = outLinks(route.res, n.step, route.wf.id).filter((l) => l.cross).length;
     const movedHere = splitsFrom(route.wf, route.res.id).length ? effOutFn(n.step, route.res).filter((l) => { const ref = String(l.targetId); const k2 = refSplitFn(ref); return k2 >= 0 && ref.substring(0, k2) === String(route.res.id) && movedBy(route).has(ref.substring(k2 + 1)); }).length : 0;
-    const forks = n.kids.length + crossHere + movedHere > 1;
+    const lateEdges = (n.edges || []).filter((e) => !n.kids.some((k) => k.key === e.key) && tree.info.get(e.key)).length;
+    const forks = n.kids.length + lateEdges + crossHere + movedHere > 1;
     // Two or more paths that each end by continuing into the same resource: draw that resource once, centred under them, and join
     // the last step of every path to it, instead of repeating it or tagging it out.
     const own = new Map(); let merged = false; const seenTargets = new Set();
@@ -453,6 +454,11 @@ function treeBody(route, ctx) {
       }
       const wl = effOutFn(n.step, route.res).find((l) => String(l.targetId) === String(k.key));
       kids.push(`<div class="fm2t-kid">${lab(k.rule, k.key)}${waitTag(waitText(wl))}${node(k.key)}</div>`);
+    });
+    // A path that goes to a step the branches meet at (drawn further down) still shows here, saying where it carries on
+    (n.edges || []).filter((e) => !n.kids.some((k) => k.key === e.key) && tree.info.get(e.key)).forEach((e) => {
+      const t = tree.info.get(e.key);
+      kids.push(`<div class="fm2t-kid">${lab(e.rule, e.key)}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t.step.name || 'Untitled step')}</div></div>`);
     });
     // Every path of this split is left off the route: ask whether the route really stops here, as the mock-up does.
     if (stopPts.has(String(n.step.id))) {
