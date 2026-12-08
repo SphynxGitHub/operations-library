@@ -386,6 +386,20 @@ OL.saveIntel = async function() {
         how_to_avoid: document.getElementById('intel-avoid')?.value.trim() || null,
         apps,
     };
+    if (!OL._intelEditId && OL._intelExtra) {
+        // Anything typed in the add boxes but not added with their Add button still counts, so it is never dropped silently.
+        const st = OL._intelExtra;
+        const pf = document.getElementById('intel-new-feat')?.value.trim();
+        if (pf) {
+            const pc = document.getElementById('intel-new-feat-cat')?.value.trim();
+            if (!pc) { alert(`Choose a category for the feature "${pf}", or clear it.`); return; }
+            st.features.push({ on: true, name: pf, category: pc, description: '', tiers: [...document.querySelectorAll('.intel-new-feat-tier:checked')].map((b) => b.value) });
+        }
+        const pk = document.getElementById('intel-new-cap')?.value.trim();
+        if (pk) st.caps.push({ on: true, name: pk, type: 'Action' });
+        const wanted = st.features.some((f) => f.on && String(f.name).trim()) || st.caps.some((c) => c.on && String(c.name).trim());
+        if (wanted && !intelTargetApps().length) { alert('Tick the app these features or capabilities belong to in the Apps list, or untick them.'); return; }
+    }
     if (!OL._intelEditId && OL._intelExtra && intelTargetApps().length) {
         const bad = OL._intelExtra.features.find((f) => f.on && String(f.name).trim() && !String(f.category || '').trim());
         if (bad) { alert(`Choose a category for the feature "${bad.name}", or untick it.`); return; }
