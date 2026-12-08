@@ -29,6 +29,8 @@ function save() {
   const vals = {};
   IDS.forEach((id) => { const el = document.getElementById(id); if (el && el.value) vals[id] = el.value; });
   vals.showArchived = !!state.showArchivedResources;
+  // the quick filters (Favorites, Needs attention ...) are remembered too
+  vals.quick = Object.keys(state.libQuick || {}).filter((k) => state.libQuick[k]);
   const all = readAll(); all[scopeKey()] = vals; writeAll(all);
 }
 
@@ -50,6 +52,15 @@ function restoreWhenReady() {
     wrapSync();
     const saved = readAll()[scopeKey()] || {};
     let changed = false;
+    // Quick filters: put the remembered ones back (this project's own, not whatever the last project had) and light their buttons.
+    {
+      const want = new Set(Array.isArray(saved.quick) ? saved.quick : []);
+      const cur = Object.keys(state.libQuick || {}).filter((k) => state.libQuick[k]);
+      if (cur.length !== want.size || cur.some((k) => !want.has(k))) { state.libQuick = {}; want.forEach((k) => { state.libQuick[k] = true; }); changed = true; }
+      document.querySelectorAll('[data-quick]').forEach((b) => {
+        b.style.cssText = `border-radius:20px; ${state.libQuick && state.libQuick[b.dataset.quick] ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}`;
+      });
+    }
     IDS.forEach((id) => {
       const el = document.getElementById(id); const v = saved[id];
       if (!el || !v) return;
