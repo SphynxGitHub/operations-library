@@ -1,13 +1,13 @@
 {
-  "updatedAt": "2026-12-07T18:39:58Z",
+  "updatedAt": "2026-12-08T10:24:38Z",
   "items": [
     {
-      "app": "Claude",
+      "app": "Morningstar",
       "kind": "feature",
-      "date": "2026-12-01",
-      "summary": "Claude Design now lives inside Claude itself, and the separate claude.ai/design site closes on December 14, so any projects there should be moved or downloaded before then.",
-      "sourceUrl": "https://claude.com/changelog",
-      "checkedAt": "2026-12-07"
+      "date": "2026-12-07",
+      "summary": "Morningstar advisory suite and workstation clients can now use its research and portfolio analysis inside Claude, ChatGPT and Microsoft Copilot through prebuilt connectors. No pricing was stated.",
+      "sourceUrl": "https://wealthmanagement.com/artificial-intelligence/morningstar-opens-ai-research-to-advisors-via-mcp",
+      "checkedAt": "2026-12-08"
     },
     {
       "app": "Google Workspace",
@@ -18,6 +18,38 @@
       "checkedAt": "2026-12-06"
     },
     {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-03",
+      "summary": "Gmail's AI Inbox is now available on Business Starter, Standard and Plus (US, English), with live updates and grouped low-priority mail that can be archived in one click.",
+      "sourceUrl": "https://workspace.google.com/blog/product-announcements/december-workspace-drops-ai-inbox-in-gmail-longer-sharper-videos-in-vids-one-prompt-deck-editing-in-slides-and-more",
+      "checkedAt": "2026-12-08"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-03",
+      "summary": "Gemini can now edit a whole Slides deck from one prompt, and Google Chat posts automatic recap cards after Meet calls that used 'Take notes for me'.",
+      "sourceUrl": "https://workspace.google.com/blog/product-announcements/december-workspace-drops-ai-inbox-in-gmail-longer-sharper-videos-in-vids-one-prompt-deck-editing-in-slides-and-more",
+      "checkedAt": "2026-12-08"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-03",
+      "summary": "Real-time speech translation in Meet was upgraded to start faster and be more accurate. It is on eligible editions such as Business Standard and Plus, with gradual rollout from Dec 2.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/faster-more-accurate-real-time-speech-translation-in-Google-Meet-with-Gemini-4-Live-Translate.html",
+      "checkedAt": "2026-12-08"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-03",
+      "summary": "Firms with Meet room hardware: laptops in Companion mode will be able to control the room's mic and camera from January 11, 2027. It is on by default, so admins should turn it off before then if unwanted.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/pre-launch-admin-controls-to-manage-room-controls-on-Google-Meet-hardware-devices-from-Companion-mode.html",
+      "checkedAt": "2026-12-08"
+    },
+    {
       "app": "Google Meet",
       "kind": "feature",
       "date": "2026-12-03",
@@ -26,12 +58,20 @@
       "checkedAt": "2026-12-06"
     },
     {
+      "app": "eMoney",
+      "kind": "feature",
+      "date": "2026-12-02",
+      "summary": "eMoney added a retirement-focused lead capture journey in the Premium Client Portal and made document processing, which turns client documents into planning data, available to all users.",
+      "sourceUrl": "https://ffnews.com/news/emoney-advisor-delivers-faster-path-to-financial-planning-with-new-prospecting-a-a55ca032",
+      "checkedAt": "2026-12-08"
+    },
+    {
       "app": "Claude",
       "kind": "feature",
-      "date": "2026-11-30",
-      "summary": "The Plugins page is rolling out to Team plans, with Enterprise to follow, giving admins and members a place to find and manage plugins.",
-      "sourceUrl": "https://claude.com/changelog/plugins-page-reaches-team-enterprise",
-      "checkedAt": "2026-12-06"
+      "date": "2026-12-01",
+      "summary": "Claude Design now lives inside Claude itself, and the separate claude.ai/design site closes on December 14, so any projects there should be moved or downloaded before then.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-07"
     },
     {
       "app": "Claude",
@@ -56,6 +96,14 @@
       "summary": "For Team plans, the unified Chat and Cowork experience turns on by default December 1 unless an admin chose to keep it disabled.",
       "sourceUrl": "https://support.claude.com/en/articles/18672918",
       "checkedAt": "2026-12-01"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-11-30",
+      "summary": "The Plugins page is rolling out to Team plans, with Enterprise to follow, giving admins and members a place to find and manage plugins.",
+      "sourceUrl": "https://claude.com/changelog/plugins-page-reaches-team-enterprise",
+      "checkedAt": "2026-12-06"
     },
     {
       "app": "Jump.ai",
