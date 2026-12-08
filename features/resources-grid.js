@@ -135,6 +135,7 @@ function _renderResourceManagerImpl() {
                            value="${esc(state.libSearch || '')}"
                            oninput="const v=this.value; OL.reRenderPreservingFocus(() => { state.libSearch = v; OL.syncResourceLibraryFilters(); });">
                 </div>
+                ${isVaultView ? '' : quick('favorites', `<i data-lucide="star" style="width:13px;height:13px;vertical-align:-2px;"></i> Favorites`)}
                 <button type="button" class="btn soft" id="lib-filters-btn" onclick="OL.libTogglePanel('filters')" style="display:flex; align-items:center; gap:6px;">
                     <i data-lucide="sliders-horizontal" style="width:14px;height:14px;"></i> Filters <span id="lib-filter-badge" class="pill tiny" style="display:none;"></span>
                 </button>
@@ -326,10 +327,12 @@ function libQuickFacts(source, client) {
     let review = new Set();
     try { review = new Set((OL.rmReviewItems ? OL.rmReviewItems() : []).map(i => String(i.res.id))); } catch (e) { /* review list unavailable */ }
     const onMap = (r) => !!(r.stageId || wfIds.has(String(r.id)) || (typeof OL.getPlacements === 'function' && OL.getPlacements(r).length));
-    const sets = { notOnMap: new Set(), needsReview: new Set(), sameName: new Set(), orphan: new Set(), noSteps: new Set(), synced: new Set() };
+    const favs = typeof OL.resFavSet === 'function' ? OL.resFavSet() : new Set();
+    const sets = { favorites: new Set(), notOnMap: new Set(), needsReview: new Set(), sameName: new Set(), orphan: new Set(), noSteps: new Set(), synced: new Set() };
     live.forEach(r => {
         const id = String(r.id);
         const placed = onMap(r);
+        if (favs.has(id)) sets.favorites.add(id);
         if (r.type !== 'Workflow' && !placed) sets.notOnMap.add(id);
         if (review.has(id)) sets.needsReview.add(id);
         if (names[`${r.type}|${libNorm(r.name)}`] > 1) sets.sameName.add(id);
@@ -509,7 +512,7 @@ const LIB_CONTROLS = [
     ['lib-filter-type', 'Type'], ['lib-filter-app', 'App'], ['lib-filter-assignee', 'Owner'], ['lib-filter-updated', 'Updated'],
     ['lib-filter-scoped', 'Scoping'], ['lib-filter-party', 'Party'], ['lib-filter-logic', 'Logic'], ['lib-filter-updated-since', 'Since']
 ];
-const LIB_QUICK_LABELS = { notOnMap: 'Not on map', needsReview: 'Needs review', sameName: 'Same name', orphan: 'Nothing uses it', noSteps: 'No steps', synced: 'Synced from app' };
+const LIB_QUICK_LABELS = { favorites: 'Favorites', notOnMap: 'Not on map', needsReview: 'Needs review', sameName: 'Same name', orphan: 'Nothing uses it', noSteps: 'No steps', synced: 'Synced from app' };
 
 function paintLibraryChips(shown, total, facts) {
     const chips = [];
@@ -1103,7 +1106,7 @@ export function _renderResourceListRow(res, members) {
                    onclick="event.stopPropagation()" onchange="${members ? `OL.toggleResourceGroupSelect('${esc(members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${members ? 'Select all versions' : 'Select for bulk update'}">
             ${OL.resourceTypeTile(res, 30)}
             <div style="flex:1;min-width:0;">
-                <div style="font-weight:600;font-size:13px;line-height:1.3;word-break:break-word;">${esc(res.name)}</div>
+                <div style="font-weight:600;font-size:13px;line-height:1.3;word-break:break-word;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name)}</div>
                 ${sub ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${sub}</div>` : ''}
                 ${OL.versionChipsHtml(members)}${OL.tuckedPartsHtml(res, members)}
             </div>
@@ -1115,6 +1118,7 @@ export function _renderResourceListRow(res, members) {
             ${OL.resourceStatusDot(res)}
             ${info.initials ? `<span title="Last edited by ${esc(info.editor)}" style="width:24px;height:24px;border-radius:50%;background:var(--panel-border);color:var(--text-dim);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${esc(info.initials)}</span>` : ''}
             <span class="res-hover-acts" style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;">
+                ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 13) : ''}
                 <button class="card-action-btn" style="position:static;background:none;border:none;cursor:pointer;padding:4px;color:var(--text-muted);"
                         title="${isArchived ? 'Unarchive' : 'Archive'}"
                         onclick="event.stopPropagation();OL.toggleArchiveResource('${res.id}')">

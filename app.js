@@ -58,6 +58,7 @@ import * as OLRequestTasks from './features/request-tasks.js';
 import * as OLRequestResources from './features/request-resources.js';
 import * as OLMaintenance from './features/maintenance.js';
 import './features/intel.js';
+import './features/resource-favorites.js';
 import './features/content-ideas.js';
 import './features/app-pricing-import.js';
 import './features/resource-merge.js';

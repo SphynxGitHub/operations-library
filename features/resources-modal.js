@@ -139,7 +139,7 @@ export function renderResourceCard(res, opts = {}) {
                        onclick="event.stopPropagation()" onchange="${opts.members ? `OL.toggleResourceGroupSelect('${esc(opts.members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${opts.members ? 'Select all versions' : 'Select for bulk update'}">` : ''}
                 <div style="flex:1; min-width:0;">
                     ${typeof OL.resourceTypeTile === 'function' ? `<span style="float:left; margin:0 10px 2px 0;">${OL.resourceTypeTile(res, 30)}</span>` : ''}
-                    <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:13px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${esc(res.name || "Unnamed")}</div>
+                    <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:13px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name || "Unnamed")}</div>
                     <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${sub}${isMaster ? ' \u00b7 Master' : ''}</div>
                     <div style="clear:both;"></div>
                 </div>
@@ -148,6 +148,7 @@ export function renderResourceCard(res, opts = {}) {
                         <button class="card-delete-btn" onclick="event.stopPropagation(); OL.openPushLocalItemToClientModal('resource', '${res.id}')" title="Push to a client" style="position:static; padding:2px;">
                             <i data-lucide="send" style="width:12px;height:12px;"></i>
                         </button>` : ''}
+                    ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 12) : ''}
                     <button class="card-delete-btn" onclick="event.stopPropagation(); OL.duplicateResourceV2('${res.id}');" title="Duplicate (with all its steps)" style="position:static; padding:2px;">
                         <i data-lucide="copy" style="width:12px;height:12px;"></i>
                     </button>
