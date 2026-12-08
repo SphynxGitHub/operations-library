@@ -553,7 +553,7 @@ function renderAppCapabilitiesPane(app) {
     };
     const aid = esc(String(app.id));
     const form = editable ? `
-        <details class="app-sec" style="border-style:dashed;"><summary><span class="app-sec-title">+ Add a trigger or action</span><i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i></summary>
+        <details class="app-sec" style="border-style:dashed;" open><summary><span class="app-sec-title">+ Add a trigger or action</span><i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i></summary>
             <div style="padding:4px 14px 14px;">
                 <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;">
                     <input id="app-cap-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Name, e.g. New Contact">
