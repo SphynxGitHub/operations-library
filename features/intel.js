@@ -170,7 +170,7 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
             <button class="btn small soft" onclick="OL.closeIntelModal()">Close</button>
         </div>
         <div class="modal-body" style="width:100%; max-width:none; box-sizing:border-box;">
-            <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start;">
+            <div style="display:grid; grid-template-columns:${existing ? 'minmax(0,1.2fr) minmax(0,1fr)' : 'minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.1fr)'}; gap:20px; align-items:start;">
                 <div style="display:flex; flex-direction:column; gap:10px;">
                     <div>
                         <label class="tiny muted bold">Type</label>
@@ -182,18 +182,18 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
                     </div>
                     <div>
                         <label class="tiny muted bold">What to know</label>
-                        <textarea id="intel-details" class="modal-input tiny" rows="6" style="width:100%; box-sizing:border-box;" placeholder="What happens, when it comes up, why it matters.">${esc(e.details || '')}</textarea>
+                        <textarea id="intel-details" class="modal-input tiny" rows="13" style="width:100%; box-sizing:border-box;" placeholder="What happens, when it comes up, why it matters.">${esc(e.details || '')}</textarea>
                     </div>
                     <div>
                         <label class="tiny muted bold">How to avoid or fix it</label>
-                        <textarea id="intel-avoid" class="modal-input tiny" rows="4" style="width:100%; box-sizing:border-box;" placeholder="What to do, or what to recommend instead.">${esc(e.how_to_avoid || '')}</textarea>
+                        <textarea id="intel-avoid" class="modal-input tiny" rows="8" style="width:100%; box-sizing:border-box;" placeholder="What to do, or what to recommend instead.">${esc(e.how_to_avoid || '')}</textarea>
                     </div>
                 </div>
                 <div>
                     <label class="tiny muted bold">Apps this applies to</label>
                     <div class="tiny muted" style="margin-bottom:4px;">Tick more than one for something that only matters when apps are used together.</div>
                     <input type="text" class="modal-input tiny" style="width:100%; box-sizing:border-box; margin-bottom:6px;" placeholder="Filter apps..." oninput="OL.filterIntelApps(this.value)">
-                    <div id="intel-app-list" style="max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:6px; padding:6px;">
+                    <div id="intel-app-list" style="max-height:min(52vh, 480px); overflow-y:auto; border:1px solid var(--line); border-radius:6px; padding:6px;">
                         ${library.length ? library.map((a, idx) => `
                             <label data-name="${esc(String(a.name).toLowerCase())}" data-idx="${idx}" style="display:flex !important; align-items:center; gap:8px; padding:3px 4px; margin:0 !important; cursor:pointer; font-size:12px;">
                                 <input type="checkbox" class="intel-app-box" onchange="OL.sortIntelApps()" data-id="${esc(a.id)}" data-name="${esc(a.name)}" ${pickedKeys.has(`id:${a.id}`) || pickedKeys.has(`name:${String(a.name).trim().toLowerCase()}`) ? 'checked' : ''}>
@@ -204,8 +204,8 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
                         <label class="tiny muted bold">Other apps (not in the library), comma separated</label>
                         <input type="text" id="intel-other-apps" class="modal-input tiny" style="width:100%; box-sizing:border-box;" value="${esc(others.join(', '))}" placeholder="e.g. Orion, Practifi">
                     </div>
-                    ${existing ? '' : '<div id="intel-extra" style="margin-top:14px; border-top:1px solid var(--line); padding-top:10px;"></div>'}
                 </div>
+                ${existing ? '' : '<div id="intel-extra" style="max-height:min(72vh, 620px); overflow-y:auto; padding-right:4px;"></div>'}
             </div>
             <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
                 <button class="btn small soft" onclick="OL.closeIntelModal()">Cancel</button>
@@ -213,6 +213,7 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
             </div>
         </div>`;
     window.openModal(html);
+    document.getElementById('active-modal-box')?.classList.add('modal-wide');
     if (window.lucide) lucide.createIcons();
     OL.sortIntelApps();
     if (!existing) OL.startIntelExtra(e);
