@@ -232,6 +232,7 @@ OL.startIntelExtra = async function(prefill) {
         const r = await runAi('app_intel_extract', {
             app: primary.name,
             update: [prefill.title, prefill.details].filter(Boolean).join('\n\n'),
+            categories: OL.featureCategoryOptions(),
             existingFeatures: (primary.features || []).map((f) => f.name),
             existingCapabilities: (primary.capabilities || []).map((c) => c.name),
         }, { sourceKind: 'app_update', sourceId: String(OL._intelSource?.source_id || '') });
@@ -241,7 +242,7 @@ OL.startIntelExtra = async function(prefill) {
         else if (!r.ok || r.shadow) st.status = `The AI could not suggest any (${r.error || 'it is in shadow mode'}). You can add them by hand.`;
         else {
             st.status = '';
-            (Array.isArray(r.result?.features) ? r.result.features : []).forEach((f) => { if (f && f.name) st.features.push({ on: true, name: String(f.name), category: String(f.category || 'General'), description: String(f.description || '') }); });
+            (Array.isArray(r.result?.features) ? r.result.features : []).forEach((f) => { if (f && f.name) st.features.push({ on: true, name: String(f.name), category: (OL.featureCategoryOptions().find((o) => o.toLowerCase() === String(f.category || '').trim().toLowerCase())) || '', description: String(f.description || '') }); });
             (Array.isArray(r.result?.capabilities) ? r.result.capabilities : []).forEach((c) => { if (c && c.name) st.caps.push({ on: true, name: String(c.name), type: CAP_TYPES.includes(c.type) ? c.type : 'Action' }); });
             if (!st.features.length && !st.caps.length) st.status = 'Nothing new to add to the app from this update.';
         }
@@ -256,7 +257,7 @@ OL.renderIntelExtra = function() {
     const featRow = (f, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
         <input type="checkbox" ${f.on ? 'checked' : ''} onchange="OL._intelExtra.features[${i}].on=this.checked">
         <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(f.name)}" onchange="OL._intelExtra.features[${i}].name=this.value" title="${esc(f.description)}">
-        <input class="modal-input tiny" style="flex:1;min-width:0;" value="${esc(f.category)}" onchange="OL._intelExtra.features[${i}].category=this.value"></div>`;
+        ${OL.featureCategorySelect('', f.category, `OL._intelExtra.features[${i}].category=this.value`, 'flex:1;min-width:0;')}</div>`;
     const capRow = (c, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
         <input type="checkbox" ${c.on ? 'checked' : ''} onchange="OL._intelExtra.caps[${i}].on=this.checked">
         <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(c.name)}" onchange="OL._intelExtra.caps[${i}].name=this.value">
@@ -270,7 +271,7 @@ OL.renderIntelExtra = function() {
         ${st.status ? `<div class="tiny muted" style="margin-bottom:6px;">${esc(st.status)}</div>` : ''}
         <div class="tiny muted bold" style="margin-top:4px;">Features</div>
         ${st.features.map(featRow).join('') || '<div class="tiny muted">None.</div>'}
-        <div style="display:flex;gap:6px;margin:4px 0 8px;"><input id="intel-new-feat" class="modal-input tiny" style="flex:2;min-width:0;" placeholder="Add a feature"><input id="intel-new-feat-cat" class="modal-input tiny" style="flex:1;min-width:0;" placeholder="Category"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('feat')">Add</button></div>
+        <div style="display:flex;gap:6px;margin:4px 0 8px;"><input id="intel-new-feat" class="modal-input tiny" style="flex:2;min-width:0;" placeholder="Add a feature">${OL.featureCategorySelect('intel-new-feat-cat', '', '', 'flex:1;min-width:0;')}<button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('feat')">Add</button></div>
         <div class="tiny muted bold">Automation capabilities</div>
         ${st.caps.map(capRow).join('') || '<div class="tiny muted">None.</div>'}
         <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger, action or search"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
@@ -279,7 +280,7 @@ OL.addIntelExtra = function(kind) {
     const st = OL._intelExtra; if (!st) return;
     if (kind === 'feat') {
         const n = document.getElementById('intel-new-feat')?.value.trim(); if (!n) return;
-        st.features.push({ on: true, name: n, category: document.getElementById('intel-new-feat-cat')?.value.trim() || 'General', description: '' });
+        st.features.push({ on: true, name: n, category: document.getElementById('intel-new-feat-cat')?.value.trim() || '', description: '' });
     } else {
         const n = document.getElementById('intel-new-cap')?.value.trim(); if (!n) return;
         st.caps.push({ on: true, name: n, type: 'Action' });
@@ -300,7 +301,8 @@ async function applyIntelExtra() {
         if (!Array.isArray(app.features)) app.features = [];
         if (!Array.isArray(app.capabilities)) app.capabilities = [];
         feats.forEach((f) => {
-            const name = f.name.trim(), category = (f.category || 'General').trim() || 'General';
+            const name = f.name.trim(), category = String(f.category || '').trim();
+            if (!category) throw new Error(`Choose a category for the feature "${name}".`);
             if (app.features.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && (x.category || 'General') === category)) return;
             app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '' });
             added++;
@@ -354,6 +356,10 @@ OL.saveIntel = async function() {
         how_to_avoid: document.getElementById('intel-avoid')?.value.trim() || null,
         apps,
     };
+    if (!OL._intelEditId && OL._intelExtra && OL._intelExtra.appId) {
+        const bad = OL._intelExtra.features.find((f) => f.on && String(f.name).trim() && !String(f.category || '').trim());
+        if (bad) { alert(`Choose a category for the feature "${bad.name}", or untick it.`); return; }
+    }
     let saved, error;
     if (OL._intelEditId) {
         ({ data: saved, error } = await db.from('intel_entries').update(row).eq('id', OL._intelEditId).select('*'));

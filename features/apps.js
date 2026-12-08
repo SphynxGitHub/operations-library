@@ -363,7 +363,6 @@ function renderAppFeaturesPane(app) {
     const { owner, readOnly } = featureOwner(app);
     const list = Array.isArray(owner.features) ? owner.features : [];
     const cats = [...new Set(list.map((f) => f.category || 'General'))].sort((a, b) => a.localeCompare(b));
-    const allCats = [...new Set([...cats, ...(state.master.analyses || []).flatMap((a) => (a.features || []).map((f) => f.category)).filter(Boolean)])].sort();
     const aid = esc(String(app.id));
     const rows = cats.map((c) => `
         <div style="margin-bottom:14px;">
@@ -380,12 +379,31 @@ function renderAppFeaturesPane(app) {
         ${readOnly ? '' : `
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:8px;">
             <input id="app-feat-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Feature name">
-            <input id="app-feat-cat" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Category" list="app-feat-cats">
+            ${OL.featureCategorySelect('app-feat-cat', '')}
         </div>
-        <datalist id="app-feat-cats">${allCats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
         <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
         <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>`}`;
 }
+// Categories for a feature: every master function first, then any other category used in the analysis sheets.
+OL.featureCategoryOptions = function () {
+    const seen = new Set(), out = [];
+    const add = (n) => { const t = String(n || '').trim(), k = t.toLowerCase(); if (t && !seen.has(k)) { seen.add(k); out.push(t); } };
+    (state.master.functions || []).forEach((f) => add(f.name));
+    const client = getActiveClient();
+    const analyses = [...(state.master.analyses || []), ...(client?.projectData?.localAnalyses || [])];
+    const extra = [];
+    analyses.forEach((a) => (a.features || []).forEach((f) => { if (f && f.category) extra.push(f.category); }));
+    extra.sort((a, b) => a.localeCompare(b)).forEach(add);
+    return out;
+};
+OL.featureCategorySelect = function (id, current, onchange, style) {
+    const opts = OL.featureCategoryOptions();
+    const cur = String(current || '').trim();
+    if (cur && !opts.some((o) => o.toLowerCase() === cur.toLowerCase())) opts.push(cur);
+    return `<select ${id ? `id="${id}"` : ''} class="modal-input tiny" style="${style || 'width:100%;box-sizing:border-box;'}" ${onchange ? `onchange="${onchange}"` : ''}>
+        <option value="" ${cur ? '' : 'selected'}>Choose a category</option>
+        ${opts.map((o) => `<option value="${esc(o)}" ${o.toLowerCase() === cur.toLowerCase() ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+};
 function appForFeatures(appId) {
     const client = getActiveClient();
     const app = (state.master.apps || []).find((a) => String(a.id) === String(appId)) || (client?.projectData?.localApps || []).find((a) => String(a.id) === String(appId));
@@ -395,7 +413,8 @@ function appForFeatures(appId) {
 OL.addAppFeature = async function (appId) {
     const name = document.getElementById('app-feat-name')?.value.trim();
     if (!name) { alert('Give the feature a name.'); return; }
-    const category = document.getElementById('app-feat-cat')?.value.trim() || 'General';
+    const category = document.getElementById('app-feat-cat')?.value.trim();
+    if (!category) { alert('Choose a category.'); return; }
     const description = document.getElementById('app-feat-desc')?.value.trim() || '';
     const { owner, readOnly } = featureOwner(appForFeatures(appId));
     if (readOnly) { alert('Edit this in the Master Vault.'); return; }
