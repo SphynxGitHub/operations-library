@@ -499,7 +499,18 @@ function renderAppFeaturesPane(app) {
                 <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>
             </div>
         </details>`;
+    // The comparison matrices this app is scored in, as small cards that open the matrix.
+    const matrices = (state.master.analyses || []).filter((m) => (m.apps || []).some((a) => String(a.id) === String(owner.id) || String(a.id) === String(app.id) || a.name === owner.name));
+    const matrixCards = `<div style="margin-bottom:16px;">
+        <div class="app-sec-title" style="margin-bottom:8px;">Featured In Analysis Matrices</div>
+        ${matrices.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;">${matrices.map((m) => `
+            <div class="card is-clickable" style="padding:10px 12px;" onclick="OL.openAnalysisMatrix('${esc(String(m.id))}')">
+                <div style="display:flex;align-items:center;gap:8px;"><i data-lucide="table-2" style="width:14px;height:14px;color:var(--accent);flex-shrink:0;"></i><div style="font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere;">${esc(m.name)}</div></div>
+                <div class="tiny muted" style="margin-top:4px;">${(m.apps || []).length} apps &middot; ${(m.features || []).length} features</div>
+            </div>`).join('')}</div>` : '<div class="tiny muted italic">Not in any analysis matrix yet.</div>'}
+    </div>`;
     return `${APP_SEC_CSS}
+        ${matrixCards}
         ${readOnly ? '<div class="tiny muted" style="margin-bottom:10px;">These come from the Master Vault app. Edit them there.</div>' : ''}
         ${addForm}
         ${rows || '<div class="tiny muted" style="margin-bottom:12px;">No features listed yet.</div>'}`;
@@ -923,17 +934,6 @@ function renderAppDetailsContent(app, client) {
                       oninput="OL.filterMapList(this.value, 'functions')">
                 
                 <div id="search-results-list" class="search-results-overlay"></div>
-            </div>
-        </div>
-
-        <div class="card-section" style="margin-top: 20px;">
-            <label class="modal-section-label">Featured In Analysis Matrices</label>
-            <div class="pills-row" style="margin-top:10px;">
-                ${linkedAnalyses.length > 0 ? linkedAnalyses.map(anly => `
-                    <span class="pill tiny soft is-clickable" onclick="OL.openAnalysisMatrix('${anly.id}')">
-                        ${esc(anly.name)}
-                    </span>
-                `).join('') : '<span class="tiny muted italic">No linked analyses found.</span>'}
             </div>
         </div>
 
