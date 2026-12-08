@@ -49,7 +49,7 @@ OL.resFavButtonHtml = function (res, size = 12) {
     const on = mine;
     // Admins also get a second star for the whole team.
     const teamBtn = isAdmin() ? `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${team ? '#3b82f6' : 'var(--text-muted)'};" title="${team ? 'Remove from the team favorites' : 'Add to everyone\'s favorites on this project'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}', true)"><i data-lucide="users" style="width:${size}px;height:${size}px;${team ? 'fill:rgba(59,130,246,.25);' : ''}"></i></button>` : '';
-    return teamBtn + `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${on ? '#f59e0b' : 'var(--text-muted)'};" title="${on ? 'Remove from your favorites' : 'Add to your favorites'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}')"><i data-lucide="star" style="width:${size}px;height:${size}px;${on ? 'fill:#f59e0b;' : ''}"></i></button>`;
+    return `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${on ? '#f59e0b' : 'var(--text-muted)'};" title="${on ? 'Remove from your favorites' : 'Add to your favorites'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}')"><i data-lucide="star" style="width:${size}px;height:${size}px;${on ? 'fill:#f59e0b;' : ''}"></i></button>` + teamBtn;
 };
 // A small always-visible star beside the name of a favorited resource.
 OL.resFavMarkHtml = function (res) {
