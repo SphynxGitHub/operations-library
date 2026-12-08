@@ -493,7 +493,8 @@ function treeBody(route, ctx) {
         return;
       }   // joined to the merged resource below
       let next = null;
-      if (target && !c.tag && !ctx.active.has(gk)) {
+      // a target that other paths merge into is drawn once, below them; a path that is not part of that merge just points to it
+      if (target && !c.tag && !mg && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = { ...target, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } }; ctx.drawn.add(target.key); }
         else {
           next = { ...target, key: `${gk}>${route.key}>${n.step.id}`, extraHide: off, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } };
