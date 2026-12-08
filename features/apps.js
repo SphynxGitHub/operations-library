@@ -336,13 +336,21 @@ export function updateAppMeta(appId, field, value) {
 // RENDER APPS MODAL
 // The app window has two tabs: Details (everything it always showed) and Features (what the app can do, in the same
 // name / category / description form as the Analysis matrix features).
+const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' ? t : 'details'; };
+// The app's intel (and, in a project, system access) belong to the Details tab only.
+// System access and credentials are for a client's project only, never the Master Vault view.
+const appModalTail = (app, appId) => {
+    if (appTabOf(appId, !String(appId).startsWith('draft-')) !== 'details') return '';
+    const access = window.location.hash.startsWith('#/vault') ? '' : OL.renderAccessSection(appId, 'app');
+    return `${access}\n            <div id="app-intel-section"></div>`;
+};
 export function renderAppModalInnerContent(app, client) {
     const canTab = !String(app.id).startsWith('draft-');
-    const tab = canTab && OL._appTabs && OL._appTabs[app.id] === 'features' ? 'features' : 'details';
+    const tab = appTabOf(app.id, canTab);
     const strip = canTab ? `<div style="display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
-        ${[['details', 'Details'], ['features', 'Features']].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
+        ${[['details', 'Details'], ['features', 'Features'], ['capabilities', 'Capabilities']].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
             style="padding:8px 2px;font-size:13px;cursor:pointer;border-bottom:2px solid ${tab === k ? 'var(--accent)' : 'transparent'};color:${tab === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${tab === k ? '600' : '400'};">${label}</div>`).join('')}</div>` : '';
-    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : renderAppDetailsContent(app, client));
+    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : renderAppDetailsContent(app, client));
 }
 OL.appTab = function (appId, tab) {
     OL._appTabs = OL._appTabs || {};
@@ -389,6 +397,13 @@ function renderAppFeaturesPane(app) {
     const { owner, readOnly } = featureOwner(app);
     const list = Array.isArray(owner.features) ? owner.features : [];
     const aid = esc(String(app.id));
+    // Intel that was promoted to a feature is shown under it. Load the library once if some feature points at an entry.
+    const linked = list.some((f) => (f.intelIds || []).length);
+    if (linked && OL.intelState && !OL.intelState.loaded && !OL._featIntelLoading && typeof OL.loadIntel === 'function') {
+        OL._featIntelLoading = true;
+        OL.loadIntel().then(() => { OL._featIntelLoading = false; if (appTabOf(app.id) === 'features') openAppModal(app.id); }, (e) => { OL._featIntelLoading = false; console.error('Intel load failed:', e); });
+    }
+    const intelFor = (f) => (f.intelIds || []).map((id) => (OL.intelState?.rows || []).find((r) => String(r.id) === String(id))).filter(Boolean);
     // Categories in the order of the master functions list (then the analysis-only ones); features A to Z inside each.
     const order = OL.featureCategoryOptions().map((c) => c.toLowerCase());
     const rank = (c) => { const i = order.indexOf(String(c).toLowerCase()); return i < 0 ? 9999 : i; };
@@ -398,24 +413,28 @@ function renderAppFeaturesPane(app) {
         const items = list.filter((f) => (f.category || 'General') === c).sort((x, y) => String(x.name).localeCompare(String(y.name)));
         const key = `${app.id}|${c}`;
         return `
-        <details ${closed.has(key) ? '' : 'open'} ontoggle="OL._featToggle(this, '${esc(key).replace(/'/g, "\\'")}')" style="border:1px solid var(--line);border-radius:8px;margin-bottom:10px;">
-            <summary style="cursor:pointer;padding:8px 12px;display:flex;align-items:center;gap:8px;list-style:none;">
-                <span class="bold" style="font-size:13px;">${esc(c)}</span><span class="pill tiny soft">${items.length}</span>
+        <details class="app-sec" ${closed.has(key) ? '' : 'open'} ontoggle="OL._featToggle(this, '${esc(key).replace(/'/g, "\\'")}')">
+            <summary>
+                <span class="app-sec-title">${esc(c)}</span><span class="pill tiny soft">${items.length}</span>
+                <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i>
             </summary>
-            <div style="padding:0 12px 6px;">
+            <div style="padding:2px 14px 8px;">
             ${items.map((f) => `
-                <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);">
-                    <div style="flex:1;min-width:0;"><div style="font-size:13px;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
-                    <div style="flex:0 1 46%;min-width:0;">${tierChips(owner, f, readOnly)}</div>
-                    ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
+                <div style="padding:9px 0;border-top:1px solid var(--line);">
+                    <div style="display:flex;gap:10px;align-items:flex-start;">
+                        <div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:600;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
+                        <div style="flex:0 1 46%;min-width:0;">${tierChips(owner, f, readOnly)}</div>
+                        ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
+                    </div>
+                    ${intelFor(f).length ? `<div style="margin:8px 0 2px 14px;display:grid;gap:8px;">${intelFor(f).map((r) => OL.renderIntelCard(r, { readOnly: true })).join('')}</div>` : ''}
                 </div>`).join('')}
             </div>
         </details>`;
     }).join('');
     const addForm = readOnly ? '' : `
-        <details style="border:1px dashed var(--line);border-radius:8px;margin-bottom:14px;" ${list.length ? '' : 'open'}>
-            <summary style="cursor:pointer;padding:8px 12px;font-size:13px;"><b>+ Add a feature</b></summary>
-            <div style="padding:4px 12px 12px;">
+        <details class="app-sec" style="border-style:dashed;" ${list.length ? '' : 'open'}>
+            <summary><span class="app-sec-title">+ Add a feature</span><i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i></summary>
+            <div style="padding:4px 14px 14px;">
                 <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
                     <input id="app-feat-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Feature name">
                     ${OL.featureCategorySelect('app-feat-cat', '')}
@@ -425,11 +444,106 @@ function renderAppFeaturesPane(app) {
                 <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>
             </div>
         </details>`;
-    return `
+    return `${APP_SEC_CSS}
         ${readOnly ? '<div class="tiny muted" style="margin-bottom:10px;">These come from the Master Vault app. Edit them there.</div>' : ''}
         ${addForm}
         ${rows || '<div class="tiny muted" style="margin-bottom:12px;">No features listed yet.</div>'}`;
 }
+// Collapsible section headers shared by the Features and Capabilities tabs.
+const APP_SEC_CSS = `<style>
+    .app-sec { border:1px solid var(--line); border-radius:10px; margin-bottom:12px; overflow:hidden; }
+    .app-sec > summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; padding:11px 14px; background:var(--panel-soft); }
+    .app-sec > summary::-webkit-details-marker { display:none; }
+    .app-sec-title { font-size:15px; font-weight:700; letter-spacing:.01em; }
+    .app-sec[open] > summary { border-bottom:1px solid var(--line); }
+    .app-sec[open] > summary .app-sec-chev { transform:rotate(180deg); }
+</style>`;
+// ---- Capabilities tab: Triggers and Actions, each marked Native, Zapier, MCP or Other (a name you type) ----
+const CAP_PLATFORMS = ['Native', 'Zapier', 'MCP', 'Other'];
+const capKind = (c) => (c && c.type === 'Trigger' ? 'Trigger' : 'Action');
+// A project's copy of a master app shows the master's list (read-only) and its own local list (editable).
+function capLists(app) {
+    if (app.masterRefId) {
+        const m = (state.master.apps || []).find((a) => a.id === app.masterRefId);
+        if (!m) throw new Error('The master app this one is linked to could not be found.');
+        return [{ label: 'From the Master Vault', list: m.capabilities || [], editable: false }, { label: 'Local to this project', list: app.capabilities || [], editable: true }];
+    }
+    return [{ label: '', list: app.capabilities || [], editable: true }];
+}
+function capRow(app, c, idx, editable) {
+    const aid = esc(String(app.id));
+    const plat = CAP_PLATFORMS.includes(c.platform) ? c.platform : '';
+    const where = plat === 'Other' && c.platformOther ? `Other: ${c.platformOther}` : plat;
+    if (!editable) return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);"><div style="flex:1;font-size:14px;">${esc(c.name)}</div><span class="pill tiny soft">${esc(where || 'Platform not set')}</span></div>`;
+    return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);">
+        <div style="flex:1;min-width:0;font-size:14px;">${esc(c.name)}</div>
+        <select class="modal-input tiny" style="width:130px;" onchange="OL.setCapPlatform('${aid}', ${idx}, this.value)">
+            <option value="" ${plat ? '' : 'selected'}>Platform?</option>${CAP_PLATFORMS.map((p) => `<option ${plat === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
+        ${plat === 'Other' ? `<input class="modal-input tiny" style="width:150px;" placeholder="Which platform?" value="${esc(c.platformOther || '')}" onchange="OL.setCapOther('${aid}', ${idx}, this.value)">` : ''}
+        <button class="btn tiny soft" onclick="OL.removeAppCap('${aid}', ${idx})" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>
+    </div>`;
+}
+function renderAppCapabilitiesPane(app) {
+    const lists = capLists(app);
+    const editable = lists.find((l) => l.editable);
+    const section = (title, kind) => {
+        const body = lists.map((l) => {
+            const items = l.list.map((c, idx) => ({ c, idx })).filter((x) => capKind(x.c) === kind);
+            if (!items.length) return '';
+            return `${l.label ? `<div class="tiny muted bold" style="margin:6px 0 0;">${esc(l.label)}</div>` : ''}${items.map((x) => capRow(app, x.c, x.idx, l.editable)).join('')}`;
+        }).join('');
+        const n = lists.reduce((t, l) => t + l.list.filter((c) => capKind(c) === kind).length, 0);
+        return `<details class="app-sec" open><summary><span class="app-sec-title">${title}</span><span class="pill tiny soft">${n}</span><i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i></summary>
+            <div style="padding:2px 14px 8px;">${body || `<div class="tiny muted" style="padding:8px 0;">None listed.</div>`}</div></details>`;
+    };
+    const aid = esc(String(app.id));
+    const form = editable ? `
+        <details class="app-sec" style="border-style:dashed;"><summary><span class="app-sec-title">+ Add a trigger or action</span><i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i></summary>
+            <div style="padding:4px 14px 14px;">
+                <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;">
+                    <input id="app-cap-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Name, e.g. New Contact">
+                    <select id="app-cap-type" class="modal-input tiny"><option>Trigger</option><option>Action</option></select>
+                    <select id="app-cap-plat" class="modal-input tiny" onchange="document.getElementById('app-cap-other').style.display = this.value === 'Other' ? '' : 'none'">${CAP_PLATFORMS.map((p) => `<option>${p}</option>`).join('')}</select>
+                </div>
+                <input id="app-cap-other" class="modal-input tiny" style="display:none;width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Which platform?">
+                <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppCap('${aid}')">Add</button></div>
+            </div></details>` : '';
+    return `${APP_SEC_CSS}${form}${section('Triggers', 'Trigger')}${section('Actions', 'Action')}`;
+}
+function localCaps(appId) {
+    const app = appForFeatures(appId);
+    if (!Array.isArray(app.capabilities)) app.capabilities = [];
+    return app;
+}
+OL.addAppCap = async function (appId) {
+    const name = document.getElementById('app-cap-name')?.value.trim();
+    if (!name) { alert('Give it a name.'); return; }
+    const type = document.getElementById('app-cap-type')?.value === 'Trigger' ? 'Trigger' : 'Action';
+    const platform = document.getElementById('app-cap-plat')?.value || '';
+    const other = document.getElementById('app-cap-other')?.value.trim() || '';
+    if (platform === 'Other' && !other) { alert('Say which platform "Other" is.'); return; }
+    const app = localCaps(appId);
+    if (app.capabilities.some((c) => String(c.name).toLowerCase() === name.toLowerCase() && capKind(c) === type)) { alert('That is already listed.'); return; }
+    await updateAndSync(() => { app.capabilities.push({ name, type, platform, ...(platform === 'Other' ? { platformOther: other } : {}) }); });
+    openAppModal(appId);
+};
+OL.setCapPlatform = async function (appId, idx, value) {
+    const app = localCaps(appId); const c = app.capabilities[idx];
+    if (!c) throw new Error('That capability could not be found.');
+    await updateAndSync(() => { c.platform = value; if (value !== 'Other') delete c.platformOther; });
+    openAppModal(appId);
+};
+OL.setCapOther = async function (appId, idx, value) {
+    const app = localCaps(appId); const c = app.capabilities[idx];
+    if (!c) throw new Error('That capability could not be found.');
+    await updateAndSync(() => { c.platformOther = String(value || '').trim(); });
+};
+OL.removeAppCap = async function (appId, idx) {
+    const app = localCaps(appId);
+    if (!app.capabilities[idx]) throw new Error('That capability could not be found.');
+    await updateAndSync(() => { app.capabilities.splice(idx, 1); });
+    openAppModal(appId);
+};
 OL._featToggle = function (el, key) {
     const closed = (OL._featClosed = OL._featClosed || new Set());
     if (el.open) closed.delete(key); else closed.add(key);
@@ -708,20 +822,6 @@ function renderAppDetailsContent(app, client) {
         </div>
 
         <div class="card-section" style="margin-top: 20px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <label class="modal-section-label">
-                    Automation Capabilities ${isLinkedToMaster && !isVaultRoute ? '<span class="tiny accent">(Live Sync Active)</span>' : ''}
-                </label>
-                
-                ${showAddButton ? `
-                    <button class="btn small soft" onclick="OL.addAppCapability('${app.id}')">+ Add Local Spec</button>
-                ` : ''}
-            </div>
-            <div class="dp-manager-list" id="capabilities-list">
-                ${renderCapabilitiesList(app)} 
-            </div>
-        </div>
-        <div class="card-section" style="margin-top: 20px;">
             <label class="modal-section-label">Linked How-To Guides</label>
             <div class="pills-row">
                 ${linkedGuides.map(guide => `
@@ -774,8 +874,7 @@ export function openAppModal(appId, draftObj = null) {
     if (isModalVisible && modalBody && document.querySelector('.modal-title-text')) {
         modalBody.innerHTML = `
             ${renderAppModalInnerContent(app, client)}
-            ${OL.renderAccessSection(appId, 'app')} 
-            <div id="app-intel-section"></div>
+            ${appModalTail(app, appId)}
         `;
         // Trigger repaint for dynamic content
         if (window.lucide) window.lucide.createIcons();
@@ -810,8 +909,7 @@ export function openAppModal(appId, draftObj = null) {
         </div>
         <div class="modal-body">
             ${renderAppModalInnerContent(app, client)}
-            ${OL.renderAccessSection(appId, 'app')}
-            <div id="app-intel-section"></div>
+            ${appModalTail(app, appId)}
         </div>
     `;
     

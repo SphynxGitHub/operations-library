@@ -222,7 +222,8 @@ OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
 // ---------- Features and Automation Capabilities suggested from an app update ----------
 // Shown for a new entry. When it comes from an app update the AI reads the update and ticks what it finds; the person edits, then
 // the ticked ones are added to the chosen Master app when the intel is saved.
-const CAP_TYPES = ['Trigger', 'Action', 'Search'];
+const CAP_TYPES = ['Trigger', 'Action'];
+const CAP_PLATFORMS = ['Native', 'Zapier', 'MCP', 'Other'];
 OL.startIntelExtra = async function(prefill) {
     OL._intelExtra = { features: [], caps: [], appId: '', off: [], status: '' };
     const primary = entryApps(prefill || {}).map((a) => (a.id ? (state.master?.apps || []).find((m) => String(m.id) === String(a.id)) : null)).find(Boolean);
@@ -244,7 +245,7 @@ OL.startIntelExtra = async function(prefill) {
         else {
             st.status = '';
             (Array.isArray(r.result?.features) ? r.result.features : []).forEach((f) => { if (f && f.name) st.features.push({ on: true, name: String(f.name), category: (OL.featureCategoryOptions().find((o) => o.toLowerCase() === String(f.category || '').trim().toLowerCase())) || '', description: String(f.description || '') }); });
-            (Array.isArray(r.result?.capabilities) ? r.result.capabilities : []).forEach((c) => { if (c && c.name) st.caps.push({ on: true, name: String(c.name), type: CAP_TYPES.includes(c.type) ? c.type : 'Action' }); });
+            (Array.isArray(r.result?.capabilities) ? r.result.capabilities : []).forEach((c) => { if (c && c.name) st.caps.push({ on: true, name: String(c.name), type: CAP_TYPES.includes(c.type) ? c.type : 'Action', platform: CAP_PLATFORMS.includes(c.platform) ? c.platform : '', platformOther: '' }); });
             if (!st.features.length && !st.caps.length) st.status = 'Nothing new to add to the app from this update.';
         }
     }
@@ -263,10 +264,12 @@ OL.renderIntelExtra = function() {
         <input type="checkbox" ${f.on ? 'checked' : ''} onchange="OL._intelExtra.features[${i}].on=this.checked">
         <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(f.name)}" onchange="OL._intelExtra.features[${i}].name=this.value" title="${esc(f.description)}">
         ${OL.featureCategorySelect('', f.category, `OL._intelExtra.features[${i}].category=this.value`, 'flex:1;min-width:0;')}</div>${tierPick(f, i)}`;
-    const capRow = (c, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+    const capRow = (c, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;flex-wrap:wrap;">
         <input type="checkbox" ${c.on ? 'checked' : ''} onchange="OL._intelExtra.caps[${i}].on=this.checked">
-        <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(c.name)}" onchange="OL._intelExtra.caps[${i}].name=this.value">
-        <select class="modal-input tiny" style="flex:1;min-width:0;" onchange="OL._intelExtra.caps[${i}].type=this.value">${CAP_TYPES.map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+        <input class="modal-input tiny" style="flex:2;min-width:120px;" value="${esc(c.name)}" onchange="OL._intelExtra.caps[${i}].name=this.value">
+        <select class="modal-input tiny" style="flex:1;min-width:80px;" onchange="OL._intelExtra.caps[${i}].type=this.value">${CAP_TYPES.map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <select class="modal-input tiny" style="flex:1;min-width:90px;" onchange="OL._intelExtra.caps[${i}].platform=this.value; OL.renderIntelExtra()"><option value="" ${c.platform ? '' : 'selected'}>Platform?</option>${CAP_PLATFORMS.map((p) => `<option ${c.platform === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
+        ${c.platform === 'Other' ? `<input class="modal-input tiny" style="flex:1;min-width:100px;" placeholder="Which platform?" value="${esc(c.platformOther || '')}" onchange="OL._intelExtra.caps[${i}].platformOther=this.value">` : ''}</div>`;
     el.innerHTML = `
         <label class="tiny muted bold">Add to the app's Features and Automation Capabilities</label>
         <div class="tiny muted" style="margin:4px 0 6px;">Added to every app ticked in the list. Untick here to leave one out.</div>
@@ -278,7 +281,7 @@ OL.renderIntelExtra = function() {
         ${tiers.length ? `<div class="tiny muted" style="margin:0 0 8px;">Included in (tick none for all tiers): ${tiers.map((n) => `<label style="display:inline-flex !important;align-items:center;gap:3px;margin:0 8px 0 4px !important;"><input type="checkbox" class="intel-new-feat-tier" value="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : (target ? '<div class="tiny muted" style="margin:0 0 8px;">This app has no price tiers set, so every feature counts as in all tiers.</div>' : '')}
         <div class="tiny muted bold">Automation capabilities</div>
         ${st.caps.map(capRow).join('') || '<div class="tiny muted">None.</div>'}
-        <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger, action or search"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
+        <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger or action"><select id="intel-new-cap-type" class="modal-input tiny" style="flex:1;min-width:0;">${CAP_TYPES.map((t) => `<option>${t}</option>`).join('')}</select><select id="intel-new-cap-plat" class="modal-input tiny" style="flex:1;min-width:0;"><option value="">Platform?</option>${CAP_PLATFORMS.map((p) => `<option>${p}</option>`).join('')}</select><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
 };
 // The Master apps ticked in the list on the left, in the order they appear there.
 function tickedMasterApps() {
@@ -309,12 +312,12 @@ OL.addIntelExtra = function(kind) {
         st.features.push({ on: true, name: n, category: document.getElementById('intel-new-feat-cat')?.value.trim() || '', description: '', tiers: [...document.querySelectorAll('.intel-new-feat-tier:checked')].map((b) => b.value) });
     } else {
         const n = document.getElementById('intel-new-cap')?.value.trim(); if (!n) return;
-        st.caps.push({ on: true, name: n, type: 'Action' });
+        st.caps.push({ on: true, name: n, type: document.getElementById('intel-new-cap-type')?.value === 'Trigger' ? 'Trigger' : 'Action', platform: document.getElementById('intel-new-cap-plat')?.value || '', platformOther: '' });
     }
     OL.renderIntelExtra();
 };
 // Adds the ticked features and capabilities to every chosen Master app, skipping any an app already has. Throws if a category is missing.
-async function applyIntelExtra() {
+async function applyIntelExtra(intelId) {
     const st = OL._intelExtra;
     if (!st) return 0;
     const feats = st.features.filter((f) => f.on && String(f.name).trim());
@@ -333,13 +336,13 @@ async function applyIntelExtra() {
                 if (app.features.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && (x.category || 'General') === category)) return;
                 const mine = (f.tiers || []).filter((t) => own.includes(t));   // only the tiers this app actually has
                 const tiers = mine.length === own.length ? [] : mine;
-                app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '', tiers });
+                app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '', tiers, intelIds: intelId ? [String(intelId)] : [] });
                 added++;
             });
             caps.forEach((c) => {
                 const name = c.name.trim();
                 if (app.capabilities.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && x.type === c.type)) return;
-                app.capabilities.push({ name, type: c.type });
+                app.capabilities.push({ name, type: c.type, platform: c.platform || '', ...(c.platform === 'Other' ? { platformOther: String(c.platformOther).trim() } : {}) });
                 added++;
             });
         });
@@ -396,7 +399,9 @@ OL.saveIntel = async function() {
             st.features.push({ on: true, name: pf, category: pc, description: '', tiers: [...document.querySelectorAll('.intel-new-feat-tier:checked')].map((b) => b.value) });
         }
         const pk = document.getElementById('intel-new-cap')?.value.trim();
-        if (pk) st.caps.push({ on: true, name: pk, type: 'Action' });
+        if (pk) st.caps.push({ on: true, name: pk, type: document.getElementById('intel-new-cap-type')?.value === 'Trigger' ? 'Trigger' : 'Action', platform: document.getElementById('intel-new-cap-plat')?.value || '', platformOther: '' });
+        const noOther = st.caps.find((c) => c.on && c.platform === 'Other' && !String(c.platformOther || '').trim());
+        if (noOther) { alert(`Say which platform "Other" is for "${noOther.name}", or pick another.`); return; }
         const wanted = st.features.some((f) => f.on && String(f.name).trim()) || st.caps.some((c) => c.on && String(c.name).trim());
         if (wanted && !intelTargetApps().length) { alert('Tick the app these features or capabilities belong to in the Apps list, or untick them.'); return; }
     }
@@ -419,7 +424,7 @@ OL.saveIntel = async function() {
     if (i >= 0) rows[i] = row2; else rows.unshift(row2);
     if (typeof OL.showToast === 'function') OL.showToast(OL._intelEditId ? 'Intel updated' : 'Intel added');
     if (!OL._intelEditId) {
-        try { const n = await applyIntelExtra(); if (n && typeof OL.showToast === 'function') OL.showToast(`${n} added to the app`); }
+        try { const n = await applyIntelExtra(row2.id); if (n && typeof OL.showToast === 'function') OL.showToast(`${n} added to the app`); }
         catch (e) { console.error(e); alert(`The intel was saved, but adding to the app failed: ${e.message}`); }
     }
     if (!OL._intelEditId && typeof OL.onIntelSaved === 'function') { try { await OL.onIntelSaved(row2, OL._intelSource); } catch (e) { console.error(e); } }
@@ -447,7 +452,10 @@ OL.fillAppIntelSection = async function(app) {
     OL._intelAppCtx = { appId: app.id, masterId, name: app.name };
     try { if (!OL.intelState.loaded) await OL.loadIntel(); }
     catch (e) { el.innerHTML = `<div class="tiny" style="color:#ef4444;">${esc(e.message)}</div>`; return; }
-    const rows = OL.intelState.rows.filter((r) => entryHasApp(r, target));
+    // Intel that was promoted to a feature is shown under that feature on the Features tab instead.
+    const owner = (state.master?.apps || []).find((a) => String(a.id) === String(masterId)) || app;
+    const promoted = new Set((owner.features || []).flatMap((f) => (f.intelIds || []).map(String)));
+    const rows = OL.intelState.rows.filter((r) => entryHasApp(r, target) && !promoted.has(String(r.id)));
     const appId = app.id;
     el.innerHTML = `
         <div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px;">
