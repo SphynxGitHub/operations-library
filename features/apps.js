@@ -359,6 +359,32 @@ function featureOwner(app) {
     }
     return { owner: app, readOnly: false };
 }
+// Which price tiers a feature comes with. No tiers ticked (or none on the feature) means every tier.
+const tierNames = (owner) => (owner.pricingTiers || []).map((t) => t && t.name).filter(Boolean);
+function tierChips(owner, f, readOnly) {
+    const names = tierNames(owner);
+    if (!names.length) return '';
+    const on = Array.isArray(f.tiers) && f.tiers.length ? f.tiers : null;
+    if (readOnly) return `<div class="tiny muted" style="margin-top:2px;">${on ? `Tiers: ${esc(on.join(', '))}` : 'All tiers'}</div>`;
+    return `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:3px;"><span class="tiny muted">${on ? 'Tiers:' : 'All tiers:'}</span>${names.map((n) => {
+        const included = !on || on.includes(n);
+        return `<span class="pill tiny ${on && included ? '' : 'soft'}" style="cursor:pointer;${on && included ? 'background:var(--accent);color:#fff;' : on ? 'opacity:.55;' : ''}" onclick="OL.toggleFeatureTier('${esc(String(owner.id))}','${esc(String(f.id))}','${esc(n).replace(/'/g, "\\'")}')">${esc(n)}</span>`;
+    }).join('')}</div>`;
+}
+OL.toggleFeatureTier = async function (ownerId, featId, tier) {
+    const owner = (state.master.apps || []).find((a) => String(a.id) === String(ownerId)) || (getActiveClient()?.projectData?.localApps || []).find((a) => String(a.id) === String(ownerId));
+    const f = owner && (owner.features || []).find((x) => String(x.id) === String(featId));
+    if (!f) throw new Error('That feature could not be found.');
+    const all = tierNames(owner);
+    await updateAndSync(() => {
+        // Clicking a tier on an "all tiers" feature narrows it to that tier alone; clicking again adds or removes tiers.
+        let cur = Array.isArray(f.tiers) && f.tiers.length ? f.tiers.slice() : null;
+        if (!cur) cur = [tier];
+        else cur = cur.includes(tier) ? cur.filter((t) => t !== tier) : [...cur, tier];
+        f.tiers = cur.length === 0 || all.every((t) => cur.includes(t)) ? [] : cur;
+    });
+    openAppModal(ownerId);
+};
 function renderAppFeaturesPane(app) {
     const { owner, readOnly } = featureOwner(app);
     const list = Array.isArray(owner.features) ? owner.features : [];
@@ -369,7 +395,7 @@ function renderAppFeaturesPane(app) {
             <div class="tiny muted bold" style="text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;">${esc(c)}</div>
             ${list.filter((f) => (f.category || 'General') === c).map((f) => `
                 <div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);">
-                    <div style="flex:1;min-width:0;"><div style="font-size:13px;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
+                    <div style="flex:1;min-width:0;"><div style="font-size:13px;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}${tierChips(owner, f, readOnly)}</div>
                     ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
                 </div>`).join('')}
         </div>`).join('');
@@ -382,6 +408,7 @@ function renderAppFeaturesPane(app) {
             ${OL.featureCategorySelect('app-feat-cat', '')}
         </div>
         <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
+        ${tierNames(owner).length ? `<div style="margin-top:8px;" class="tiny muted">Included in (tick none for all tiers): ${tierNames(owner).map((n) => `<label style="display:inline-flex !important;align-items:center;gap:4px;margin:0 10px 0 6px !important;"><input type="checkbox" class="app-feat-tier" value="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : ''}
         <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>`}`;
 }
 // Categories for a feature: every master function first, then any other category used in the analysis sheets.
@@ -419,9 +446,11 @@ OL.addAppFeature = async function (appId) {
     const { owner, readOnly } = featureOwner(appForFeatures(appId));
     if (readOnly) { alert('Edit this in the Master Vault.'); return; }
     if ((owner.features || []).some((f) => String(f.name).toLowerCase() === name.toLowerCase() && (f.category || 'General') === category)) { alert('That feature is already listed.'); return; }
+    const ticked = [...document.querySelectorAll('.app-feat-tier:checked')].map((b) => b.value);
+    const tiers = ticked.length === tierNames(owner).length ? [] : ticked;
     await updateAndSync(() => {
         if (!Array.isArray(owner.features)) owner.features = [];
-        owner.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description });
+        owner.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description, tiers });
     });
     openAppModal(appId);
 };

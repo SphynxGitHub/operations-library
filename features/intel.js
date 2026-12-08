@@ -254,17 +254,20 @@ OL.renderIntelExtra = function() {
     const st = OL._intelExtra;
     if (!el || !st) return;
     const apps = masterApps();
+    const target = (state.master?.apps || []).find((a) => String(a.id) === String(st.appId));
+    const tiers = target ? (target.pricingTiers || []).map((t) => t && t.name).filter(Boolean) : [];
+    const tierPick = (f, i) => tiers.length ? `<div class="tiny muted" style="margin:0 0 6px 22px;">Tiers (none = all): ${tiers.map((n) => `<label style="display:inline-flex !important;align-items:center;gap:3px;margin:0 8px 0 4px !important;"><input type="checkbox" ${(f.tiers || []).includes(n) ? 'checked' : ''} onchange="OL.setIntelFeatTier(${i}, this.dataset.t, this.checked)" data-t="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : '';
     const featRow = (f, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
         <input type="checkbox" ${f.on ? 'checked' : ''} onchange="OL._intelExtra.features[${i}].on=this.checked">
         <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(f.name)}" onchange="OL._intelExtra.features[${i}].name=this.value" title="${esc(f.description)}">
-        ${OL.featureCategorySelect('', f.category, `OL._intelExtra.features[${i}].category=this.value`, 'flex:1;min-width:0;')}</div>`;
+        ${OL.featureCategorySelect('', f.category, `OL._intelExtra.features[${i}].category=this.value`, 'flex:1;min-width:0;')}</div>${tierPick(f, i)}`;
     const capRow = (c, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
         <input type="checkbox" ${c.on ? 'checked' : ''} onchange="OL._intelExtra.caps[${i}].on=this.checked">
         <input class="modal-input tiny" style="flex:2;min-width:0;" value="${esc(c.name)}" onchange="OL._intelExtra.caps[${i}].name=this.value">
         <select class="modal-input tiny" style="flex:1;min-width:0;" onchange="OL._intelExtra.caps[${i}].type=this.value">${CAP_TYPES.map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
     el.innerHTML = `
         <label class="tiny muted bold">Add to the app's Features and Automation Capabilities</label>
-        <select class="modal-input tiny" style="width:100%;margin:4px 0 6px;" onchange="OL._intelExtra.appId=this.value">
+        <select class="modal-input tiny" style="width:100%;margin:4px 0 6px;" onchange="OL._intelExtra.appId=this.value; OL.renderIntelExtra()">
             <option value="">Do not add to an app</option>
             ${apps.map((a) => `<option value="${esc(a.id)}" ${String(a.id) === String(st.appId) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
         </select>
@@ -275,6 +278,11 @@ OL.renderIntelExtra = function() {
         <div class="tiny muted bold">Automation capabilities</div>
         ${st.caps.map(capRow).join('') || '<div class="tiny muted">None.</div>'}
         <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger, action or search"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
+};
+OL.setIntelFeatTier = function(i, tier, on) {
+    const f = OL._intelExtra && OL._intelExtra.features[i]; if (!f) return;
+    f.tiers = (f.tiers || []).filter((t) => t !== tier);
+    if (on) f.tiers.push(tier);
 };
 OL.addIntelExtra = function(kind) {
     const st = OL._intelExtra; if (!st) return;
@@ -304,7 +312,9 @@ async function applyIntelExtra() {
             const name = f.name.trim(), category = String(f.category || '').trim();
             if (!category) throw new Error(`Choose a category for the feature "${name}".`);
             if (app.features.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && (x.category || 'General') === category)) return;
-            app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '' });
+            const all = (app.pricingTiers || []).map((t) => t && t.name).filter(Boolean);
+            const tiers = (f.tiers || []).length === all.length ? [] : (f.tiers || []);
+            app.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description: f.description || '', tiers });
             added++;
         });
         caps.forEach((c) => {
