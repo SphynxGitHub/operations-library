@@ -446,7 +446,26 @@ function treeBody(route, ctx) {
       if (own.size) { ctx.merge = ctx.merge || new Map(); own.forEach((e, key) => ctx.merge.set(key, { tails: new Set(e.tails.map((t) => t.stepId)) })); }
     }
     const lab = (rule, target) => (S.condEdit === condKey(n.step, target) ? editor(n.step, target, String(rule || '')) : String(rule || '').trim() ? label(rule, n.step, target) : forks ? unnamedBtn(n.step, target) : '');
+    // Sibling paths whose steps and everything after them are the same are drawn once, with their names joined
+    const sigMemo = new Map();
+    const sig = (key, depth) => {
+      const m = tree.info.get(key); if (!m || depth > 8) return `ref:${key}`;
+      if (sigMemo.has(key)) return sigMemo.get(key);
+      sigMemo.set(key, `loop:${key}`);
+      const kidKeys = new Set(m.kids.map((x) => x.key));
+      const parts = (m.edges || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1)).map((e) => `${e.rule}>${kidKeys.has(e.key) ? sig(e.key, depth + 1) : `ref:${e.key}`}`);
+      const cross = outLinks(route.res, m.step, route.wf.id).filter((l) => l.cross).map((l) => `x:${l.targetId}:${l.tag ? 't' : ''}${l.merge ? 'm' : ''}:${l.rule || ''}:${l.delayValue || ''}${l.delayUnit || ''}`).sort();
+      const out = [m.step.name || '', m.step.appName || '', (m.step.assignees || []).map((a) => a.name).join(','), parts.join('|'), cross.join('|')].join('~');
+      sigMemo.set(key, out); return out;
+    };
+    const groups = [];
     n.kids.forEach((k) => {
+      const g = flattenOn() && !seen.has(k.key) ? groups.find((x) => x.sig === sig(k.key, 0) && x.sig.indexOf('loop:') < 0) : null;
+      if (g) { g.rules.push(k.rule); g.others.push(k.key); } else groups.push({ k, rules: [k.rule], others: [], sig: seen.has(k.key) ? `seen:${k.key}` : sig(k.key, 0) });
+    });
+    groups.forEach(({ k: k0, rules, others }) => {
+      const k = { ...k0, rule: [...new Set(rules.map((r) => String(r || '').trim()).filter(Boolean))].join(' / ') };
+      others.forEach((o) => seen.add(o));
       if (seen.has(k.key)) {
         const t = tree.info.get(k.key);
         kids.push(`<div class="fm2t-kid">${lab(k.rule, k.key)}<div style="font-size:10px;opacity:.7;max-width:${NODE_W}px;text-align:center;">${ICON('corner-down-left', 10)} carries on at ${esc(t ? (t.step.name || 'Untitled step') : 'an earlier step')}</div></div>`);
@@ -547,6 +566,7 @@ function treeBody(route, ctx) {
 }
 
 // Print what is on the map right now, from a hidden frame so a popup blocker can't stop it.
+const flattenOn = () => { try { return localStorage.getItem('fm2_flatten') !== '0'; } catch (e) { return true; } };
 const mergeOn = () => { try { return localStorage.getItem('fv_merge_tails') !== '0'; } catch (e) { return true; } };
 function printMap(orientation = 'landscape') {
   const map = document.getElementById('fm2-map');
@@ -1280,7 +1300,7 @@ function draw() {
   const shapeSel = `<select data-fm2="shape" aria-label="Map size" title="How many routes sit side by side" style="${BTN}padding:5px 8px;margin-left:8px;"><option value="auto" ${S.shape === 'auto' ? 'selected' : ''}>Fit window</option><option value="wide" ${S.shape === 'wide' ? 'selected' : ''}>All in one row</option>${[6, 5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${S.shape === n ? 'selected' : ''}>Up to ${n} column${n === 1 ? '' : 's'}</option>`).join('')}</select>`;
   const followSel = (() => { let cat = []; try { cat = dataModel(project()).catalog; } catch (e) { cat = []; } if (!cat.length) return '';
     return `<select data-fm2="follow-pick" aria-label="Show one data tag's flow on the map" title="Highlight every step that makes, uses or collects one piece of data" style="${BTN}padding:5px 8px;margin-left:8px;max-width:220px;${S.follow ? BTN_ON : ''}"><option value="">Follow a data tag</option>${cat.map((e) => `<option value="${esc(e.id)}"${S.follow === e.id ? ' selected' : ''}>${esc(e.name)} (${e.uses.length + e.manual.length})</option>`).join('')}</select>`; })();
-  const mergeBtns = `<button type="button" data-fm2="merge-repeats" aria-pressed="${mergeOn()}" title="Draw the copies of the same steps that follow each fallback once" style="${BTN}margin-left:8px;${mergeOn() ? BTN_ON : ''}">${ICON('merge', 13)} Merge repeats</button><button type="button" data-fm2="group-versions" title="Combine the matching steps of several versions of one flow" style="${BTN}">${ICON('git-merge', 13)} Group versions</button>`;
+  const mergeBtns = `<button type="button" data-fm2="merge-repeats" aria-pressed="${mergeOn()}" title="Draw the copies of the same steps that follow each fallback once" style="${BTN}margin-left:8px;${mergeOn() ? BTN_ON : ''}">${ICON('merge', 13)} Merge repeats</button><button type="button" data-fm2="flatten-branches" aria-pressed="${flattenOn()}" title="Draw sibling paths whose steps and what follows are identical once, with their names joined" style="${BTN}${flattenOn() ? BTN_ON : ''}">${ICON('rows-3', 13)} Flatten matching paths</button><button type="button" data-fm2="group-versions" title="Combine the matching steps of several versions of one flow" style="${BTN}">${ICON('git-merge', 13)} Group versions</button>`;
   const manageBtn = `<button type="button" data-fm2="manage-open" style="${BTN}margin-left:8px;">${ICON('list-ordered', 13)} Edit stages</button>`;
   const planBtn = `<button type="button" data-fm2="plan-enter" style="${BTN}">${ICON('pencil-line', 13)} Plan a process</button>`;
   const shows = [['showData', 'data tags'], ['showNames', 'resource names'], ['showWho', 'assignments'], ['showAssets', 'references'], ['showFrames', 'resource boxes']]
@@ -2315,6 +2335,7 @@ function onClick(ev) {
     return;
   }
   if (kind === 'show-toggle') { const k = el.dataset.key; if (!['showData', 'showNames', 'showWho', 'showAssets', 'showFrames'].includes(k)) return; S[k] = !S[k]; try { if (k === 'showData') localStorage.setItem('fm2_show_data', S[k] ? '1' : '0'); } catch (e) { /* kept for this visit only */ } return draw(); }
+  if (kind === 'flatten-branches') { try { localStorage.setItem('fm2_flatten', flattenOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'merge-repeats') { try { localStorage.setItem('fv_merge_tails', mergeOn() ? '0' : '1'); } catch (e) { throw new Error('This browser would not remember the setting.'); } return draw(); }
   if (kind === 'group-versions') { if (typeof OL().openGroupVersions !== 'function') { S.error = 'Group versions is not loaded. Refresh the page and try again.'; return draw(); } return OL().openGroupVersions(); }
   if (kind === 'old-map') { _oldNow = true; try { sessionStorage.setItem(PREF_OLD, '1'); } catch (e) { /* kept in memory for this page */ } closeFlowMap2(); return; }
