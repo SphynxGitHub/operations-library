@@ -56,12 +56,17 @@ function _renderResourceManagerImpl() {
     }
     
     // Data for dropdowns
-    const types = [...new Set(source.map(r => r.type).filter(t => t && t !== 'Workflow'))].sort();
+    // Only what is actually listed: archived resources are left out unless "Show Archived" is on, so a type or app that only
+    // exists on archived items does not appear as a choice that then shows nothing.
+    const listed = source.filter(r => r && (state.showArchivedResources || !r.isArchived));
+    const typeCount = {};
+    listed.forEach(r => { if (r.type && r.type !== 'Workflow') typeCount[r.type] = (typeCount[r.type] || 0) + 1; });
+    const types = Object.keys(typeCount).sort();
     const apps = [...new Set([
         // Direct app on resource
-        ...source.map(r => r && r.appName).filter(Boolean),
+        ...listed.map(r => r && r.appName).filter(Boolean),
         // Apps on steps within each resource
-        ...source.flatMap(r => (r.steps || []).map(s => s && s.appName).filter(Boolean))
+        ...listed.flatMap(r => (r.steps || []).map(s => s && s.appName).filter(Boolean))
     ])].sort();
     const dataTags = state.master.datapoints?.filter(d => !d.isBundle) || [];
     const team = [...(state.master.teamMembers || []), ...(client?.projectData?.teamMembers || []), { name: 'Client 1' }, { name: 'Client 2' }];
@@ -150,7 +155,7 @@ function _renderResourceManagerImpl() {
                     ${quick('notOnMap', 'Not on map')}${quick('needsReview', 'Needs review')}${quick('sameName', 'Same name')}${quick('orphan', 'Nothing uses it')}${quick('noSteps', 'No steps')}${quick('synced', 'Synced from app')}
                 </div>
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-                    ${sel('lib-filter-type', 'Type', `<option value="">All Types</option>${types.map(t => `<option value="${t}">${t}</option>`).join('')}`)}
+                    ${sel('lib-filter-type', 'Type', `<option value="">All Types</option>${types.map(t => `<option value="${esc(t)}">${esc(t)} (${typeCount[t]})</option>`).join('')}`)}
                     ${sel('lib-filter-app', 'App', `<option value="">All Apps</option>${apps.map(a => `<option value="${a}">${a}</option>`).join('')}`)}
                     ${sel('lib-filter-assignee', 'Owner', `<option value="">All Owners</option>${team.map(m => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('')}`)}
                     ${sel('lib-filter-updated', 'Updated', `<option value="">Any time</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="older90">Older than 90 days</option><option value="none">No edit date yet</option>`)}
