@@ -424,7 +424,7 @@ function treeBody(route, ctx) {
           const cl = outLinks(route.res, info.step, route.wf.id).filter((l) => l.cross);
           if (!info.kids.length && cl.length === 1) {
             const c = cl[0]; const rt = resolveLinkTarget(ctx, c); const tg = rt.target;
-            if (tg && !c.tag && !(c.off || []).length && !ctx.drawn.has(tg.key) && !(ctx.merge && ctx.merge.has(tg.key))) {
+            if (tg && c.merge && !c.tag && !(c.off || []).length && !ctx.drawn.has(tg.key) && !(ctx.merge && ctx.merge.has(tg.key))) {
               const entryId = rt.step ? String(rt.step.id) : '';
               const live = rt.res ? (rt.res.steps || []).filter((x) => x && !x.isArchived) : [];
               const firstShown = live.find((x) => !x.hideOnMap);
@@ -482,7 +482,7 @@ function treeBody(route, ctx) {
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
       const mg = target && ctx.merge && ctx.merge.get(target.key);
-      if (mg && mg.tails.has(String(n.step.id)) && !partial && !off.size && !c.tag) { merged = true; return; }   // joined to the merged resource below
+      if (mg && !partial && !off.size && !c.tag && ((mg.tails && mg.tails.has(String(n.step.id))) || (mg.tailKeys && mg.tailKeys.has(`${route.res.id}|${n.step.id}`)))) { merged = true; return; }   // joined to the merged resource below
       let next = null;
       if (target && !c.tag && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = { ...target, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } }; ctx.drawn.add(target.key); }
@@ -627,19 +627,43 @@ function workflowBlock(stage, w, view) {
     if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
     outLinks(r.res, st, w.wf.id).filter((l) => l.cross && l.res && !l.tag).forEach((l) => { const t = resolveLinkTarget({ routes: w.routes }, l).target; if (t && t !== r) targeted.add(String(t.res.id)); });
   }));
+  // Routes that end by continuing into the same route, from different routes: draw it once, centred under all of them
+  const wfMerge = new Map();
+  w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
+    if (!st || st.isArchived || st.hideOnMap || hiddenOf(r).has(String(st.id))) return;
+    const ol = outLinks(r.res, st, w.wf.id); const cl = ol.filter((l) => l.cross);
+    if (cl.length !== 1 || ol.length !== 1) return;
+    const c = cl[0]; const rt = resolveLinkTarget({ routes: w.routes }, c); const tg = rt.target;
+    if (!tg || tg === r || !c.merge || c.tag || (c.off || []).length || !c.res) return;
+    const entryId = rt.step ? String(rt.step.id) : '';
+    const live = rt.res ? (rt.res.steps || []).filter((x) => x && !x.isArchived) : [];
+    const firstShown = live.find((x) => !x.hideOnMap);
+    if (entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown)) return;
+    const e = wfMerge.get(tg.key) || { target: tg, gk: `${tg.key}>${entryId}`, routes: new Set(), tails: [] };
+    e.routes.add(r.key); e.tails.push({ resId: String(r.res.id), stepId: String(st.id), targetId: String(c.targetId) }); wfMerge.set(tg.key, e);
+  }));
+  const mergedTargets = [...wfMerge.values()].filter((e) => e.routes.size > 1);
+  mergedTargets.forEach((e) => { ctx.drawn.add(e.target.key); ctx.merge = ctx.merge || new Map(); ctx.merge.set(e.target.key, { tailKeys: new Set(e.tails.map((t) => `${t.resId}|${t.stepId}`)) }); });
   const frames = [];
   w.routes.forEach((r) => {
     if (targeted.has(String(r.res.id)) || ctx.drawn.has(r.key)) return;
     ctx.drawn.add(r.key); frames.push(drawBase(r));
   });
   w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
+  const wmHtml = mergedTargets.length ? `<div class="fm2t-wm" style="display:flex;gap:40px;justify-content:center;align-items:flex-start;padding-top:56px;">${mergedTargets.map((e) => {
+    ctx.active.add(e.gk);
+    const html = routeFrame({ ...e.target, via: { resId: e.tails[0].resId, stepId: e.tails[0].stepId, targetId: e.tails[0].targetId } }, ctx, true);
+    ctx.active.delete(e.gk);
+    return `<div class="fm2t-mt" data-wtails="${esc(e.tails.map((t) => `${t.resId}|${t.stepId}`).join(','))}">${html}</div>`;
+  }).join('')}</div>` : '';
+  const wrap = (inner) => (wmHtml ? `<div class="fm2t-wbody" style="position:relative;">${inner}${wmHtml}</div>` : inner);
   const shape = S.shape;
   if (typeof shape === 'number' && shape >= 1) {   // up to N routes in a row; the rest drop to the next row
     const rows = []; for (let i = 0; i < frames.length; i += shape) rows.push(frames.slice(i, i + shape));
-    return head + rows.map((row) => `<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:18px;">${row.join('')}</div>`).join('');
+    return head + wrap(rows.map((row) => `<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:18px;">${row.join('')}</div>`).join(''));
   }
-  if (shape === 'auto') return head + `<div style="display:flex;flex-wrap:wrap;gap:24px 40px;align-items:flex-start;padding-bottom:10px;">${frames.join('')}</div>`;   // as many as fit the window, then wrap
-  return head + `<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`;
+  if (shape === 'auto') return head + wrap(`<div style="display:flex;flex-wrap:wrap;gap:24px 40px;align-items:flex-start;padding-bottom:10px;">${frames.join('')}</div>`);   // as many as fit the window, then wrap
+  return head + wrap(`<div style="display:flex;gap:40px;align-items:flex-start;width:max-content;min-width:100%;padding-bottom:10px;">${frames.join('')}</div>`);
 }
 
 function overview(model) {
@@ -826,6 +850,7 @@ function panelHtml(model) {
               ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
         ${wfsOf(res.id).length > 1 ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-scope" data-target="${esc(l.targetId)}" ${l.onlyWf ? 'checked' : ''} style="margin-top:2px;"> <span>Only in this copy<span style="display:block;font-size:11px;opacity:.75;">This step is repeated on the map. Tick to keep this next step out of its other copies.</span></span></label>` : ''}
+        ${l.cross && !l.tag ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-merge" data-target="${esc(l.targetId)}" ${l.merge ? 'checked' : ''} style="margin-top:2px;"> <span>Merge branches<span style="display:block;font-size:11px;opacity:.75;">Draw ${esc(resName(l.res))} once, centred under every path that ends by continuing into it with this ticked. Joins the last step of each path to it.</span></span></label>` : ''}
         ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}${l.cross && l.tag && wfsOf(l.res.id).length > 1 ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">Which copy does it point to?<select data-fm2="link-tagwf" data-target="${esc(l.targetId)}" style="padding:6px 8px;border-radius:8px;border:1px solid #b7c3cc;font:inherit;">${wfsOf(l.res.id).map((w) => `<option value="${esc(w)}" ${w === tagDest(l) ? 'selected' : ''}>${esc(wfLabel(w))}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
@@ -1157,6 +1182,21 @@ function drawCurves() {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-msvg'); svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); svg.appendChild(path); node.insertBefore(svg, node.firstChild);
   });
+  // Routes of one workflow that all continue into the same route: centre it under the last step of each, and join them
+  document.querySelectorAll('#fm2-map .fm2t-mt[data-wtails]').forEach((mt) => {
+    const body = mt.closest('.fm2t-wbody'); const head = mt.firstElementChild; if (!body || !head) return;
+    const els = mt.dataset.wtails.split(',').map((k) => { const [rid, sid] = k.split('|'); return body.querySelector(`[data-fm2="step"][data-res="${rid}"][data-step="${sid}"]`); }).filter(Boolean);
+    if (!els.length) return;
+    mt.style.transform = '';
+    const br = body.getBoundingClientRect(); const rects = els.map((e) => e.getBoundingClientRect());
+    const mean = rects.reduce((a, r) => a + r.left + r.width / 2, 0) / rects.length;
+    const hr0 = head.getBoundingClientRect(); mt.style.transform = `translateX(${Math.round(mean - (hr0.left + hr0.width / 2))}px)`;
+    const hr = head.getBoundingClientRect(); const xc = hr.left + hr.width / 2 - br.left, yt = hr.top - br.top;
+    const yb = Math.max(...rects.map((r) => r.bottom)) - br.top + 14;
+    const d = rects.map((r) => { const x1 = r.left + r.width / 2 - br.left, y1 = r.bottom - br.top; return `M${x1},${y1} C${x1},${yb} ${xc},${yb} ${xc},${yt}`; }).join(' ');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-msvg'); svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); svg.appendChild(path); body.insertBefore(svg, body.firstChild);
+  });
 }
 
 function draw() {
@@ -1269,7 +1309,7 @@ function outLinks(res, st, wfId) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', tag: tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId)))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), tag: tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId)))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1509,6 +1549,23 @@ async function setLinkScope(resId, stepId, targetId, on, wfId) {
   if (!link) throw new Error('Could not save: that link was not found on this step.');
   out.forEach((l) => { delete l._implicit; });
   if (on) link.onlyWf = String(wfId); else delete link.onlyWf;
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
+// Opt a link in to merging: the paths that continue into the same resource draw it once, centred under them (per place on the map)
+async function setLinkMerge(resId, stepId, targetId, on, wfId) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save: that step was not found.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === String(targetId));
+  if (!link) throw new Error('Could not save: that link was not found on this step.');
+  out.forEach((l) => { delete l._implicit; });
+  const mb = { ...(link.mergeBy || {}) };
+  if (on) mb[String(wfId)] = true; else delete mb[String(wfId)];
+  if (Object.keys(mb).length) link.mergeBy = mb; else delete link.mergeBy;
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
@@ -2488,6 +2545,7 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value, S.sel.wfId)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
+  if (t.dataset && t.dataset.fm2 === 'link-merge') return run(() => setLinkMerge(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
   if (t.dataset && t.dataset.fm2 === 'link-scope') return run(() => setLinkScope(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
   if (t.dataset && t.dataset.fm2 === 'link-tagwf') return run(() => setLinkTag(resId, stepId, t.dataset.target, true, S.sel.wfId, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
