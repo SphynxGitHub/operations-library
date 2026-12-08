@@ -367,8 +367,22 @@ async function loadPlanPeriods() {
     paint();
 }
 
+// The cards this person chose for themselves, kept apart from the team meeting view so "Only Me" can bring them back.
+const mineKey = () => `${storeKey()}:mine`;
+function savedMine() {
+    try { const v = JSON.parse(localStorage.getItem(mineKey()) || 'null'); if (Array.isArray(v)) return v.filter((k) => MODULES.some((m) => m.key === k)); } catch (e) { /* none saved */ }
+    return null;
+}
+function rememberMine() {
+    const on = enabled();
+    const isTeam = on.length === TEAM_PRESET.length && TEAM_PRESET.every((k) => on.includes(k));
+    if (isTeam) return;   // that is the team view, not their own choice
+    try { localStorage.setItem(mineKey(), JSON.stringify(on)); } catch (e) { /* not saved this time */ }
+}
+
 // ---- customizing ------------------------------------------------------------------------------------------------
 export function dashModulesPreset() {
+    rememberMine();
     setEnabled(TEAM_PRESET.slice());
     loadDashboardModules();
     if (typeof OL.applyTeamMeetingTaskFilters === 'function') OL.applyTeamMeetingTaskFilters();   // also sets the task list: next 2 weeks, everyone, grouped by client
@@ -376,13 +390,15 @@ export function dashModulesPreset() {
 // Back to a personal view: the default modules and the task list for just the signed-in person (next 2 weeks + no due date, by due date).
 export function dashOnlyMePreset() {
     if (typeof OL.applyOnlyMeTaskFilters !== 'function') throw new Error('Only Me preset: OL.applyOnlyMeTaskFilters is not loaded.');
-    setEnabled(DEFAULT_ON.slice());
+    setEnabled(savedMine() || DEFAULT_ON.slice());
     OL.applyOnlyMeTaskFilters();      // throws if there is no signed-in user, before anything repaints
     loadDashboardModules();
 }
 export function dashModuleToggle(key) {
     const on = enabled();
-    setEnabled(on.includes(key) ? on.filter((k) => k !== key) : [...on, key]);
+    const next = on.includes(key) ? on.filter((k) => k !== key) : [...on, key];
+    setEnabled(next);
+    rememberMine();
     dashModulesOpen(); loadDashboardModules();
 }
 export function dashModulesOpen() {
