@@ -403,7 +403,7 @@ export function renderAppModalInnerContent(app, client) {
     const canTab = !String(app.id).startsWith('draft-');
     const tab = appTabOf(app.id, canTab);
     const strip = canTab ? `<div style="display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
-        ${[['details', 'Details'], ['features', 'Features'], ['capabilities', 'Capabilities'], ['limitations', 'Limitations'], ['howto', 'How-To Guides'], ...(window.IS_GUEST ? [] : [['errors', 'Errors']])].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
+        ${[['details', 'Details'], ['capabilities', 'Automation'], ['features', 'Features'], ['limitations', 'Limitations'], ['howto', 'How-To Guides'], ...(window.IS_GUEST ? [] : [['errors', 'Errors']])].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
             style="padding:8px 2px;font-size:13px;cursor:pointer;border-bottom:2px solid ${tab === k ? 'var(--accent)' : 'transparent'};color:${tab === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${tab === k ? '600' : '400'};">${label}</div>`).join('')}</div>` : '';
     return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : tab === 'limitations' ? `${APP_SEC_CSS}<div id="app-limits"></div>` : tab === 'errors' ? `${APP_SEC_CSS}<div id="app-errors"></div>` : tab === 'howto' ? renderAppGuidesPane(app, client) : renderAppDetailsContent(app, client));
 }
