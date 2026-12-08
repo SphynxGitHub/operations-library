@@ -8,9 +8,8 @@ const OL = window.OL = window.OL || {};
 const who = () => String((typeof OL.getCurrentUserName === 'function' ? OL.getCurrentUserName() : '') || state.currentUser?.name || 'Sphynx Team').trim() || 'Sphynx Team';
 const inVault = () => window.location.hash.startsWith('#/vault');
 
-// Team favorites are starred by an admin and show in every Sphynx team member's Favorites view on that project.
+// Team favorites are starred by an admin and show in the Favorites view of everyone on that project, including the client's own team members.
 const TEAM = '__team__';
-const isSphynx = () => !window.IS_GUEST && (state.adminMode === true || state.teamMemberMode === true);
 const isAdmin = () => state.adminMode === true && !window.IS_GUEST;
 const listOf = (key) => {
     const pd = getActiveClient()?.projectData;
@@ -20,11 +19,11 @@ const listOf = (key) => {
 // Set of resource ids (as text) the signed-in person has starred on the open project; with includeTeam, plus the team favorites.
 OL.resFavSet = function (includeTeam = false) {
     const out = new Set(listOf(who()));
-    if (includeTeam && isSphynx()) listOf(TEAM).forEach((x) => out.add(x));
+    if (includeTeam) listOf(TEAM).forEach((x) => out.add(x));
     return out;
 };
 OL.resIsFav = (id) => OL.resFavSet(true).has(String(id));
-OL.resIsTeamFav = (id) => isSphynx() && listOf(TEAM).includes(String(id));
+OL.resIsTeamFav = (id) => listOf(TEAM).includes(String(id));
 
 OL.toggleResFavorite = function (id, asTeam = false) {
     const client = getActiveClient();
@@ -49,7 +48,7 @@ OL.resFavButtonHtml = function (res, size = 12) {
     const team = OL.resIsTeamFav(res.id);
     const on = mine;
     // Admins also get a second star for the whole team.
-    const teamBtn = isAdmin() ? `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${team ? '#3b82f6' : 'var(--text-muted)'};" title="${team ? 'Remove from the team favorites' : 'Add to every team member\'s favorites'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}', true)"><i data-lucide="users" style="width:${size}px;height:${size}px;${team ? 'fill:rgba(59,130,246,.25);' : ''}"></i></button>` : '';
+    const teamBtn = isAdmin() ? `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${team ? '#3b82f6' : 'var(--text-muted)'};" title="${team ? 'Remove from the team favorites' : 'Add to everyone\'s favorites on this project'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}', true)"><i data-lucide="users" style="width:${size}px;height:${size}px;${team ? 'fill:rgba(59,130,246,.25);' : ''}"></i></button>` : '';
     return teamBtn + `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${on ? '#f59e0b' : 'var(--text-muted)'};" title="${on ? 'Remove from your favorites' : 'Add to your favorites'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}')"><i data-lucide="star" style="width:${size}px;height:${size}px;${on ? 'fill:#f59e0b;' : ''}"></i></button>`;
 };
 // A small always-visible star beside the name of a favorited resource.
@@ -58,5 +57,5 @@ OL.resFavMarkHtml = function (res) {
     const mine = OL.resFavSet().has(String(res.id));
     const team = OL.resIsTeamFav(res.id);
     return (mine ? `<i data-lucide="star" title="Your favorite" style="width:12px;height:12px;fill:#f59e0b;color:#f59e0b;vertical-align:-1px;margin-right:4px;"></i>` : '')
-        + (team ? `<i data-lucide="users" title="Team favorite (set by an admin)" style="width:12px;height:12px;color:#3b82f6;vertical-align:-1px;margin-right:4px;"></i>` : '');
+        + (team ? `<i data-lucide="users" title="Team favorite (shared with everyone on this project)" style="width:12px;height:12px;color:#3b82f6;vertical-align:-1px;margin-right:4px;"></i>` : '');
 };
