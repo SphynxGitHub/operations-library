@@ -349,7 +349,11 @@ const ADD_CSS = `#fm2-map .fm2-dim{opacity:.28;}
 #fm2-map [data-fm2="step"]::before{top:-9px;right:24px;}
 #fm2-map [data-fm2="step"]::after{right:-9px;top:50%;margin-top:-10px;}
 #fm2-map [data-fm2="step"]:hover::before,#fm2-map [data-fm2="step"]:hover::after{opacity:1;pointer-events:auto;cursor:pointer;}`;
-const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;}
+const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:center;position:relative;}
+.fm2t-merge{display:flex;gap:24px;align-items:flex-start;justify-content:center;padding-top:48px;}
+.fm2t-mt{position:relative;display:flex;flex-direction:column;align-items:center;}
+.fm2t-msvg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;}
+.fm2t-msvg path{fill:none;stroke:${TREE_LINE};stroke-width:2;stroke-linecap:round;}
 .fm2t-kids{display:flex;justify-content:center;position:relative;padding-top:16px;}
 .fm2t-kids:before{display:none;}
 .fm2t-kid{position:relative;padding:12px 12px 0;display:flex;flex-direction:column;align-items:center;}
@@ -407,6 +411,37 @@ function treeBody(route, ctx) {
     const crossHere = outLinks(route.res, n.step, route.wf.id).filter((l) => l.cross).length;
     const movedHere = splitsFrom(route.wf, route.res.id).length ? effOutFn(n.step, route.res).filter((l) => { const ref = String(l.targetId); const k2 = refSplitFn(ref); return k2 >= 0 && ref.substring(0, k2) === String(route.res.id) && movedBy(route).has(ref.substring(k2 + 1)); }).length : 0;
     const forks = n.kids.length + crossHere + movedHere > 1;
+    // Two or more paths that each end by continuing into the same resource: draw that resource once, centred under them, and join
+    // the last step of every path to it, instead of repeating it or tagging it out.
+    const own = new Map(); let merged = false;
+    if (forks && n.kids.length > 1) {
+      const found = new Map();   // target key -> { target, gk, entry link, branches:Set, tails:[{stepId, targetId}] }
+      n.kids.forEach((k, bi) => {
+        const seenB = new Set();
+        const walk = (key) => {
+          if (seenB.has(key)) return; seenB.add(key);
+          const info = tree.info.get(key); if (!info) return;
+          const cl = outLinks(route.res, info.step, route.wf.id).filter((l) => l.cross);
+          if (!info.kids.length && cl.length === 1) {
+            const c = cl[0]; const rt = resolveLinkTarget(ctx, c); const tg = rt.target;
+            if (tg && !c.tag && !(c.off || []).length && !ctx.drawn.has(tg.key) && !(ctx.merge && ctx.merge.has(tg.key))) {
+              const entryId = rt.step ? String(rt.step.id) : '';
+              const live = rt.res ? (rt.res.steps || []).filter((x) => x && !x.isArchived) : [];
+              const firstShown = live.find((x) => !x.hideOnMap);
+              const partial = !!(entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown));
+              if (!partial && !ctx.active.has(`${tg.key}>${entryId}`)) {
+                const e = found.get(tg.key) || { target: tg, gk: `${tg.key}>${entryId}`, branches: new Set(), tails: [] };
+                e.branches.add(bi); e.tails.push({ stepId: String(info.step.id), targetId: String(c.targetId) }); found.set(tg.key, e);
+              }
+            }
+          }
+          info.kids.forEach((kk) => walk(kk.key));
+        };
+        walk(k.key);
+      });
+      found.forEach((e, key) => { if (e.branches.size > 1) own.set(key, e); });
+      if (own.size) { ctx.merge = ctx.merge || new Map(); own.forEach((e, key) => ctx.merge.set(key, { tails: new Set(e.tails.map((t) => t.stepId)) })); }
+    }
     const lab = (rule, target) => (S.condEdit === condKey(n.step, target) ? editor(n.step, target, String(rule || '')) : String(rule || '').trim() ? label(rule, n.step, target) : forks ? unnamedBtn(n.step, target) : '');
     n.kids.forEach((k) => {
       if (seen.has(k.key)) {
@@ -446,6 +481,8 @@ function treeBody(route, ctx) {
       const partial = !!(entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown));
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
+      const mg = target && ctx.merge && ctx.merge.get(target.key);
+      if (mg && mg.tails.has(String(n.step.id)) && !partial && !off.size && !c.tag) { merged = true; return; }   // joined to the merged resource below
       let next = null;
       if (target && !c.tag && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = { ...target, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } }; ctx.drawn.add(target.key); }
@@ -467,10 +504,20 @@ function treeBody(route, ctx) {
         : `<div class="fm2t-kid">${lab(c.rule, c.targetId)}${box}</div>`);
     });
     // The end of a path with nothing after it: a dashed box offers to continue into another resource.
-    if (!kids.length) {
+    if (!kids.length && !merged) {
       kids.push(`<div class="fm2t-kid"><button type="button" data-fm2="add-link" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(n.step.id)}" style="width:${NODE_W}px;box-sizing:border-box;min-height:44px;border:2px dashed #0f6f68;border-radius:8px;background:#ffffff;color:#0f6f68;font:inherit;font-size:12px;font-weight:600;cursor:pointer;">+ Continue</button></div>`);
     }
-    return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}</div>`;
+    let mergeHtml = '';
+    if (own.size) {
+      mergeHtml = `<div class="fm2t-merge">${[...own.values()].map((e) => {
+        ctx.drawn.add(e.target.key); ctx.active.add(e.gk);
+        const html = routeFrame({ ...e.target, via: { resId: String(route.res.id), stepId: e.tails[0].stepId, targetId: e.tails[0].targetId } }, ctx, true);
+        ctx.active.delete(e.gk);
+        return `<div class="fm2t-mt" data-tails="${esc([...new Set(e.tails.map((t) => t.stepId))].join(','))}">${html}</div>`;
+      }).join('')}</div>`;
+      own.forEach((e, key) => ctx.merge.delete(key));
+    }
+    return `<div class="fm2t-node"><div style="width:${NODE_W}px;">${stepRow(route, { step: n.step, depth: 0, rule: '' }, { tree: true })}</div>${kids.length ? `<div class="fm2t-kids">${kids.join('')}</div>` : ''}${mergeHtml}</div>`;
   };
   return `<div class="fm2t-roots" style="margin-top:10px;">${tree.roots.map((k) => (seen.has(k) ? '' : node(k))).join('')}</div>`;
 }
@@ -1093,6 +1140,22 @@ function drawCurves() {
     let svg = k.querySelector(':scope > .fm2t-svg');
     if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-svg'); svg.setAttribute('aria-hidden', 'true'); svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')); k.insertBefore(svg, k.firstChild); }
     svg.firstChild.setAttribute('d', d);
+  });
+  // Merge lines: from the last step of each path down into the resource they share, drawn once under all of them
+  document.querySelectorAll('#fm2-map .fm2t-msvg').forEach((x) => x.remove());
+  document.querySelectorAll('#fm2-map .fm2t-mt[data-tails]').forEach((mt) => {
+    const node = mt.closest('.fm2t-node'); const kidsEl = node && node.querySelector(':scope > .fm2t-kids'); const head = mt.firstElementChild;
+    if (!node || !kidsEl || !head) return;
+    const nr = node.getBoundingClientRect(); const hr = head.getBoundingClientRect();
+    const xc = hr.left + hr.width / 2 - nr.left, yt = hr.top - nr.top, yb = kidsEl.getBoundingClientRect().bottom - nr.top + 14;
+    const d = mt.dataset.tails.split(',').map((id) => {
+      const el = kidsEl.querySelector(`[data-fm2="step"][data-step="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`); if (!el) return '';
+      const r = el.getBoundingClientRect(); const x1 = r.left + r.width / 2 - nr.left, y1 = r.bottom - nr.top;
+      return `M${x1},${y1} C${x1},${yb} ${xc},${yb} ${xc},${yt}`;
+    }).join(' ');
+    if (!d.trim()) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-msvg'); svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); svg.appendChild(path); node.insertBefore(svg, node.firstChild);
   });
 }
 
