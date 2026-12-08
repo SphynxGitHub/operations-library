@@ -170,7 +170,62 @@ export function renderAppsGrid() {
     if (window.lucide) {
         window.lucide.createIcons();
     }
+    OL.mountVaultSearch('apps');
 };
+
+// ---- search bar on the Apps and Functions pages: matches app names and function names on both ----
+OL._vaultSearch = '';
+OL.mountVaultSearch = function (kind) {
+    const container = document.getElementById('mainContent');
+    const head = container && container.querySelector('.section-header');
+    if (!head) return;
+    const old = document.getElementById('vault-search');
+    if (old) old.remove();
+    const bar = document.createElement('div');
+    bar.id = 'vault-search';
+    bar.style.cssText = 'margin:12px 0 4px;display:flex;align-items:center;gap:10px;';
+    bar.innerHTML = `<div style="position:relative;flex:1;max-width:520px;">
+            <i data-lucide="search" style="width:14px;height:14px;position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.55;pointer-events:none;"></i>
+            <input id="vault-search-input" type="search" class="modal-input" autocomplete="off" placeholder="Search apps and functions..." value="${esc(OL._vaultSearch)}"
+                   style="width:100%;box-sizing:border-box;text-align:left;font-size:13px;padding:9px 12px 9px 34px;border-radius:8px;"
+                   oninput="OL._vaultSearch = this.value; OL.applyVaultSearch('${kind}')">
+        </div>
+        <span id="vault-search-count" class="tiny muted"></span>`;
+    head.insertAdjacentElement('afterend', bar);
+    if (window.lucide) window.lucide.createIcons();
+    OL.applyVaultSearch(kind);
+};
+// Hides the cards that do not match every word typed. An app matches by its own name or the names of its functions;
+// a function matches by its own name or the names of the apps that perform it. Works in grid and list view.
+OL.applyVaultSearch = function (kind) {
+    const container = document.getElementById('mainContent');
+    if (!container) return;
+    const terms = String(OL._vaultSearch || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const client = getActiveClient();
+    const vault = window.location.hash.startsWith('#/vault');
+    const fns = vault ? (state.master.functions || []) : [...(state.master.functions || []), ...(client?.projectData?.localFunctions || [])];
+    const apps = vault ? (state.master.apps || []) : (client?.projectData?.localApps || []);
+    const fnById = new Map(fns.map((f) => [String(f.id), f]));
+    const appById = new Map(apps.map((a) => [String(a.id), a]));
+    const fnName = (m) => { const f = fnById.get(String(m && m.id ? m.id : m)); return f ? f.name : ''; };
+    const isApps = kind === 'apps';
+    const rx = isApps ? /openAppModal\('([^']+)'\)/ : /openFunctionModal\('([^']+)'\)/;
+    let shown = 0, total = 0;
+    container.querySelectorAll(isApps ? '[onclick^="OL.openAppModal("]' : '[onclick^="OL.openFunctionModal("]').forEach((el) => {
+        const id = (el.getAttribute('onclick').match(rx) || [])[1];
+        let hay = '';
+        if (isApps) { const a = appById.get(String(id)); if (a) hay = [a.name, ...(a.functionIds || []).map(fnName)].join(' '); }
+        else { const f = fnById.get(String(id)); if (f) hay = [f.name, ...apps.filter((a) => (a.functionIds || []).some((m) => String(m && m.id ? m.id : m) === String(id))).map((a) => a.name)].join(' '); }
+        hay = hay.toLowerCase();
+        const ok = terms.every((t) => hay.includes(t));
+        if (el.dataset.vsDisplay === undefined) el.dataset.vsDisplay = el.style.display || '';
+        el.style.display = ok ? el.dataset.vsDisplay : 'none';
+        total++; if (ok) shown++;
+    });
+    const c = document.getElementById('vault-search-count');
+    if (c) c.textContent = terms.length ? `${shown} of ${total}` : '';
+};
+
 
 export function openVaultDeploymentModal(clientId) {
     const html = `

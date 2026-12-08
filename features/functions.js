@@ -140,6 +140,7 @@ export function renderFunctionsGrid() {
 
     // 🚀 THE REPAINT
     if (window.lucide) window.lucide.createIcons();
+    OL.mountVaultSearch('functions');
 };
 
 // 2. ADD, EDIT, OR REMOVE FUNCTION CARD
