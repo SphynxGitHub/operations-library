@@ -447,15 +447,15 @@ function treeBody(route, ctx) {
     }
     const lab = (rule, target) => (S.condEdit === condKey(n.step, target) ? editor(n.step, target, String(rule || '')) : String(rule || '').trim() ? label(rule, n.step, target) : forks ? unnamedBtn(n.step, target) : '');
     // Sibling paths whose steps and everything after them are the same are drawn once, with their names joined
-    const sigMemo = new Map();
+    const sigMemo = new Map(); const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const sig = (key, depth) => {
       const m = tree.info.get(key); if (!m || depth > 8) return `ref:${key}`;
       if (sigMemo.has(key)) return sigMemo.get(key);
       sigMemo.set(key, `loop:${key}`);
       const kidKeys = new Set(m.kids.map((x) => x.key));
-      const parts = (m.edges || []).slice().map((e) => ({ ...e, nm: ((tree.info.get(e.key) || {}).step || {}).name || '' })).sort((a, b) => (`${a.rule}${a.nm}` < `${b.rule}${b.nm}` ? -1 : 1)).map((e) => `${String(e.rule || '').trim().toLowerCase()}>${kidKeys.has(e.key) ? sig(e.key, depth + 1) : `ref:${((tree.info.get(e.key) || {}).step || {}).name || e.key}`}`);
-      const cross = outLinks(route.res, m.step, route.wf.id).filter((l) => l.cross).map((l) => `x:${l.targetId}:${l.tag ? 't' : ''}${l.merge ? 'm' : ''}:${l.rule || ''}:${l.delayValue || ''}${l.delayUnit || ''}`).sort();
-      const out = [m.step.name || '', m.step.appName || '', (m.step.assignees || []).map((a) => a.name).join(','), parts.join('|'), cross.join('|')].join('~');
+      const parts = (m.edges || []).slice().map((e) => ({ ...e, nm: norm(((tree.info.get(e.key) || {}).step || {}).name) })).sort((a, b) => (`${a.rule}${a.nm}` < `${b.rule}${b.nm}` ? -1 : 1)).map((e) => `${norm(e.rule)}>${kidKeys.has(e.key) ? sig(e.key, depth + 1) : `ref:${norm(((tree.info.get(e.key) || {}).step || {}).name) || e.key}`}`);
+      const cross = outLinks(route.res, m.step, route.wf.id).filter((l) => l.cross).map((l) => `x:${l.targetId}:${l.tag ? 't' : ''}${l.merge ? 'm' : ''}:${norm(l.rule)}:${l.delayValue || ''}${l.delayUnit || ''}`).sort();
+      const out = [norm(m.step.name), norm(m.step.appName), (m.step.assignees || []).map((a) => a.name).join(','), parts.join('|'), cross.join('|')].join('~');
       sigMemo.set(key, out); return out;
     };
     const groups = [];
