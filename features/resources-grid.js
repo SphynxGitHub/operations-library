@@ -112,12 +112,13 @@ function _renderResourceManagerImpl() {
                     </div>
                 </div>
 
+                ${(!window.IS_GUEST && (state.adminMode || state.teamMemberMode)) ? `
                 <button class="btn soft" onclick="OL.openWebhookDirectory()" title="Choose which Zap each webhook address starts" style="display:flex; align-items:center; gap:6px;">
                     <i data-lucide="webhook" style="width:14px; height:14px;"></i> Webhooks
                 </button>
                 <button class="btn primary" onclick="OL.openImportHub()" style="display:flex; align-items:center; gap:6px;">
                     <i data-lucide="plug-2" style="width:14px; height:14px;"></i> Import Hub
-                </button>
+                </button>` : ''}
             </div>
         </div>
 
@@ -150,10 +151,6 @@ function _renderResourceManagerImpl() {
             </div>
 
             <div id="lib-filters-panel" style="display:${open === 'filters' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
-                <div class="tiny muted bold uppercase" style="margin-bottom:6px;">Needs attention</div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">
-                    ${quick('notOnMap', 'Not on map')}${quick('needsReview', 'Needs review')}${quick('sameName', 'Same name')}${quick('orphan', 'Nothing uses it')}${quick('noSteps', 'No steps')}${quick('synced', 'Synced from app')}
-                </div>
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                     ${sel('lib-filter-type', 'Type', `<option value="">All Types</option>${types.map(t => `<option value="${esc(t)}">${esc(t)} (${typeCount[t]})</option>`).join('')}`)}
                     ${sel('lib-filter-app', 'App', `<option value="">All Apps</option>${apps.map(a => `<option value="${a}">${a}</option>`).join('')}`)}
@@ -161,7 +158,11 @@ function _renderResourceManagerImpl() {
                     ${sel('lib-filter-updated', 'Updated', `<option value="">Any time</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="older90">Older than 90 days</option><option value="none">No edit date yet</option>`)}
                 </div>
                 <details style="margin-bottom:10px;">
-                    <summary class="tiny muted" style="cursor:pointer;">More: scoping, party, logic, updated since</summary>
+                    <summary class="tiny muted" style="cursor:pointer;">More: needs attention, scoping, party, logic, updated since</summary>
+                    <div class="tiny muted bold uppercase" style="margin:10px 0 6px;">Needs attention</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+                        ${quick('notOnMap', 'Not on map')}${quick('needsReview', 'Needs review')}${quick('sameName', 'Same name')}${quick('orphan', 'Nothing uses it')}${quick('noSteps', 'No steps')}${quick('synced', 'Synced from app')}
+                    </div>
                     <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:10px;">
                         ${sel('lib-filter-scoped', 'Scoping', `<option value="">All Scoping</option><option value="scoped">Scoped ($)</option><option value="unscoped">Unscoped</option>`)}
                         ${sel('lib-filter-party', 'Party', `<option value="">All Parties</option><option value="Sphynx">Sphynx</option><option value="Client">Client</option><option value="Joint">Joint</option>`)}
@@ -332,7 +333,7 @@ function libQuickFacts(source, client) {
     let review = new Set();
     try { review = new Set((OL.rmReviewItems ? OL.rmReviewItems() : []).map(i => String(i.res.id))); } catch (e) { /* review list unavailable */ }
     const onMap = (r) => !!(r.stageId || wfIds.has(String(r.id)) || (typeof OL.getPlacements === 'function' && OL.getPlacements(r).length));
-    const favs = typeof OL.resFavSet === 'function' ? OL.resFavSet() : new Set();
+    const favs = typeof OL.resFavSet === 'function' ? OL.resFavSet(true) : new Set();
     const sets = { favorites: new Set(), notOnMap: new Set(), needsReview: new Set(), sameName: new Set(), orphan: new Set(), noSteps: new Set(), synced: new Set() };
     live.forEach(r => {
         const id = String(r.id);
