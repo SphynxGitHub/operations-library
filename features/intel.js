@@ -18,6 +18,8 @@ const KINDS = [
     { key: 'common_error',   label: 'Common error',   icon: 'bug',            color: '#ef4444' },
     { key: 'note',           label: 'Note',           icon: 'sticky-note',    color: '#94a3b8' },
 ];
+// Gotchas and common errors are the app's Limitations tab; the Details tab lists the rest.
+const LIMIT_KINDS = ['gotcha', 'common_error'];
 const kindOf = (k) => KINDS.find((x) => x.key === k) || KINDS[KINDS.length - 1];
 const ic = (name, size = 12) => `<i data-lucide="${name}" style="width:${size}px;height:${size}px;vertical-align:-2px;"></i>`;
 
@@ -455,7 +457,7 @@ OL.fillAppIntelSection = async function(app) {
     // Intel that was promoted to a feature is shown under that feature on the Features tab instead.
     const owner = (state.master?.apps || []).find((a) => String(a.id) === String(masterId)) || app;
     const promoted = new Set((owner.features || []).flatMap((f) => (f.intelIds || []).map(String)));
-    const rows = OL.intelState.rows.filter((r) => entryHasApp(r, target) && !promoted.has(String(r.id)));
+    const rows = OL.intelState.rows.filter((r) => entryHasApp(r, target) && !promoted.has(String(r.id)) && !LIMIT_KINDS.includes(r.kind));
     const appId = app.id;
     el.innerHTML = `
         <div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px;">
@@ -470,10 +472,34 @@ OL.fillAppIntelSection = async function(app) {
     if (window.lucide) lucide.createIcons();
 };
 
-OL.addIntelForApp = function(appId) {
+OL.fillAppLimitations = async function(app) {
+    const el = document.getElementById('app-limits');
+    if (!el) return;
+    if (!canUseIntel() || !app) { el.innerHTML = ''; return; }
+    const masterId = app.masterRefId || (state.master?.apps || []).find((a) => String(a.id) === String(app.id))?.id || null;
+    OL._intelAppCtx = { appId: app.id, masterId, name: app.name };
+    try { if (!OL.intelState.loaded) await OL.loadIntel(); }
+    catch (e) { el.innerHTML = `<div class="tiny" style="color:#ef4444;">${esc(e.message)}</div>`; return; }
+    const target = { id: masterId, name: app.name };
+    const mine = OL.intelState.rows.filter((r) => entryHasApp(r, target));
+    const section = (kind, title, empty) => {
+        const rows = mine.filter((r) => r.kind === kind);
+        return `<details class="app-sec" open>
+            <summary><span class="app-sec-title">${title}</span><span class="pill tiny soft">${rows.length}</span>
+                <button type="button" class="btn tiny soft" style="margin-left:auto;" onclick="event.preventDefault(); event.stopPropagation(); OL.addIntelForApp('${esc(String(app.id))}', '${kind}')">${ic('plus', 11)} Add</button>
+                <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i></summary>
+            <div style="padding:10px 14px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr);">
+                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px; display:flex; gap:10px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelModal('${esc(String(r.id))}', null, () => OL.openAppModal('${esc(String(app.id))}'))">Edit</a></div></div>`).join('') : `<div class="tiny muted">${empty}</div>`}
+            </div></details>`;
+    };
+    el.innerHTML = section('gotcha', 'Gotchas', 'No gotchas logged for this app yet.') + section('common_error', 'Common errors', 'No common errors logged for this app yet.');
+    if (window.lucide) lucide.createIcons();
+};
+
+OL.addIntelForApp = function(appId, kind) {
     const ctx = OL._intelAppCtx;
     if (!ctx || String(ctx.appId) !== String(appId)) { alert('Could not tell which app this is for. Close and reopen the app and try again.'); return; }
-    OL.openIntelModal(null, { kind: 'gotcha', apps: [{ id: ctx.masterId, name: ctx.name }], source_type: 'app', source_id: String(appId) }, () => OL.openAppModal(appId));
+    OL.openIntelModal(null, { kind: kind || 'gotcha', apps: [{ id: ctx.masterId, name: ctx.name }], source_type: 'app', source_id: String(appId) }, () => OL.openAppModal(appId));
 };
 
 // ---------- from an error ----------

@@ -336,7 +336,7 @@ export function updateAppMeta(appId, field, value) {
 // RENDER APPS MODAL
 // The app window has two tabs: Details (everything it always showed) and Features (what the app can do, in the same
 // name / category / description form as the Analysis matrix features).
-const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' ? t : 'details'; };
+const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' || t === 'limitations' ? t : 'details'; };
 // The app's intel (and, in a project, system access) belong to the Details tab only.
 // System access and credentials are for a client's project only, never the Master Vault view.
 const appModalTail = (app, appId) => {
@@ -348,9 +348,9 @@ export function renderAppModalInnerContent(app, client) {
     const canTab = !String(app.id).startsWith('draft-');
     const tab = appTabOf(app.id, canTab);
     const strip = canTab ? `<div style="display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
-        ${[['details', 'Details'], ['features', 'Features'], ['capabilities', 'Capabilities']].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
+        ${[['details', 'Details'], ['features', 'Features'], ['capabilities', 'Capabilities'], ['limitations', 'Limitations']].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
             style="padding:8px 2px;font-size:13px;cursor:pointer;border-bottom:2px solid ${tab === k ? 'var(--accent)' : 'transparent'};color:${tab === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${tab === k ? '600' : '400'};">${label}</div>`).join('')}</div>` : '';
-    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : renderAppDetailsContent(app, client));
+    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : tab === 'limitations' ? `${APP_SEC_CSS}<div id="app-limits"></div>` : renderAppDetailsContent(app, client));
 }
 OL.appTab = function (appId, tab) {
     OL._appTabs = OL._appTabs || {};
@@ -879,6 +879,7 @@ export function openAppModal(appId, draftObj = null) {
         // Trigger repaint for dynamic content
         if (window.lucide) window.lucide.createIcons();
         if (typeof OL.fillAppIntelSection === 'function') OL.fillAppIntelSection(app);
+        if (typeof OL.fillAppLimitations === 'function') OL.fillAppLimitations(app);
         return;
     }
 
@@ -920,6 +921,7 @@ export function openAppModal(appId, draftObj = null) {
         window.lucide.createIcons();
     }
     if (typeof OL.fillAppIntelSection === 'function') OL.fillAppIntelSection(app);
+    if (typeof OL.fillAppLimitations === 'function') OL.fillAppLimitations(app);
 
     // Auto-focus the name field
     setTimeout(() => {
