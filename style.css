@@ -2316,3 +2316,16 @@ body.light-mode .fv-steps-res-head [style*="background:#e8a83a"] { background: #
   font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; color: var(--text-muted); background: var(--panel); border: 1px solid var(--panel-border); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); opacity: 0; transition: opacity .12s; }
 .fv-step-card:hover .fv-next-add, .fv-step-card:focus-within .fv-next-add, .fv-next-add:focus-visible { opacity: 1; }
 .fv-next-add:hover { color: var(--accent); border-color: var(--accent); }
+
+
+/* App window sections (Details, Features, Automation, Limitations...) share one look */
+.app-sec { border:1px solid var(--line); border-radius:10px; margin-bottom:12px; overflow:hidden; }
+.app-sec > summary, .app-sec-head { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; padding:11px 14px; background:var(--panel-soft); }
+.app-sec-head { cursor:default; }
+.app-sec > summary::-webkit-details-marker { display:none; }
+.app-sec-title { font-size:15px; font-weight:700; letter-spacing:.01em; }
+.app-sec[open] > summary { border-bottom:1px solid var(--line); }
+.app-sec > .app-sec-head { border-bottom:1px solid var(--line); }
+.app-sec[open] > summary .app-sec-chev { transform:rotate(180deg); }
+.app-sec-body { padding:12px 14px; }
+.app-sec .modal-input { text-align:left; }

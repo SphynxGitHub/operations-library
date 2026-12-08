@@ -356,6 +356,9 @@ export function handleAppSave(id, value, field = 'name') {
     }
 };
 
+// One collapsible section in the app window; the same look as the Features and Automation tabs.
+const CHEV = '<i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i>';
+const appSec = (title, body, { open = true, right = '' } = {}) => `<details class="app-sec" ${open ? 'open' : ''}><summary><span class="app-sec-title">${title}</span>${right}${CHEV}</summary><div class="app-sec-body">${body}</div></details>`;
 // The app's link: its own, or the linked master app's.
 function appLinkOf(app) {
     if (app.loginUrl) return app.loginUrl;
@@ -541,14 +544,7 @@ function renderAppFeaturesPane(app) {
         ${rows || '<div class="tiny muted" style="margin-bottom:12px;">No features listed yet.</div>'}`;
 }
 // Collapsible section headers shared by the Features and Capabilities tabs.
-const APP_SEC_CSS = `<style>
-    .app-sec { border:1px solid var(--line); border-radius:10px; margin-bottom:12px; overflow:hidden; }
-    .app-sec > summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; padding:11px 14px; background:var(--panel-soft); }
-    .app-sec > summary::-webkit-details-marker { display:none; }
-    .app-sec-title { font-size:15px; font-weight:700; letter-spacing:.01em; }
-    .app-sec[open] > summary { border-bottom:1px solid var(--line); }
-    .app-sec[open] > summary .app-sec-chev { transform:rotate(180deg); }
-</style>`;
+const APP_SEC_CSS = '';   // the section styles live in style.css
 // ---- Capabilities tab: Triggers and Actions, each marked Native, Zapier, MCP or Other (a name you type) ----
 const CAP_PLATFORMS = ['Native', 'Zapier', 'MCP', 'Other'];
 const capKind = (c) => (c && c.type === 'Trigger' ? 'Trigger' : 'Action');
@@ -851,10 +847,8 @@ function renderAppDetailsContent(app, client) {
     console.groupEnd();
 
     // Once a link is set it lives in the window header (launch icon plus a small edit pencil); the entry box only shows while empty.
-    const externalLinkHtml = appLinkOf(app) ? '' : `
-        <div class="card-section" style="margin-bottom: 20px;">
-            <label class="modal-section-label">APP LINK</label>
-            <div style="display: flex; gap: 10px; margin-top: 8px;">
+    const externalLinkHtml = appLinkOf(app) ? '' : appSec('App Link', `
+            <div style="display: flex; gap: 10px;">
                 <input type="text" class="modal-input tiny" 
                       style="flex: 1;"
                       placeholder="https://app.slack.com..." 
@@ -870,9 +864,7 @@ function renderAppDetailsContent(app, client) {
                     <button class="btn tiny soft" disabled style="opacity: 0.5; cursor: not-allowed;">LAUNCH</button>
                 `}
             </div>
-            <div class="tiny muted" style="margin-top: 5px;">The app's homepage or dashboard. Once saved it appears as a launch icon beside the name.</div>
-        </div>
-    `;
+            <div class="tiny muted" style="margin-top: 5px;">The app's homepage or dashboard. Once saved it appears as a launch icon beside the name.</div>`);
 
     return `
         ${isLinkedToMaster && !isVaultRoute ? `
@@ -883,8 +875,7 @@ function renderAppDetailsContent(app, client) {
 
         ${externalLinkHtml}
 
-        <div class="card-section" style="background: var(--panel-soft); padding: 15px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 20px;">
-            <label class="modal-section-label">${isMasterCard ? 'PRICING TIERS' : 'CLIENT SUBSCRIPTION'}</label>
+        <details class="app-sec" open><summary><span class="app-sec-title">${isMasterCard ? 'Pricing Tiers' : 'Client Subscription'}</span>${CHEV}</summary><div class="app-sec-body">
             
             ${isMasterCard && !isVaultRoute ? `
                 ${tiersReadOnlyHtml(app, availableTiers)}
@@ -940,13 +931,10 @@ function renderAppDetailsContent(app, client) {
                 </div>
                 ${availableTiers.length || isLinkedToMaster ? `<div style="margin-top:14px; border-top:1px solid var(--line); padding-top:10px;"><div class="tiny muted bold uppercase" style="font-size:9px; margin-bottom:4px;">Pricing tiers</div>${tiersReadOnlyHtml(app, availableTiers)}</div>` : ''}
             `}
-        </div>
+        </div></details>
 
-        <div class="card-section">
-            <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:10px;">
-                <label class="modal-section-label">Functional Categories</label>
-                ${renderStatusLegendHTML()}
-            </div>
+        <details class="app-sec" open><summary><span class="app-sec-title">Functional Categories</span>${CHEV}</summary><div class="app-sec-body">
+            <div style="margin-bottom:10px;">${renderStatusLegendHTML()}</div>
             <div class="pills-row">
                 ${finalUniqueMappings.map(mapping => {
                     const targetId = mapping.id || mapping;
@@ -970,12 +958,9 @@ function renderAppDetailsContent(app, client) {
                 
                 <div id="search-results-list" class="search-results-overlay"></div>
             </div>
-        </div>
+        </div></details>
 
-        <div class="card-section" style="margin-top: 20px;">
-            <label class="modal-section-label">App Notes & Project Instructions</label>
-            <textarea class="modal-textarea" rows="3" onblur="OL.handleAppSave('${app.id}', this.value, 'notes')">${esc(app.notes || '')}</textarea>
-        </div>
+        ${appSec('App Notes & Project Instructions', `<textarea class="modal-textarea" rows="3" style="width:100%;box-sizing:border-box;" onblur="OL.handleAppSave('${app.id}', this.value, 'notes')">${esc(app.notes || '')}</textarea>`)}
     `;
 }
 

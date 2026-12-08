@@ -460,15 +460,14 @@ OL.fillAppIntelSection = async function(app) {
     const rows = OL.intelState.rows.filter((r) => entryHasApp(r, target) && !promoted.has(String(r.id)) && !LIMIT_KINDS.includes(r.kind));
     const appId = app.id;
     el.innerHTML = `
-        <div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px;">
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
-                ${ic('lightbulb', 14)}<span style="font-weight:700; font-size:13px; flex:1;">Intel (${rows.length})</span>
-                <button class="btn tiny soft" onclick="OL.addIntelForApp('${esc(appId)}')">${ic('plus', 11)} Add intel</button>
-            </div>
-            <div style="display:grid; gap:8px; grid-template-columns:minmax(0,1fr);">
+        <details class="app-sec" open>
+            <summary><span class="app-sec-title">Intel</span><span class="pill tiny soft">${rows.length}</span>
+                <button type="button" class="btn tiny soft" style="margin-left:auto;" onclick="event.preventDefault(); event.stopPropagation(); OL.addIntelForApp('${esc(appId)}')">${ic('plus', 11)} Add intel</button>
+                <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i></summary>
+            <div class="app-sec-body" style="display:grid; gap:8px; grid-template-columns:minmax(0,1fr);">
                 ${rows.length ? rows.map((r) => OL.renderIntelCard(r, { readOnly: true })).join('') : `<div class="tiny muted">Nothing logged for this app yet.</div>`}
             </div>
-        </div>`;
+        </details>`;
     if (window.lucide) lucide.createIcons();
 };
 

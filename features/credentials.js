@@ -54,14 +54,15 @@ export function renderAccessSection(ownerId, type) {
     const allMembers = client?.projectData?.teamMembers || state.master.teamMembers || [];
 
     return `
-        <div class="card-section" style="margin-top:20px; border-top: 1px solid var(--line); padding-top:15px;">
-            <div class="section-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                <label class="modal-section-label" style="margin:0;">System Access & Credentials</label>
-                <div class="header-actions" style="display:flex; gap:6px;">
+        <div class="app-sec" style="margin-top:20px;">
+            <div class="app-sec-head">
+                <span class="app-sec-title">System Access &amp; Credentials</span>
+                <div class="header-actions" style="display:flex; gap:6px; margin-left:auto;">
                     ${(() => { const n = registry.filter(a => !a.secretSet && String(a.secret || '').trim()).length; return n ? `<button class=\"btn tiny soft\" onclick=\"OL.secureClientKeys()\">Move ${n} key${n === 1 ? '' : 's'} to secure storage</button>` : ''; })()}
                     <button class="btn tiny primary" onclick="document.getElementById('access-search-input').focus()">+ Add Access</button>
                 </div>
             </div>
+            <div class="app-sec-body">
 
             <div class="dp-manager-list" style="margin-bottom:10px;">
                 ${connections.length === 0 ? '<div class="muted tiny" style="padding:10px; text-align:center; border: 1px dashed var(--line); border-radius:4px;">No credentials linked yet.</div>' : ''}
@@ -118,6 +119,7 @@ export function renderAccessSection(ownerId, type) {
                     onfocus="OL.filterAccessSearch('${ownerId}', '${type}', '')" 
                     oninput="OL.filterAccessSearch('${ownerId}', '${type}', this.value)">
                 <div id="access-search-results" class="search-results-overlay"></div>
+            </div>
             </div>
         </div>
     `;
