@@ -776,6 +776,7 @@ function panelHtml(model) {
               ${viewBlock(res, st, l)}
               ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
+        ${wfsOf(res.id).length > 1 ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-scope" data-target="${esc(l.targetId)}" ${l.onlyWf ? 'checked' : ''} style="margin-top:2px;"> <span>Only in this copy<span style="display:block;font-size:11px;opacity:.75;">This step is repeated on the map. Tick to keep this next step out of its other copies.</span></span></label>` : ''}
         ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}${l.cross && l.tag && wfsOf(l.res.id).length > 1 ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">Which copy does it point to?<select data-fm2="link-tagwf" data-target="${esc(l.targetId)}" style="padding:6px 8px;border-radius:8px;border:1px solid #b7c3cc;font:inherit;">${wfsOf(l.res.id).map((w) => `<option value="${esc(w)}" ${w === tagDest(l) ? 'selected' : ''}>${esc(wfLabel(w))}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
@@ -1194,7 +1195,7 @@ function firstStep(res) { return (res.steps || []).find((x) => !x.isArchived) ||
 // Every link out of this step, in order: [{ targetId, rule, cross, res, step }]
 function outLinks(res, st, wfId) {
   const d = project();
-  return effOutKeep(st, res).map((l) => {
+  return effOutKeep(st, res).filter((l) => wfId == null || !l.onlyWf || String(l.onlyWf) === String(wfId)).map((l) => {
     // Tag-out is set per place on the map: an entry for this workflow wins, else the older whole-step flag applies
     const tb = wfId != null && l.tagBy && l.tagBy[String(wfId)];
     const ref = String(l.targetId);
@@ -1203,7 +1204,7 @@ function outLinks(res, st, wfId) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', tag: tb ? !!tb.on : !!l.tagOut, tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', tag: tb ? !!tb.on : !!l.tagOut, tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1311,7 +1312,7 @@ async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId) {
   todo.forEach((st) => {
     const existing = effOutKeep(st, res).map((l) => ({ ...l }));   // keep the next step, which is only implied until it is written out
     existing.forEach((l) => { delete l._implicit; });
-    st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '', ...(viewId ? { viewId } : {}) }]) };
+    st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '', ...(viewId ? { viewId } : {}), ...(wfsOf(res.id).length > 1 ? { onlyWf: String(wf.id) } : {}) }]) };
   });
   if (!(wf.resourceIds || []).some((id) => String(id) === String(target.id))) wf.resourceIds = (wf.resourceIds || []).concat(target.id);
   try { await save(); } catch (e) { snap.forEach((x) => { x.st.logic = x.logic; x.st.noAutoNext = x.noAuto; }); wf.resourceIds = beforeIds; throw e; }
@@ -1319,7 +1320,7 @@ async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId) {
 
 // Sets or clears the condition on one link. Writes out the step's links first, since a plain next step is only implied.
 // Another next step in the SAME resource, so a step can fork into two or more of its own steps.
-async function addSameLink(resId, stepId, toStepId) {
+async function addSameLink(resId, stepId, toStepId, wfId) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
@@ -1331,7 +1332,7 @@ async function addSameLink(resId, stepId, toStepId) {
   out.forEach((l) => { delete l._implicit; });
   const targetId = `${res.id}-${to.id}`;
   if (out.some((l) => String(l.targetId) === targetId)) throw new Error('That step is already a next step.');
-  out.push({ targetId, type: 'next', types: ['next'], rule: '' });
+  out.push({ targetId, type: 'next', types: ['next'], rule: '', ...(wfId && wfsOf(res.id).length > 1 ? { onlyWf: String(wfId) } : {}) });
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
@@ -1431,6 +1432,21 @@ async function removeHandEntry(resId, stepId, index) {
   try { await save(); } catch (e) { st.datapoints = before; throw e; }
 }
 
+// Limits one next step to the place on the map it was drawn in, so a repeated step does not grow that branch in every copy
+async function setLinkScope(resId, stepId, targetId, on, wfId) {
+  const d = project();
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save: that step was not found.');
+  const beforeLogic = st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, beforeNoAuto = st.noAutoNext;
+  const out = effOutKeep(st, res).map((l) => ({ ...l }));
+  const link = out.find((l) => String(l.targetId) === String(targetId));
+  if (!link) throw new Error('Could not save: that link was not found on this step.');
+  out.forEach((l) => { delete l._implicit; });
+  if (on) link.onlyWf = String(wfId); else delete link.onlyWf;
+  st.logic = { ...(st.logic || {}), out };
+  try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
+}
 async function setLinkTag(resId, stepId, targetId, on, wfId, destWf) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
@@ -2404,9 +2420,10 @@ function onChange(ev) {
   const { resId, stepId } = S.sel;
   if (t.dataset && t.dataset.fm2 === 'link-view') return run(() => setLinkView(t.dataset.srcRes, t.dataset.srcStep, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-wait') return run(() => setLinkWait(resId, stepId, t.dataset.target, t.dataset.field, t.value));
-  if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value)); }
+  if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value, S.sel.wfId)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
+  if (t.dataset && t.dataset.fm2 === 'link-scope') return run(() => setLinkScope(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
   if (t.dataset && t.dataset.fm2 === 'link-tagwf') return run(() => setLinkTag(resId, stepId, t.dataset.target, true, S.sel.wfId, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-owners') return run(() => {
