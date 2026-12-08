@@ -391,7 +391,7 @@ export function updateAppMeta(appId, field, value) {
 // RENDER APPS MODAL
 // The app window has two tabs: Details (everything it always showed) and Features (what the app can do, in the same
 // name / category / description form as the Analysis matrix features).
-const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' || t === 'limitations' || (t === 'errors' && !window.IS_GUEST) ? t : 'details'; };
+const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' || t === 'limitations' || t === 'howto' || (t === 'errors' && !window.IS_GUEST) ? t : 'details'; };
 // The app's intel (and, in a project, system access) belong to the Details tab only.
 // System access and credentials are for a client's project only, never the Master Vault view.
 const appModalTail = (app, appId) => {
@@ -403,9 +403,9 @@ export function renderAppModalInnerContent(app, client) {
     const canTab = !String(app.id).startsWith('draft-');
     const tab = appTabOf(app.id, canTab);
     const strip = canTab ? `<div style="display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
-        ${[['details', 'Details'], ['features', 'Features'], ['capabilities', 'Capabilities'], ['limitations', 'Limitations'], ...(window.IS_GUEST ? [] : [['errors', 'Errors']])].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
+        ${[['details', 'Details'], ['features', 'Features'], ['capabilities', 'Capabilities'], ['limitations', 'Limitations'], ['howto', 'How-To Guides'], ...(window.IS_GUEST ? [] : [['errors', 'Errors']])].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
             style="padding:8px 2px;font-size:13px;cursor:pointer;border-bottom:2px solid ${tab === k ? 'var(--accent)' : 'transparent'};color:${tab === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${tab === k ? '600' : '400'};">${label}</div>`).join('')}</div>` : '';
-    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : tab === 'limitations' ? `${APP_SEC_CSS}<div id="app-limits"></div>` : tab === 'errors' ? `${APP_SEC_CSS}<div id="app-errors"></div>` : renderAppDetailsContent(app, client));
+    return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : tab === 'limitations' ? `${APP_SEC_CSS}<div id="app-limits"></div>` : tab === 'errors' ? `${APP_SEC_CSS}<div id="app-errors"></div>` : tab === 'howto' ? renderAppGuidesPane(app, client) : renderAppDetailsContent(app, client));
 }
 OL.appTab = function (appId, tab) {
     OL._appTabs = OL._appTabs || {};
@@ -548,6 +548,15 @@ function capRow(app, c, idx, editable) {
         ${plat === 'Other' ? `<input class="modal-input tiny" style="width:150px;" placeholder="Which platform?" value="${esc(c.platformOther || '')}" onchange="OL.setCapOther('${aid}', ${idx}, this.value)">` : ''}
         <button class="btn tiny soft" onclick="OL.removeAppCap('${aid}', ${idx})" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>
     </div>`;
+}
+function renderAppGuidesPane(app, client) {
+    const guides = (OL.masterGuidesFor ? OL.masterGuidesFor(client) : (state.master.howToLibrary || [])).filter((ht) => (ht.appIds || []).includes(app.id));
+    if (!guides.length) return '<div class="tiny muted italic">No how-to guides are linked to this app.</div>';
+    return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;">${guides.map((g) => `
+        <div class="card is-clickable" style="padding:12px 14px;" onclick="OL.openGuideEditor('${esc(String(g.id))}')">
+            <div style="display:flex;align-items:center;gap:8px;"><i data-lucide="book-open" style="width:14px;height:14px;color:var(--accent);flex-shrink:0;"></i><div style="font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere;">${esc(g.name)}</div></div>
+            ${g.description ? `<div class="tiny muted" style="margin-top:4px;">${esc(String(g.description).slice(0, 140))}</div>` : ''}
+        </div>`).join('')}</div>`;
 }
 function renderAppCapabilitiesPane(app) {
     const lists = capLists(app);
@@ -940,18 +949,6 @@ function renderAppDetailsContent(app, client) {
         <div class="card-section" style="margin-top: 20px;">
             <label class="modal-section-label">App Notes & Project Instructions</label>
             <textarea class="modal-textarea" rows="3" onblur="OL.handleAppSave('${app.id}', this.value, 'notes')">${esc(app.notes || '')}</textarea>
-        </div>
-
-        <div class="card-section" style="margin-top: 20px;">
-            <label class="modal-section-label">Linked How-To Guides</label>
-            <div class="pills-row">
-                ${linkedGuides.map(guide => `
-                    <span class="pill tiny soft is-clickable" onclick="OL.openGuideEditor('${guide.id}')">
-                        ${esc(guide.name)}
-                    </span>
-                `).join('')}
-                ${linkedGuides.length === 0 ? '<span class="tiny muted italic">No guides linked to this tool.</span>' : ''}
-            </div>
         </div>
     `;
 }
