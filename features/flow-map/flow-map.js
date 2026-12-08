@@ -218,9 +218,9 @@ function buildTagIn(model) {
     // only steps actually drawn in this copy can hand off from it
     if (!st || st.isArchived || st.hideOnMap || hid.has(String(st.id))) return;
     // an old whole-step tag-out never applies where the target is already placed in this workflow: it is listed there, not handed off
-    outLinks(r.res, st, wf.id).filter((l) => l.cross && l.tag && l.res && tagDest(l) !== String(wf.id)).forEach((l) => {
+    outLinks(r.res, st, wf.id).filter((l) => l.cross && l.res && (l.tag ? tagDest(l) : (l.merge ? mDest(l, wf.id) : '')) && (l.tag ? tagDest(l) : mDest(l, wf.id)) !== String(wf.id)).forEach((l) => {
       const k = String(l.res.id); const list = _tagIn.get(k) || [];
-      if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st, destWf: tagDest(l) });
+      if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st, destWf: l.tag ? tagDest(l) : mDest(l, wf.id) });
       _tagIn.set(k, list);
     });
   }); })));
@@ -237,6 +237,8 @@ function flash(el) {
 function wfsOf(resId) { return (project().workflows || []).filter((x) => (x.resourceIds || []).some((i) => String(i) === String(resId))).map((x) => String(x.id)); }
 // The copy of the target a tag-out points at: the one picked on the link, else the first workflow that holds it
 function tagDest(l) { const ws = l.res ? wfsOf(l.res.id) : []; return l.tagWf && ws.includes(String(l.tagWf)) ? String(l.tagWf) : (ws[0] || ''); }
+// The copy a merged link joins: the one picked on the link, else this workflow when it holds the target, else the first that does
+function mDest(l, wfId) { const ws = l.res ? wfsOf(l.res.id) : []; if (l.mergeWf && ws.includes(String(l.mergeWf))) return String(l.mergeWf); return ws.includes(String(wfId)) ? String(wfId) : (ws[0] || ''); }
 function placeOf(resId) { const w = (project().workflows || []).find((x) => (x.resourceIds || []).some((i) => String(i) === String(resId))); return w ? String(w.id) : ''; }
 // The data a step handles: what is tagged on it, plus what is tagged on the forms and other library items attached to it.
 function tagsWithRefs(st) {
@@ -424,7 +426,7 @@ function treeBody(route, ctx) {
           const cl = outLinks(route.res, info.step, route.wf.id).filter((l) => l.cross);
           if (!info.kids.length && cl.length === 1) {
             const c = cl[0]; const rt = resolveLinkTarget(ctx, c); const tg = rt.target;
-            if (tg && c.merge && !c.tag && !(c.off || []).length && !ctx.drawn.has(tg.key) && !(ctx.merge && ctx.merge.has(tg.key))) {
+            if (tg && c.merge && mDest(c, route.wf.id) === String(route.wf.id) && !c.tag && !(c.off || []).length && !ctx.drawn.has(tg.key) && !(ctx.merge && ctx.merge.has(tg.key))) {
               const entryId = rt.step ? String(rt.step.id) : '';
               const live = rt.res ? (rt.res.steps || []).filter((x) => x && !x.isArchived) : [];
               const firstShown = live.find((x) => !x.hideOnMap);
@@ -481,7 +483,7 @@ function treeBody(route, ctx) {
       const partial = !!(entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown));
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
-      const mg = target && ctx.merge && ctx.merge.get(target.key);
+      const mdest = target ? mDest(c, route.wf.id) : ''; const mg = target && ctx.merge && ctx.merge.get(mdest === String(route.wf.id) ? target.key : `${target.key}|${mdest}`);
       if (mg && !partial && !off.size && !c.tag && ((mg.tails && mg.tails.has(String(n.step.id))) || (mg.tailKeys && mg.tailKeys.has(`${route.res.id}|${n.step.id}`)))) { merged = true; return; }   // joined to the merged resource below
       let next = null;
       if (target && !c.tag && !ctx.active.has(gk)) {
@@ -639,11 +641,12 @@ function workflowBlock(stage, w, view) {
     const live = rt.res ? (rt.res.steps || []).filter((x) => x && !x.isArchived) : [];
     const firstShown = live.find((x) => !x.hideOnMap);
     if (entryId && firstShown && live.findIndex((x) => String(x.id) === entryId) > live.indexOf(firstShown)) return;
-    const e = wfMerge.get(tg.key) || { target: tg, gk: `${tg.key}>${entryId}`, routes: new Set(), tails: [] };
-    e.routes.add(r.key); e.tails.push({ resId: String(r.res.id), stepId: String(st.id), targetId: String(c.targetId) }); wfMerge.set(tg.key, e);
+    const dest = mDest(c, w.wf.id); const mk = dest === String(w.wf.id) ? tg.key : `${tg.key}|${dest}`;
+    const e = wfMerge.get(mk) || { target: tg, dest, mk, gk: `${tg.key}>${entryId}`, routes: new Set(), tails: [] };
+    e.routes.add(r.key); e.tails.push({ resId: String(r.res.id), stepId: String(st.id), targetId: String(c.targetId) }); wfMerge.set(mk, e);
   }));
   const mergedTargets = [...wfMerge.values()].filter((e) => e.routes.size > 1);
-  mergedTargets.forEach((e) => { ctx.drawn.add(e.target.key); ctx.merge = ctx.merge || new Map(); ctx.merge.set(e.target.key, { tailKeys: new Set(e.tails.map((t) => `${t.resId}|${t.stepId}`)) }); });
+  mergedTargets.forEach((e) => { if (e.dest === String(w.wf.id)) ctx.drawn.add(e.target.key); ctx.merge = ctx.merge || new Map(); ctx.merge.set(e.mk, { tailKeys: new Set(e.tails.map((t) => `${t.resId}|${t.stepId}`)) }); });
   const frames = [];
   w.routes.forEach((r) => {
     if (targeted.has(String(r.res.id)) || ctx.drawn.has(r.key)) return;
@@ -651,9 +654,14 @@ function workflowBlock(stage, w, view) {
   });
   w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
   const wmHtml = mergedTargets.length ? `<div class="fm2t-wm" style="display:flex;gap:40px;justify-content:center;align-items:flex-start;padding-top:56px;">${mergedTargets.map((e) => {
-    ctx.active.add(e.gk);
-    const html = routeFrame({ ...e.target, via: { resId: e.tails[0].resId, stepId: e.tails[0].stepId, targetId: e.tails[0].targetId } }, ctx, true);
-    ctx.active.delete(e.gk);
+    let html;
+    if (e.dest === String(w.wf.id)) {
+      ctx.active.add(e.gk);
+      html = routeFrame({ ...e.target, via: { resId: e.tails[0].resId, stepId: e.tails[0].stepId, targetId: e.tails[0].targetId } }, ctx, true);
+      ctx.active.delete(e.gk);
+    } else {   // merging into a copy in another workflow: one shared box that jumps there
+      html = `<button type="button" data-fm2="jump-route" data-wf="${esc(e.dest)}" data-res="${esc(e.target.res.id)}" style="width:${NODE_W}px;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;font:inherit;font-size:12px;font-weight:700;color:#5c3b00;display:flex;gap:6px;align-items:flex-start;cursor:pointer;">${ICON('corner-down-right', 12)}<span style="overflow-wrap:anywhere;text-align:left;">Continues in ${esc(wfLabel(e.dest))}</span></button>`;
+    }
     return `<div class="fm2t-mt" data-wtails="${esc(e.tails.map((t) => `${t.resId}|${t.stepId}`).join(','))}">${html}</div>`;
   }).join('')}</div>` : '';
   const wrap = (inner) => (wmHtml ? `<div class="fm2t-wbody" style="position:relative;">${inner}${wmHtml}</div>` : inner);
@@ -850,7 +858,7 @@ function panelHtml(model) {
               ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
         ${wfsOf(res.id).length > 1 ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-scope" data-target="${esc(l.targetId)}" ${l.onlyWf ? 'checked' : ''} style="margin-top:2px;"> <span>Only in this copy<span style="display:block;font-size:11px;opacity:.75;">This step is repeated on the map. Tick to keep this next step out of its other copies.</span></span></label>` : ''}
-        ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-merge" data-target="${esc(l.targetId)}" ${l.merge ? 'checked' : ''} style="margin-top:2px;"> <span>Merge branches<span style="display:block;font-size:11px;opacity:.75;">Draw ${esc(resName(l.res))} once, centred under every path that ends by continuing into it with this ticked. Joins the last step of each path to it. Ticking it turns Tag out only off for this place.</span></span></label>` : ''}
+        ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-merge" data-target="${esc(l.targetId)}" ${l.merge ? 'checked' : ''} style="margin-top:2px;"> <span>Merge branches<span style="display:block;font-size:11px;opacity:.75;">Draw ${esc(resName(l.res))} once, centred under every path that ends by continuing into it with this ticked. Joins the last step of each path to it. Ticking it turns Tag out only off for this place.</span></span></label>${l.cross && l.merge && wfsOf(l.res.id).length > 1 ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">Which copy does it merge into?<select data-fm2="link-mergewf" data-target="${esc(l.targetId)}" style="padding:6px 8px;border-radius:8px;border:1px solid #b7c3cc;font:inherit;">${wfsOf(l.res.id).map((w) => `<option value="${esc(w)}" ${w === mDest(l, S.sel.wfId) ? 'selected' : ''}>${esc(wfLabel(w))}</option>`).join('')}</select></label>` : ''}` : ''}
         ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}${l.cross && l.tag && wfsOf(l.res.id).length > 1 ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">Which copy does it point to?<select data-fm2="link-tagwf" data-target="${esc(l.targetId)}" style="padding:6px 8px;border-radius:8px;border:1px solid #b7c3cc;font:inherit;">${wfsOf(l.res.id).map((w) => `<option value="${esc(w)}" ${w === tagDest(l) ? 'selected' : ''}>${esc(wfLabel(w))}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
@@ -1309,7 +1317,7 @@ function outLinks(res, st, wfId) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), tag: !(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]) && (tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId))))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), mergeWf: (wfId != null && l.mergeBy && l.mergeBy[String(wfId)] && l.mergeBy[String(wfId)].dest) ? String(l.mergeBy[String(wfId)].dest) : '', tag: !(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]) && (tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId))))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1553,7 +1561,7 @@ async function setLinkScope(resId, stepId, targetId, on, wfId) {
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
 // Opt a link in to merging: the paths that continue into the same resource draw it once, centred under them (per place on the map)
-async function setLinkMerge(resId, stepId, targetId, on, wfId) {
+async function setLinkMerge(resId, stepId, targetId, on, wfId, destWf) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
@@ -1564,7 +1572,7 @@ async function setLinkMerge(resId, stepId, targetId, on, wfId) {
   if (!link) throw new Error('Could not save: that link was not found on this step.');
   out.forEach((l) => { delete l._implicit; });
   const mb = { ...(link.mergeBy || {}) };
-  if (on) { mb[String(wfId)] = true; link.tagBy = { ...(link.tagBy || {}), [String(wfId)]: { on: false } }; } else delete mb[String(wfId)];
+  if (on) { const prev = mb[String(wfId)]; mb[String(wfId)] = { on: true, dest: destWf !== undefined ? String(destWf || '') : ((prev && prev.dest) || '') }; link.tagBy = { ...(link.tagBy || {}), [String(wfId)]: { on: false } }; } else delete mb[String(wfId)];
   if (Object.keys(mb).length) link.mergeBy = mb; else delete link.mergeBy;
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
@@ -2545,6 +2553,7 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value, S.sel.wfId)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
+  if (t.dataset && t.dataset.fm2 === 'link-mergewf') return run(() => setLinkMerge(resId, stepId, t.dataset.target, true, S.sel.wfId, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-merge') return run(() => setLinkMerge(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
   if (t.dataset && t.dataset.fm2 === 'link-scope') return run(() => setLinkScope(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
   if (t.dataset && t.dataset.fm2 === 'link-tagwf') return run(() => setLinkTag(resId, stepId, t.dataset.target, true, S.sel.wfId, t.value));
