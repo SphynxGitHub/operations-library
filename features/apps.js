@@ -478,9 +478,9 @@ function renderAppFeaturesPane(app) {
                 <div style="padding:9px 0;border-top:1px solid var(--line);">
                     <div style="display:flex;gap:10px;align-items:flex-start;">
                         <div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:600;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
-                        <div style="flex:0 1 46%;min-width:0;">${tierChips(owner, f, readOnly)}</div>
                         ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
                     </div>
+                    ${tierChips(owner, f, readOnly) ? `<div style="margin-top:6px;">${tierChips(owner, f, readOnly)}</div>` : ''}
                     ${intelFor(f).length ? `<div style="margin:8px 0 2px 14px;display:grid;gap:8px;">${intelFor(f).map((r) => OL.renderIntelCard(r, { readOnly: true })).join('')}</div>` : ''}
                 </div>`).join('')}
             </div>
