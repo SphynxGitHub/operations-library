@@ -558,17 +558,27 @@ OL.addIntelForApp = function(appId, kind) {
 };
 
 // ---------- from an error ----------
-OL.saveErrorAsIntel = function(errorId) {
+OL.saveErrorAsIntel = function(errorId, appOverride = null, returnTo = null) {
     const r = (OL.errorLogState?.rows || []).find((x) => String(x.id) === String(errorId));
     if (!r) { alert('Could not find that error. Reload the page and try again.'); return; }
     const svc = String(r.service || '').trim();
     const match = svc ? masterApps().find((a) => String(a.name).trim().toLowerCase() === svc.toLowerCase()) : null;
-    const apps = svc ? [{ id: match ? match.id : null, name: match ? match.name : svc }] : [];
+    const apps = appOverride ? [appOverride] : (svc ? [{ id: match ? match.id : null, name: match ? match.name : svc }] : []);
     const details = [r.message, r.cause ? `Cause: ${r.cause}` : ''].filter(Boolean).join('\n\n');
     OL.openIntelModal(null, {
         kind: 'common_error', title: r.title || (r.message || '').split('\n')[0].slice(0, 120), details, how_to_avoid: r.resolution || '',
         apps, source_type: 'error', source_id: String(r.id),
-    }, () => OL.openErrorDetailModal(errorId));
+    }, returnTo || (() => OL.openErrorDetailModal(errorId)));
+};
+
+// From an app's Errors tab: a grouped error becomes a "Common error" under that app's Limitations.
+OL.promoteErrorToLimitations = function(errorId, appId) {
+    const app = (state.master?.apps || []).find((a) => String(a.id) === String(appId))
+        || (state.master?.apps || []).find((a) => String(a.id) === String((OL._errAppCtx || {}).masterId));
+    const ctx = OL._errAppCtx;
+    const target = app ? { id: app.id, name: app.name } : (ctx && String(ctx.appId) === String(appId) ? { id: ctx.masterId, name: ctx.name } : null);
+    if (!target || !target.id) { alert('Only Master Vault apps have Limitations. Open this app from the Master Vault.'); return; }
+    OL.saveErrorAsIntel(errorId, target, () => { OL._appTabs = OL._appTabs || {}; OL._appTabs[appId] = 'limitations'; OL.openAppModal(appId); });
 };
 
 // ---------- prospect report ----------

@@ -232,6 +232,7 @@ OL.fillAppErrors = async function(app) {
     // narrows by the app name's first word; then a service counts as this app when, with anything in brackets and all spacing and
     // punctuation removed, it equals the app's name.
     const name = String(app.name || '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    OL._errAppCtx = { appId: app.id, masterId: app.masterRefId || ((state.master?.apps || []).find((a) => String(a.id) === String(app.id)) || {}).id || null, name: app.name };
     if (!name) { el.innerHTML = '<div class="tiny muted">This app has no name to match errors against.</div>'; return; }
     const squash = (t) => String(t || '').replace(/\s*\(.*?\)\s*/g, ' ').toLowerCase().replace(/[^a-z0-9]/g, '');
     const want = squash(name);
@@ -282,6 +283,7 @@ OL.fillAppErrors = async function(app) {
                     <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i>
                 </summary>
                 <div style="padding:6px 14px 10px;">
+                    <div style="margin:6px 0 4px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteErrorToLimitations('${esc(String((g.fix || g.rows[0]).id))}', '${esc(String(app.id))}')">Promote to limitations</a></div>
                     ${g.fix ? `<div class="tiny" style="margin:6px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;"><span class="muted bold">Known fix: </span>${esc(g.fix.resolution)}</div>` : ''}
                     ${g.rows.map((r) => `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);cursor:pointer;" onclick="OL.openErrorDetailModal('${esc(String(r.id))}')">
                         <span class="tiny muted" style="width:92px;flex-shrink:0;">${dt(new Date(r.occurred_at || 0).getTime())}</span>
