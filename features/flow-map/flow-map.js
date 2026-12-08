@@ -518,8 +518,16 @@ function treeBody(route, ctx) {
       kids.push(`<div class="fm2t-kid"><button type="button" data-fm2="add-link" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(n.step.id)}" style="width:${NODE_W}px;box-sizing:border-box;min-height:44px;border:2px dashed #0f6f68;border-radius:8px;background:#ffffff;color:#0f6f68;font:inherit;font-size:12px;font-weight:600;cursor:pointer;">+ Continue</button></div>`);
     }
     let mergeHtml = '';
+    // Steps that several branches of this fork meet at are listed under the fork, after the branches: draw them there, joined to the last step of each branch
+    const afterHtml = (n.after || []).filter((v) => !seen.has(v)).map((v) => {
+      seen.add(v);
+      const tails = []; tree.info.forEach((m) => { if (m.key !== v && m.kids.length === 0 && m.edges.some((e) => e.key === v)) tails.push(String(m.step.id)); });
+      const html = node(v);
+      return `<div class="fm2t-mt" ${tails.length ? `data-tails="${esc(tails.join(','))}"` : ''}>${html}</div>`;
+    });
+    if (afterHtml.length) mergeHtml += `<div class="fm2t-merge">${afterHtml.join('')}</div>`;
     if (own.size) {
-      mergeHtml = `<div class="fm2t-merge">${[...own.values()].map((e) => {
+      mergeHtml += `<div class="fm2t-merge">${[...own.values()].map((e) => {
         ctx.drawn.add(e.target.key); ctx.active.add(e.gk);
         const html = routeFrame({ ...e.target, via: { resId: String(route.res.id), stepId: e.tails[0].stepId, targetId: e.tails[0].targetId } }, ctx, true);
         ctx.active.delete(e.gk);
