@@ -224,6 +224,13 @@ OL._renderErrorLogShell = function(title, subtitle) {
 
 // ---- An app's Errors tab: every error whose service is this app, grouped into the same problem ----
 OL._appErrorsOpen = OL._appErrorsOpen || new Set();
+OL.saveErrorAliases = function(appId, value) {
+    const a = (state.master?.apps || []).find((x) => String(x.id) === String(appId));
+    if (!a) { alert('Only Master Vault apps can have service aliases.'); return; }
+    a.errorAliases = String(value || '').split(',').map((x) => x.trim()).filter(Boolean);
+    OL.persist();
+    OL.fillAppErrors(a);
+};
 OL.fillAppErrors = async function(app) {
     const el = document.getElementById('app-errors');
     if (!el || !app) return;
@@ -242,17 +249,22 @@ OL.fillAppErrors = async function(app) {
         const kept = words.filter((w) => !FILLER.has(w));
         return (kept.length ? kept : words).sort().join('');
     };
+    const masterApp = (state.master?.apps || []).find((a) => String(a.id) === String(app.id)) || app;
+    const aliases = Array.isArray(masterApp.errorAliases) ? masterApp.errorAliases.filter((x) => String(x).trim()) : [];
+    const wants = new Set([squash(name), ...aliases.map(squash)].filter(Boolean));
     const want = squash(name);
     if (!want) { el.innerHTML = '<div class="tiny muted">This app\'s name has no letters to match errors against.</div>'; return; }
-    const first = (name.match(/[A-Za-z0-9]+/) || [''])[0];
+    const firsts = [...new Set([name, ...aliases].map((n) => (String(n).match(/[A-Za-z0-9]+/) || [''])[0]).filter(Boolean))];
     const { data: found, error } = await scopeQueryToBusinessClients(db.from('error_log').select('*'), 'client_id')
-        .ilike('service', `%${first.replace(/[\\%_]/g, (c) => '\\' + c)}%`)
+        .or(firsts.map((f) => `service.ilike.%${f.replace(/[^A-Za-z0-9]/g, '')}%`).join(','))
         .order('occurred_at', { ascending: false }).limit(1000);
     if (!document.getElementById('app-errors')) return;
     if (error) { el.innerHTML = `<div class="tiny" style="color:#ef4444;">Could not load errors: ${esc(error.message)}</div>`; return; }
-    const data = (found || []).filter((r) => squash(r.service) === want);
+    const data = (found || []).filter((r) => wants.has(squash(r.service)));
     const rows = data || [];
-    if (!rows.length) { el.innerHTML = `<div class="tiny muted">No errors are logged against ${esc(name)}. Errors show here when their service is set to this app's name.</div>`; return; }
+    const aliasBox = `<div style="margin-bottom:12px;"><div class="tiny muted" style="margin-bottom:4px;">Also count errors from these services (comma separated), for connectors that belong to this app, e.g. Microsoft Outlook for Office 365:</div>
+        <input type="text" class="modal-input tiny" style="width:100%;box-sizing:border-box;text-align:left;" value="${esc(aliases.join(', '))}" placeholder="Microsoft Outlook, Microsoft Teams" onchange="OL.saveErrorAliases('${esc(String(app.id))}', this.value)"></div>`;
+    if (!rows.length) { el.innerHTML = `${aliasBox}<div class="tiny muted">No errors are logged against ${esc(name)}. Errors show here when their service is set to this app's name.</div>`; return; }
     const count = (r) => Math.max(1, Number(r.occurrence_count) || 1);
     const norm = (r) => String(r.title || r.message || 'Untitled error').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 120);
     const groups = new Map();
@@ -276,6 +288,7 @@ OL.fillAppErrors = async function(app) {
     const stat = (label, v) => `<div style="flex:1;min-width:110px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;"><div class="tiny muted">${label}</div><div style="font-size:20px;font-weight:700;">${v}</div></div>`;
     const cname = (id) => esc(state.clients?.[id]?.meta?.name || 'Unknown project');
     el.innerHTML = `
+        ${aliasBox}
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
             ${stat('Distinct problems', list.length)}${stat('Times seen', totalTimes)}${stat('Open', openRows)}${stat('Projects affected', allProjects.size)}
         </div>
