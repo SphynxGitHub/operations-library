@@ -275,6 +275,7 @@ OL.renderIntelExtra = function() {
         <div class="tiny muted bold" style="margin-top:4px;">Features</div>
         ${st.features.map(featRow).join('') || '<div class="tiny muted">None.</div>'}
         <div style="display:flex;gap:6px;margin:4px 0 8px;"><input id="intel-new-feat" class="modal-input tiny" style="flex:2;min-width:0;" placeholder="Add a feature">${OL.featureCategorySelect('intel-new-feat-cat', '', '', 'flex:1;min-width:0;')}<button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('feat')">Add</button></div>
+        ${tiers.length ? `<div class="tiny muted" style="margin:0 0 8px;">Included in (tick none for all tiers): ${tiers.map((n) => `<label style="display:inline-flex !important;align-items:center;gap:3px;margin:0 8px 0 4px !important;"><input type="checkbox" class="intel-new-feat-tier" value="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : (target ? '<div class="tiny muted" style="margin:0 0 8px;">This app has no price tiers set, so every feature counts as in all tiers.</div>' : '')}
         <div class="tiny muted bold">Automation capabilities</div>
         ${st.caps.map(capRow).join('') || '<div class="tiny muted">None.</div>'}
         <div style="display:flex;gap:6px;margin-top:4px;"><input id="intel-new-cap" class="modal-input tiny" style="flex:3;min-width:0;" placeholder="Add a trigger, action or search"><button type="button" class="btn tiny soft" onclick="OL.addIntelExtra('cap')">Add</button></div>`;
@@ -288,7 +289,7 @@ OL.addIntelExtra = function(kind) {
     const st = OL._intelExtra; if (!st) return;
     if (kind === 'feat') {
         const n = document.getElementById('intel-new-feat')?.value.trim(); if (!n) return;
-        st.features.push({ on: true, name: n, category: document.getElementById('intel-new-feat-cat')?.value.trim() || '', description: '' });
+        st.features.push({ on: true, name: n, category: document.getElementById('intel-new-feat-cat')?.value.trim() || '', description: '', tiers: [...document.querySelectorAll('.intel-new-feat-tier:checked')].map((b) => b.value) });
     } else {
         const n = document.getElementById('intel-new-cap')?.value.trim(); if (!n) return;
         st.caps.push({ on: true, name: n, type: 'Action' });
