@@ -59,6 +59,7 @@ import * as OLRequestResources from './features/request-resources.js';
 import * as OLMaintenance from './features/maintenance.js';
 import './features/intel.js';
 import './features/resource-favorites.js';
+import './features/resource-link.js';
 import './features/content-ideas.js';
 import './features/app-pricing-import.js';
 import './features/resource-merge.js';

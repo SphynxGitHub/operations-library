@@ -1123,6 +1123,7 @@ export function _renderResourceListRow(res, members) {
                 ${scopeData ? `<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:${statusColor}22;color:${statusColor};border:1px solid ${statusColor}44;">${esc(scopeData.status)}</span>` : ''}
             </div>
             ${OL.resourceStatusDot(res)}
+            ${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(res, 14) : ''}
             ${info.initials ? `<span title="Last edited by ${esc(info.editor)}" style="width:24px;height:24px;border-radius:50%;background:var(--panel-border);color:var(--text-dim);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${esc(info.initials)}</span>` : ''}
             <span class="res-hover-acts" style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;">
                 ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 13) : ''}

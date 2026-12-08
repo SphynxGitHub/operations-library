@@ -175,6 +175,7 @@ export function renderResourceCard(res, opts = {}) {
                 ${typeof OL.resourceStatusDot === 'function' ? OL.resourceStatusDot(res) : OL.renderResourceStatusPill(res)}
                 <span style="margin-left:auto; display:inline-flex; align-items:center; gap:8px;">
                     ${unplaced ? `<button class="btn tiny soft" style="white-space:nowrap;" onclick="event.stopPropagation(); OL.openResourceModal('${res.id}')" title="Open to choose a process stage">Place on map</button>` : ''}
+                    ${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(res, 14) : ''}
                     ${info.initials ? `<span title="Last edited by ${esc(info.editor)}" style="width:22px;height:22px;border-radius:50%;background:var(--panel-border);color:var(--text-dim);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;">${esc(info.initials)}</span>` : ''}
                 </span>
             </div>
