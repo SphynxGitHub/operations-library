@@ -153,6 +153,7 @@ OL.renderIntelCard = function(r, opts = {}) {
 // (save or cancel), so a modal opened from an app page or an error goes back to where it came from.
 OL.openIntelModal = async function(idOrNull, prefill = null, returnTo = null) {
     if (!canUseIntel()) { alert('Only Sphynx team members can use the Intel Library.'); return; }
+    OL._intelTargets = null;
     if (!OL.intelState.loaded) { try { await OL.loadIntel(); } catch (e) { alert(e.message); return; } }
     const existing = idOrNull ? OL.intelState.rows.find((r) => String(r.id) === String(idOrNull)) : null;
     if (idOrNull && !existing) { alert('That intel entry could not be found. Reload the page and try again.'); return; }
@@ -287,6 +288,8 @@ OL.renderIntelExtra = function() {
 };
 // The Master apps ticked in the list on the left, in the order they appear there.
 function tickedMasterApps() {
+    // Promoting an existing intel entry from an app's page has no app list: it goes to the app it was opened from.
+    if (Array.isArray(OL._intelTargets)) return OL._intelTargets.map((id) => (state.master?.apps || []).find((a) => String(a.id) === String(id))).filter(Boolean);
     return [...document.querySelectorAll('.intel-app-box:checked')]
         .map((b) => (state.master?.apps || []).find((a) => String(a.id) === String(b.dataset.id)))
         .filter(Boolean);
@@ -377,6 +380,78 @@ OL.closeIntelModal = function() {
     if (typeof back === 'function') back();
 };
 
+// Anything typed in the add boxes but not added with their Add button still counts, so it is never dropped silently.
+// Returns false (after telling the person why) when something needed is missing.
+function flushIntelExtra() {
+    const st = OL._intelExtra;
+    if (!st) return true;
+    const pf = document.getElementById('intel-new-feat')?.value.trim();
+    if (pf) {
+        const pc = document.getElementById('intel-new-feat-cat')?.value.trim();
+        if (!pc) { alert(`Choose a category for the feature "${pf}", or clear it.`); return false; }
+        st.features.push({ on: true, name: pf, category: pc, description: '', tiers: [...document.querySelectorAll('.intel-new-feat-tier:checked')].map((b) => b.value) });
+    }
+    const pk = document.getElementById('intel-new-cap')?.value.trim();
+    if (pk) st.caps.push({ on: true, name: pk, type: document.getElementById('intel-new-cap-type')?.value === 'Trigger' ? 'Trigger' : 'Action', platform: document.getElementById('intel-new-cap-plat')?.value || '', platformOther: '' });
+    const noOther = st.caps.find((c) => c.on && c.platform === 'Other' && !String(c.platformOther || '').trim());
+    if (noOther) { alert(`Say which platform "Other" is for "${noOther.name}", or pick another.`); return false; }
+    const bad = st.features.find((f) => f.on && String(f.name).trim() && !String(f.category || '').trim());
+    if (bad) { alert(`Choose a category for the feature "${bad.name}", or untick it.`); return false; }
+    const wanted = st.features.some((f) => f.on && String(f.name).trim()) || st.caps.some((c) => c.on && String(c.name).trim());
+    if (wanted && !intelTargetApps().length) { alert('Tick the app these features or capabilities belong to in the Apps list, or untick them.'); return false; }
+    return true;
+}
+
+// ---------- promote an intel entry to features / automation, from an app's page ----------
+OL.promoteIntel = async function(intelId, appId) {
+    if (!canUseIntel()) { alert('Only Sphynx team members can use the Intel Library.'); return; }
+    try { if (!OL.intelState.loaded) await OL.loadIntel(); } catch (e) { alert(e.message); return; }
+    const row = OL.intelState.rows.find((r) => String(r.id) === String(intelId));
+    if (!row) { alert('That intel entry could not be found. Reload the page and try again.'); return; }
+    const ctx = OL._intelAppCtx;
+    const masterId = ctx && String(ctx.appId) === String(appId) ? ctx.masterId : null;
+    const target = (state.master?.apps || []).find((a) => String(a.id) === String(masterId));
+    if (!target) { alert('Only Master Vault apps can receive features and automation. Open this app from the Master Vault.'); return; }
+    OL._intelEditId = null;
+    OL._intelTargets = [target.id];
+    OL._intelSource = { source_type: 'intel', source_id: String(row.id) };
+    OL._promoteCtx = { intelId: String(row.id), appId: String(appId) };
+    window.openModal(`
+        <div class="modal-head">
+            <div class="modal-title-text">${ic('arrow-up-circle', 16)} Promote to features and automation: ${esc(target.name)}</div>
+            <button class="btn small soft" onclick="OL.closePromote()">Close</button>
+        </div>
+        <div class="modal-body" style="width:100%; max-width:none; box-sizing:border-box;">
+            <div class="card" style="padding:10px 14px; margin-bottom:12px;"><div style="font-weight:700; font-size:13px;">${esc(row.title)}</div>${row.details ? `<div class="tiny muted" style="margin-top:4px; white-space:pre-wrap;">${esc(String(row.details).slice(0, 400))}</div>` : ''}</div>
+            <div id="intel-extra"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                <button class="btn small soft" onclick="OL.closePromote()">Cancel</button>
+                <button class="btn small primary" style="font-weight:bold;" onclick="OL.savePromote()">Add to ${esc(target.name)}</button>
+            </div>
+        </div>`);
+    document.getElementById('active-modal-box')?.classList.add('modal-wide');
+    if (window.lucide) lucide.createIcons();
+    OL.startIntelExtra({ apps: [{ id: target.id, name: target.name }], title: row.title, details: row.details || '', extract: true });
+};
+OL.closePromote = function() {
+    const ctx = OL._promoteCtx;
+    OL._intelTargets = null; OL._promoteCtx = null;
+    OL.closeModal();
+    if (ctx) OL.openAppModal(ctx.appId);
+};
+OL.savePromote = async function() {
+    const ctx = OL._promoteCtx;
+    if (!ctx) return;
+    if (!flushIntelExtra()) return;
+    try {
+        const n = await applyIntelExtra(ctx.intelId);
+        if (!n) { alert('Nothing new to add: tick at least one feature or capability the app does not already have.'); return; }
+        if (typeof OL.showToast === 'function') OL.showToast(`${n} added to the app`);
+        OL._appTabs = OL._appTabs || {}; OL._appTabs[ctx.appId] = 'features';
+        OL.closePromote();
+    } catch (e) { console.error(e); alert(`Could not add them: ${e.message}`); }
+};
+
 OL.saveIntel = async function() {
     const title = document.getElementById('intel-title')?.value.trim();
     if (!title) { alert('A title is required.'); return; }
@@ -391,26 +466,7 @@ OL.saveIntel = async function() {
         how_to_avoid: document.getElementById('intel-avoid')?.value.trim() || null,
         apps,
     };
-    if (!OL._intelEditId && OL._intelExtra) {
-        // Anything typed in the add boxes but not added with their Add button still counts, so it is never dropped silently.
-        const st = OL._intelExtra;
-        const pf = document.getElementById('intel-new-feat')?.value.trim();
-        if (pf) {
-            const pc = document.getElementById('intel-new-feat-cat')?.value.trim();
-            if (!pc) { alert(`Choose a category for the feature "${pf}", or clear it.`); return; }
-            st.features.push({ on: true, name: pf, category: pc, description: '', tiers: [...document.querySelectorAll('.intel-new-feat-tier:checked')].map((b) => b.value) });
-        }
-        const pk = document.getElementById('intel-new-cap')?.value.trim();
-        if (pk) st.caps.push({ on: true, name: pk, type: document.getElementById('intel-new-cap-type')?.value === 'Trigger' ? 'Trigger' : 'Action', platform: document.getElementById('intel-new-cap-plat')?.value || '', platformOther: '' });
-        const noOther = st.caps.find((c) => c.on && c.platform === 'Other' && !String(c.platformOther || '').trim());
-        if (noOther) { alert(`Say which platform "Other" is for "${noOther.name}", or pick another.`); return; }
-        const wanted = st.features.some((f) => f.on && String(f.name).trim()) || st.caps.some((c) => c.on && String(c.name).trim());
-        if (wanted && !intelTargetApps().length) { alert('Tick the app these features or capabilities belong to in the Apps list, or untick them.'); return; }
-    }
-    if (!OL._intelEditId && OL._intelExtra && intelTargetApps().length) {
-        const bad = OL._intelExtra.features.find((f) => f.on && String(f.name).trim() && !String(f.category || '').trim());
-        if (bad) { alert(`Choose a category for the feature "${bad.name}", or untick it.`); return; }
-    }
+    if (!OL._intelEditId && OL._intelExtra && !flushIntelExtra()) return;
     let saved, error;
     if (OL._intelEditId) {
         ({ data: saved, error } = await db.from('intel_entries').update(row).eq('id', OL._intelEditId).select('*'));
@@ -465,7 +521,7 @@ OL.fillAppIntelSection = async function(app) {
                 <button type="button" class="btn tiny soft" style="margin-left:auto;" onclick="event.preventDefault(); event.stopPropagation(); OL.addIntelForApp('${esc(appId)}')">${ic('plus', 11)} Add intel</button>
                 <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i></summary>
             <div class="app-sec-body" style="display:grid; gap:8px; grid-template-columns:minmax(0,1fr);">
-                ${rows.length ? rows.map((r) => OL.renderIntelCard(r, { readOnly: true })).join('') : `<div class="tiny muted">Nothing logged for this app yet.</div>`}
+                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteIntel('${esc(String(r.id))}', '${esc(String(appId))}')">Promote to feature or automation</a></div></div>`).join('') : `<div class="tiny muted">Nothing logged for this app yet.</div>`}
             </div>
         </details>`;
     if (window.lucide) lucide.createIcons();
@@ -488,7 +544,7 @@ OL.fillAppLimitations = async function(app) {
                 <button type="button" class="btn tiny soft" style="margin-left:auto;" onclick="event.preventDefault(); event.stopPropagation(); OL.addIntelForApp('${esc(String(app.id))}', '${kind}')">${ic('plus', 11)} Add</button>
                 <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i></summary>
             <div style="padding:10px 14px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr);">
-                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px; display:flex; gap:10px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelModal('${esc(String(r.id))}', null, () => OL.openAppModal('${esc(String(app.id))}'))">Edit</a></div></div>`).join('') : `<div class="tiny muted">${empty}</div>`}
+                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px; display:flex; gap:10px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelModal('${esc(String(r.id))}', null, () => OL.openAppModal('${esc(String(app.id))}'))">Edit</a><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteIntel('${esc(String(r.id))}', '${esc(String(app.id))}')">Promote to feature or automation</a></div></div>`).join('') : `<div class="tiny muted">${empty}</div>`}
             </div></details>`;
     };
     el.innerHTML = section('gotcha', 'Gotchas', 'No gotchas logged for this app yet.') + section('common_error', 'Common errors', 'No common errors logged for this app yet.');
