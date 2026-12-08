@@ -356,6 +356,30 @@ export function handleAppSave(id, value, field = 'name') {
     }
 };
 
+// The app's link: its own, or the linked master app's.
+function appLinkOf(app) {
+    if (app.loginUrl) return app.loginUrl;
+    if (app.masterRefId) { const m = (state.master.apps || []).find((a) => a.id === app.masterRefId); if (m && m.loginUrl) return m.loginUrl; }
+    return '';
+}
+function appHeadLinkHtml(app) {
+    const url = appLinkOf(app);
+    if (!url) return '';
+    const safe = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    return `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer" class="btn tiny soft" title="Open ${esc(app.name || 'the app')} in a new tab" style="display:inline-flex;align-items:center;padding:6px 8px;"><i data-lucide="square-arrow-out-up-right" style="width:15px;height:15px;"></i></a>
+        <button type="button" class="btn tiny soft" title="Edit the link" style="padding:6px 8px;" onclick="OL.editAppLink('${esc(String(app.id))}')"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>`;
+}
+OL.editAppLink = function (appId) {
+    const app = appForFeatures(appId);
+    const cur = app.loginUrl || appLinkOf(app);
+    const v = window.prompt('App link (leave empty to remove it):', cur);
+    if (v === null) return;
+    const val = v.trim();
+    if (val && !/^https?:\/\/\S+\.\S+/i.test(val)) { alert('That does not look like a web address. Start it with https://'); return; }
+    app.loginUrl = val;
+    OL.persist();
+    openAppModal(appId);
+};
 export function updateAppMeta(appId, field, value) {
     const client = getActiveClient();
     let app = state.master.apps.find(a => String(a.id) === String(appId));
@@ -375,6 +399,7 @@ export function updateAppMeta(appId, field, value) {
         
         // 3. Persist to Firebase (Silent)
         OL.persist();
+        if (field === 'loginUrl' && cleanValue) { openAppModal(appId); return; }   // the box gives way to the header icon
         
         // 🚀 THE SURGICAL FIX: 
         // Manually update the card title in the background grid if the name changed.
@@ -825,9 +850,10 @@ function renderAppDetailsContent(app, client) {
     console.log("7. Final Source:", source);
     console.groupEnd();
 
-    const externalLinkHtml = `
+    // Once a link is set it lives in the window header (launch icon plus a small edit pencil); the entry box only shows while empty.
+    const externalLinkHtml = appLinkOf(app) ? '' : `
         <div class="card-section" style="margin-bottom: 20px;">
-            <label class="modal-section-label">APP ACCESS LINK</label>
+            <label class="modal-section-label">APP LINK</label>
             <div style="display: flex; gap: 10px; margin-top: 8px;">
                 <input type="text" class="modal-input tiny" 
                       style="flex: 1;"
@@ -844,7 +870,7 @@ function renderAppDetailsContent(app, client) {
                     <button class="btn tiny soft" disabled style="opacity: 0.5; cursor: not-allowed;">LAUNCH</button>
                 `}
             </div>
-            <div class="tiny muted" style="margin-top: 5px;">Direct link to the application login or dashboard.</div>
+            <div class="tiny muted" style="margin-top: 5px;">The app's homepage or dashboard. Once saved it appears as a launch icon beside the name.</div>
         </div>
     `;
 
@@ -1017,6 +1043,7 @@ export function openAppModal(appId, draftObj = null) {
                        style="background:transparent; border:none; color:inherit; font-size:18px; font-weight:bold; width:100%; outline:none;"
                        onblur="OL.handleAppSave('${app.id}', this.value)">
             </div>
+            <div style="display:flex;align-items:center;gap:6px;">${appHeadLinkHtml(app)}</div>
             ${canPushToMaster ? `
                 <button class="btn tiny primary" 
                         onclick="OL.pushLocalAppToMaster('${app.id}')"
