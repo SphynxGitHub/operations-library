@@ -380,6 +380,15 @@ export function openTeamMemberModal(memberId, draftObj = null) {
                 </label>
             </div>`}
 
+            <!-- WHO MAY SET TEAM FAVORITES (staff only) -->
+            ${(member.isDraft || window.IS_GUEST || !state.adminMode) ? '' : `
+            <div class="card-section" style="margin-bottom: 20px; padding: 12px 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--panel-border); border-radius: 8px;">
+                <label class="tiny" style="display:flex !important; align-items:center; gap:8px; cursor:pointer; margin:0 !important;">
+                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.canSetTeamFavorites ? 'checked' : ''} onchange="OL.setMemberCanSetTeamFavorites('${member.id}', this.checked)">
+                    <span><strong>Can set team favorites</strong><br><span class="muted">Lets this person mark resources as favorites for everyone on this project. Needs a portal login to apply.</span></span>
+                </label>
+            </div>`}
+
             <!-- ASSIGNED ROLES SECTION -->
             <div class="card-section" style="margin-bottom: 20px; padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--panel-border); border-radius: 8px;">
                 <label class="modal-section-label" style="display:flex; align-items:center; gap:8px; margin-bottom:12px; font-weight:bold; font-size:11px; color:var(--accent);" class="uppercase">
