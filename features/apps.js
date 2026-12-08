@@ -214,7 +214,7 @@ OL.applyVaultSearch = function (kind) {
     container.querySelectorAll(isApps ? '[onclick^="OL.openAppModal("]' : '[onclick^="OL.openFunctionModal("]').forEach((el) => {
         const id = (el.getAttribute('onclick').match(rx) || [])[1];
         let hay = '';
-        if (isApps) { const a = appById.get(String(id)); if (a) const lf = lifecycleOf(a); hay = [a.name, lf.fka, lf.successor, ...(a.functionIds || []).map(fnName)].join(' '); }
+        if (isApps) { const a = appById.get(String(id)); if (a) { const lf = lifecycleOf(a); hay = [a.name, lf.fka, lf.successor, ...(a.functionIds || []).map(fnName)].join(' '); } }
         else { const f = fnById.get(String(id)); if (f) hay = [f.name, ...apps.filter((a) => (a.functionIds || []).some((m) => String(m && m.id ? m.id : m) === String(id))).map((a) => a.name)].join(' '); }
         hay = hay.toLowerCase();
         const ok = terms.every((t) => hay.includes(t));
