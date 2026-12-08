@@ -388,29 +388,52 @@ OL.toggleFeatureTier = async function (ownerId, featId, tier) {
 function renderAppFeaturesPane(app) {
     const { owner, readOnly } = featureOwner(app);
     const list = Array.isArray(owner.features) ? owner.features : [];
-    const cats = [...new Set(list.map((f) => f.category || 'General'))].sort((a, b) => a.localeCompare(b));
     const aid = esc(String(app.id));
-    const rows = cats.map((c) => `
-        <div style="margin-bottom:14px;">
-            <div class="tiny muted bold" style="text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;">${esc(c)}</div>
-            ${list.filter((f) => (f.category || 'General') === c).map((f) => `
-                <div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);">
-                    <div style="flex:1;min-width:0;"><div style="font-size:13px;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}${tierChips(owner, f, readOnly)}</div>
+    // Categories in the order of the master functions list (then the analysis-only ones); features A to Z inside each.
+    const order = OL.featureCategoryOptions().map((c) => c.toLowerCase());
+    const rank = (c) => { const i = order.indexOf(String(c).toLowerCase()); return i < 0 ? 9999 : i; };
+    const cats = [...new Set(list.map((f) => f.category || 'General'))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    const closed = (OL._featClosed = OL._featClosed || new Set());
+    const rows = cats.map((c) => {
+        const items = list.filter((f) => (f.category || 'General') === c).sort((x, y) => String(x.name).localeCompare(String(y.name)));
+        const key = `${app.id}|${c}`;
+        return `
+        <details ${closed.has(key) ? '' : 'open'} ontoggle="OL._featToggle(this, '${esc(key).replace(/'/g, "\\'")}')" style="border:1px solid var(--line);border-radius:8px;margin-bottom:10px;">
+            <summary style="cursor:pointer;padding:8px 12px;display:flex;align-items:center;gap:8px;list-style:none;">
+                <span class="bold" style="font-size:13px;">${esc(c)}</span><span class="pill tiny soft">${items.length}</span>
+            </summary>
+            <div style="padding:0 12px 6px;">
+            ${items.map((f) => `
+                <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);">
+                    <div style="flex:1;min-width:0;"><div style="font-size:13px;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
+                    <div style="flex:0 1 46%;min-width:0;">${tierChips(owner, f, readOnly)}</div>
                     ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
                 </div>`).join('')}
-        </div>`).join('');
+            </div>
+        </details>`;
+    }).join('');
+    const addForm = readOnly ? '' : `
+        <details style="border:1px dashed var(--line);border-radius:8px;margin-bottom:14px;" ${list.length ? '' : 'open'}>
+            <summary style="cursor:pointer;padding:8px 12px;font-size:13px;"><b>+ Add a feature</b></summary>
+            <div style="padding:4px 12px 12px;">
+                <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+                    <input id="app-feat-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Feature name">
+                    ${OL.featureCategorySelect('app-feat-cat', '')}
+                </div>
+                <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
+                ${tierNames(owner).length ? `<div style="margin-top:8px;" class="tiny muted">Included in (tick none for all tiers): ${tierNames(owner).map((n) => `<label style="display:inline-flex !important;align-items:center;gap:4px;margin:0 10px 0 6px !important;"><input type="checkbox" class="app-feat-tier" value="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : ''}
+                <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>
+            </div>
+        </details>`;
     return `
         ${readOnly ? '<div class="tiny muted" style="margin-bottom:10px;">These come from the Master Vault app. Edit them there.</div>' : ''}
-        ${rows || '<div class="tiny muted" style="margin-bottom:12px;">No features listed yet.</div>'}
-        ${readOnly ? '' : `
-        <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:8px;">
-            <input id="app-feat-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Feature name">
-            ${OL.featureCategorySelect('app-feat-cat', '')}
-        </div>
-        <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
-        ${tierNames(owner).length ? `<div style="margin-top:8px;" class="tiny muted">Included in (tick none for all tiers): ${tierNames(owner).map((n) => `<label style="display:inline-flex !important;align-items:center;gap:4px;margin:0 10px 0 6px !important;"><input type="checkbox" class="app-feat-tier" value="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : ''}
-        <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>`}`;
+        ${addForm}
+        ${rows || '<div class="tiny muted" style="margin-bottom:12px;">No features listed yet.</div>'}`;
 }
+OL._featToggle = function (el, key) {
+    const closed = (OL._featClosed = OL._featClosed || new Set());
+    if (el.open) closed.delete(key); else closed.add(key);
+};
 // Categories for a feature: every master function first, then any other category used in the analysis sheets.
 OL.featureCategoryOptions = function () {
     const seen = new Set(), out = [];
