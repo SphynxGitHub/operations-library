@@ -214,7 +214,7 @@ OL.applyVaultSearch = function (kind) {
     container.querySelectorAll(isApps ? '[onclick^="OL.openAppModal("]' : '[onclick^="OL.openFunctionModal("]').forEach((el) => {
         const id = (el.getAttribute('onclick').match(rx) || [])[1];
         let hay = '';
-        if (isApps) { const a = appById.get(String(id)); if (a) hay = [a.name, ...(a.functionIds || []).map(fnName)].join(' '); }
+        if (isApps) { const a = appById.get(String(id)); if (a) const lf = lifecycleOf(a); hay = [a.name, lf.fka, lf.successor, ...(a.functionIds || []).map(fnName)].join(' '); }
         else { const f = fnById.get(String(id)); if (f) hay = [f.name, ...apps.filter((a) => (a.functionIds || []).some((m) => String(m && m.id ? m.id : m) === String(id))).map((a) => a.name)].join(' '); }
         hay = hay.toLowerCase();
         const ok = terms.every((t) => hay.includes(t));
@@ -359,6 +359,50 @@ export function handleAppSave(id, value, field = 'name') {
 // One collapsible section in the app window; the same look as the Features and Automation tabs.
 const CHEV = '<i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i>';
 const appSec = (title, body, { open = true, right = '' } = {}) => `<details class="app-sec" ${open ? 'open' : ''}><summary><span class="app-sec-title">${title}</span>${right}${CHEV}</summary><div class="app-sec-body">${body}</div></details>`;
+// ---- App lifecycle: closed, acquired, renamed (FKA). Kept on the master app; project copies read it from there. ----
+const LIFE_LABEL = { closed: 'Closed', acquired: 'Acquired', renamed: 'Renamed' };
+function lifecycleOf(app) {
+    const own = app && app.lifecycle;
+    if (own && own.status && own.status !== 'active') return own;
+    const m = app && app.masterRefId ? (state.master.apps || []).find((a) => a.id === app.masterRefId) : null;
+    return (m && m.lifecycle) || own || { status: 'active' };
+}
+function lifecyclePillHtml(app) {
+    const l = lifecycleOf(app);
+    if (!LIFE_LABEL[l.status]) return '';
+    const extra = l.status === 'acquired' && l.successor ? ` by ${esc(l.successor)}` : l.status === 'renamed' && l.successor ? ` to ${esc(l.successor)}` : '';
+    return `<span class="pill tiny" style="border:none;background:rgba(245,158,11,.18);color:#d97706;white-space:nowrap;">${LIFE_LABEL[l.status]}${extra}</span>`;
+}
+OL.saveAppLifecycle = function (appId, field, value) {
+    const a = (state.master.apps || []).find((x) => String(x.id) === String(appId));
+    if (!a) { alert('Only Master Vault apps can have a status. Open this app from the Master Vault.'); return; }
+    a.lifecycle = { status: 'active', ...(a.lifecycle || {}) };
+    a.lifecycle[field] = String(value || '').trim();
+    OL.persist();
+    openAppModal(appId);
+};
+function lifecycleSectionHtml(app) {
+    const l = lifecycleOf(app);
+    const vault = window.location.hash.startsWith('#/vault');
+    if (!vault) {
+        if (!LIFE_LABEL[l.status] && !l.fka) return '';
+        return `<div class="card" style="padding:10px 14px;margin-bottom:12px;border-left:3px solid #d97706;"><div style="font-weight:700;font-size:13px;">${lifecyclePillHtml(app) || 'Status'}</div>
+            ${l.fka ? `<div class="tiny muted" style="margin-top:4px;">Formerly known as ${esc(l.fka)}</div>` : ''}${l.date ? `<div class="tiny muted">${esc(l.date)}</div>` : ''}${l.note ? `<div class="tiny" style="margin-top:4px;white-space:pre-wrap;">${esc(l.note)}</div>` : ''}</div>`;
+    }
+    const f = (label, field, ph) => `<div style="flex:1;min-width:200px;"><div class="tiny muted" style="margin-bottom:3px;">${label}</div><input type="text" class="modal-input tiny" style="width:100%;box-sizing:border-box;text-align:left;" placeholder="${ph}" value="${esc(l[field] || '')}" onchange="OL.saveAppLifecycle('${esc(String(app.id))}', '${field}', this.value)"></div>`;
+    return appSec('App Status', `
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="flex:1;min-width:200px;"><div class="tiny muted" style="margin-bottom:3px;">Status</div>
+                <select class="modal-input tiny" style="width:100%;" onchange="OL.saveAppLifecycle('${esc(String(app.id))}', 'status', this.value)">
+                    ${[['active', 'Active'], ['closed', 'Closed (no longer exists)'], ['acquired', 'Acquired'], ['renamed', 'Renamed']].map(([v, t]) => `<option value="${v}" ${(l.status || 'active') === v ? 'selected' : ''}>${t}</option>`).join('')}
+                </select></div>
+            ${f('Acquired by / now called', 'successor', 'e.g. a company or new name')}
+            ${f('Formerly known as (FKA)', 'fka', 'Previous name')}
+            ${f('When', 'date', 'e.g. March 2025')}
+        </div>
+        <div class="tiny muted" style="margin-bottom:3px;">Notes</div>
+        <textarea class="modal-textarea" rows="2" style="width:100%;box-sizing:border-box;" onblur="OL.saveAppLifecycle('${esc(String(app.id))}', 'note', this.value)">${esc(l.note || '')}</textarea>`, { open: l.status && l.status !== 'active' });
+}
 // The app's link: its own, or the linked master app's.
 function appLinkOf(app) {
     if (app.loginUrl) return app.loginUrl;
@@ -873,6 +917,8 @@ function renderAppDetailsContent(app, client) {
             </div>
         ` : ''}
 
+        ${lifecycleSectionHtml(app)}
+
         ${externalLinkHtml}
 
         <details class="app-sec" open><summary><span class="app-sec-title">${isMasterCard ? 'Pricing Tiers' : 'Client Subscription'}</span>${CHEV}</summary><div class="app-sec-body">
@@ -1028,7 +1074,7 @@ export function openAppModal(appId, draftObj = null) {
                        style="background:transparent; border:none; color:inherit; font-size:18px; font-weight:bold; width:100%; outline:none;"
                        onblur="OL.handleAppSave('${app.id}', this.value)">
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">${appHeadLinkHtml(app)}</div>
+            <div style="display:flex;align-items:center;gap:6px;">${lifecyclePillHtml(app)}${appHeadLinkHtml(app)}</div>
             ${canPushToMaster ? `
                 <button class="btn tiny primary" 
                         onclick="OL.pushLocalAppToMaster('${app.id}')"
