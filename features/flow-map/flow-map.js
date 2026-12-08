@@ -484,7 +484,11 @@ function treeBody(route, ctx) {
       const off = new Set((c.off || []).map(String));
       const gk = target ? `${target.key}>${entryId}` : '';
       const mdest = target ? mDest(c, route.wf.id) : ''; const mg = target && ctx.merge && ctx.merge.get(mdest === String(route.wf.id) ? target.key : `${target.key}|${mdest}`);
-      if (mg && !partial && !off.size && !c.tag && ((mg.tails && mg.tails.has(String(n.step.id))) || (mg.tailKeys && mg.tailKeys.has(`${route.res.id}|${n.step.id}`)))) { merged = true; return; }   // joined to the merged resource below
+      if (mg && !partial && !off.size && !c.tag && ((mg.tails && mg.tails.has(String(n.step.id))) || (mg.tailKeys && mg.tailKeys.has(`${route.res.id}|${n.step.id}`)))) {
+        merged = true;   // keep the path's name under the step, then the lines join below it
+        const lb = lab(c.rule, c.targetId); if (lb) kids.push(`<div class="fm2t-kid" data-mtail="${esc(route.res.id)}|${esc(n.step.id)}">${lb}</div>`);
+        return;
+      }   // joined to the merged resource below
       let next = null;
       if (target && !c.tag && !ctx.active.has(gk)) {
         if (!partial && !off.size && !ctx.drawn.has(target.key)) { next = { ...target, via: { resId: String(route.res.id), stepId: String(n.step.id), targetId: String(c.targetId) } }; ctx.drawn.add(target.key); }
@@ -1160,6 +1164,12 @@ function stepSearch(by) { const sq = S.search; if (!sq.n) return; sq.idx = (sq.i
 let _searchT = null;
 
 // Soft connectors: a curved line from the bottom of each step to the top of what follows, drawn over the tree (measured after layout).
+// The thing a merge line starts from: the path's name chip under the last step when it has one, else the step itself
+function tailEl(body, sid) {
+  const esc2 = (window.CSS && CSS.escape) ? CSS.escape(sid) : sid;
+  const chip = body.querySelector(`[data-mtail$="|${sid}"]`);
+  return (chip && chip.firstElementChild) || body.querySelector(`[data-fm2="step"][data-step="${esc2}"]`);
+}
 function drawCurves() {
   const kidsEls = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
   const plans = kidsEls.map((k) => {
@@ -1174,6 +1184,18 @@ function drawCurves() {
     if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-svg'); svg.setAttribute('aria-hidden', 'true'); svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')); k.insertBefore(svg, k.firstChild); }
     svg.firstChild.setAttribute('d', d);
   });
+  // Pull each merged resource up so it sits just under the lowest path that joins it, as far below as the fork is above: the fork upside down
+  const rowsDone = new Set();
+  document.querySelectorAll('#fm2-map .fm2t-merge, #fm2-map .fm2t-wm').forEach((row) => { row.style.marginTop = ''; });
+  document.querySelectorAll('#fm2-map .fm2t-mt').forEach((mt) => {
+    const row = mt.parentElement; const body = mt.closest('.fm2t-wbody') || mt.closest('.fm2t-node'); const head = mt.firstElementChild; if (!row || !body || !head) return;
+    const bottoms = (mt.dataset.wtails ? mt.dataset.wtails.split(',').map((k) => k.split('|').pop()) : (mt.dataset.tails || '').split(',')).map((sid) => { const el = tailEl(body, sid); return el ? el.getBoundingClientRect().bottom : null; }).filter((x) => x != null);
+    if (!bottoms.length) return;
+    const want = Math.max(...bottoms) + 64 - head.getBoundingClientRect().top;
+    const cur = rowsDone.has(row) ? parseFloat(row.style.marginTop) || 0 : null;
+    if (cur === null || want > cur) row.style.marginTop = `${Math.round(want)}px`;
+    rowsDone.add(row);
+  });
   // Merge lines: from the last step of each path down into the resource they share, drawn once under all of them
   document.querySelectorAll('#fm2-map .fm2t-msvg').forEach((x) => x.remove());
   document.querySelectorAll('#fm2-map .fm2t-mt[data-tails]').forEach((mt) => {
@@ -1181,7 +1203,7 @@ function drawCurves() {
     if (!node || !kidsEl || !head) return;
     const nr = node.getBoundingClientRect(); const hr = head.getBoundingClientRect();
     const xc = hr.left + hr.width / 2 - nr.left, yt = hr.top - nr.top;
-    const tr = mt.dataset.tails.split(',').map((id) => kidsEl.querySelector(`[data-fm2="step"][data-step="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`)).filter(Boolean).map((el) => el.getBoundingClientRect());
+    const tr = mt.dataset.tails.split(',').map((id) => tailEl(kidsEl, id)).filter(Boolean).map((el) => el.getBoundingClientRect());
     // straight down from the shorter paths to the bottom of the longest, then the same curve as the fork, mirrored
     const yb = Math.max(...tr.map((r) => r.bottom)) - nr.top, ym = (yb + yt) / 2;
     const d = tr.map((r) => { const x1 = r.left + r.width / 2 - nr.left, y1 = r.bottom - nr.top; return `M${x1},${y1} L${x1},${yb} C${x1},${ym} ${xc},${ym} ${xc},${yt}`; }).join(' ');
@@ -1192,7 +1214,7 @@ function drawCurves() {
   // Routes of one workflow that all continue into the same route: centre it under the last step of each, and join them
   document.querySelectorAll('#fm2-map .fm2t-mt[data-wtails]').forEach((mt) => {
     const body = mt.closest('.fm2t-wbody'); const head = mt.firstElementChild; if (!body || !head) return;
-    const els = mt.dataset.wtails.split(',').map((k) => { const [rid, sid] = k.split('|'); return body.querySelector(`[data-fm2="step"][data-res="${rid}"][data-step="${sid}"]`); }).filter(Boolean);
+    const els = mt.dataset.wtails.split(',').map((k) => { const [rid, sid] = k.split('|'); return body.querySelector(`[data-mtail="${rid}|${sid}"]`)?.firstElementChild || body.querySelector(`[data-fm2="step"][data-res="${rid}"][data-step="${sid}"]`); }).filter(Boolean);
     if (!els.length) return;
     mt.style.transform = '';
     const br = body.getBoundingClientRect(); const rects = els.map((e) => e.getBoundingClientRect());
