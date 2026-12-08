@@ -1111,6 +1111,20 @@ window.handleRoute = function () {
 
 window.addEventListener("hashchange", handleRoute);
 
+// The meeting summary page and the flow map sit over the content area, so going to another tab has to close them: a changed
+// address closes the summary, and a click on a left-navigation tab closes both, even when it is the tab already showing.
+(function () {
+    const closeOverlays = (keepMap) => {
+        if (document.getElementById('ol-fullpage') && typeof OL.closeFullPage === 'function') OL.closeFullPage();
+        if (!keepMap && document.getElementById('fm2-root') && typeof OL.closeFlowMap2 === 'function') OL.closeFlowMap2();
+    };
+    window.addEventListener('hashchange', () => closeOverlays(/visualizer/.test(window.location.hash || '')));
+    document.addEventListener('click', (e) => {
+        const tab = e.target && e.target.closest && e.target.closest('.sidebar a, .sidebar [data-nav], .sidebar .nav-item');
+        if (tab) closeOverlays(false);
+    }, true);
+})();
+
 // 4b. HANDLE GLOBAL SEARCH BAR
 OL.handleGlobalSearch = function(query) {
     const resultsEl = document.getElementById("global-search-results");
