@@ -481,13 +481,13 @@ function renderAppFeaturesPane(app) {
                         ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
                     </div>
                     ${tierChips(owner, f, readOnly) ? `<div style="margin-top:6px;">${tierChips(owner, f, readOnly)}</div>` : ''}
-                    ${intelFor(f).length ? `<div style="margin:8px 0 2px 14px;display:grid;gap:8px;">${intelFor(f).map((r) => OL.renderIntelCard(r, { readOnly: true })).join('')}</div>` : ''}
+                    ${intelFor(f).length ? `<details style="margin:8px 0 2px 14px;"><summary class="tiny muted bold" style="cursor:pointer;">Intel (${intelFor(f).length})</summary><div style="margin-top:6px;display:grid;gap:8px;">${intelFor(f).map((r) => OL.renderIntelCard(r, { readOnly: true })).join('')}</div></details>` : ''}
                 </div>`).join('')}
             </div>
         </details>`;
     }).join('');
     const addForm = readOnly ? '' : `
-        <details class="app-sec" style="border-style:dashed;" ${list.length ? '' : 'open'}>
+        <details class="app-sec" style="border-style:dashed;" open>
             <summary><span class="app-sec-title">+ Add a feature</span><i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;margin-left:auto;"></i></summary>
             <div style="padding:4px 14px 14px;">
                 <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
