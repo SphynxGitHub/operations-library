@@ -521,7 +521,7 @@ OL.fillAppIntelSection = async function(app) {
                 <button type="button" class="btn tiny soft" style="margin-left:auto;" onclick="event.preventDefault(); event.stopPropagation(); OL.addIntelForApp('${esc(appId)}')">${ic('plus', 11)} Add intel</button>
                 <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i></summary>
             <div class="app-sec-body" style="display:grid; gap:8px; grid-template-columns:minmax(0,1fr);">
-                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteIntel('${esc(String(r.id))}', '${esc(String(appId))}')">Promote to feature or automation</a></div></div>`).join('') : `<div class="tiny muted">Nothing logged for this app yet.</div>`}
+                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteIntel('${esc(String(r.id))}', '${esc(String(appId))}')">Promote to feature or automation</a>&nbsp;&nbsp;<a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelMove('${esc(String(r.id))}', '${esc(String(appId))}')">Move or add to another app</a>&nbsp;&nbsp;<a href="javascript:void(0)" class="tiny" style="color:#ef4444;" onclick="OL.removeIntelFromApp('${esc(String(r.id))}', '${esc(String(appId))}')">Remove from this app</a></div></div>`).join('') : `<div class="tiny muted">Nothing logged for this app yet.</div>`}
             </div>
         </details>`;
     if (window.lucide) lucide.createIcons();
@@ -544,11 +544,78 @@ OL.fillAppLimitations = async function(app) {
                 <button type="button" class="btn tiny soft" style="margin-left:auto;" onclick="event.preventDefault(); event.stopPropagation(); OL.addIntelForApp('${esc(String(app.id))}', '${kind}')">${ic('plus', 11)} Add</button>
                 <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i></summary>
             <div style="padding:10px 14px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr);">
-                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px; display:flex; gap:10px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelModal('${esc(String(r.id))}', null, () => OL.openAppModal('${esc(String(app.id))}'))">Edit</a><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteIntel('${esc(String(r.id))}', '${esc(String(app.id))}')">Promote to feature or automation</a></div></div>`).join('') : `<div class="tiny muted">${empty}</div>`}
+                ${rows.length ? rows.map((r) => `<div>${OL.renderIntelCard(r, { readOnly: true })}<div style="margin:4px 0 0 4px; display:flex; gap:10px;"><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelModal('${esc(String(r.id))}', null, () => OL.openAppModal('${esc(String(app.id))}'))">Edit</a><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.promoteIntel('${esc(String(r.id))}', '${esc(String(app.id))}')">Promote to feature or automation</a><a href="javascript:void(0)" class="tiny" style="color:var(--accent);" onclick="OL.openIntelMove('${esc(String(r.id))}', '${esc(String(app.id))}')">Move or add to another app</a><a href="javascript:void(0)" class="tiny" style="color:#ef4444;" onclick="OL.removeIntelFromApp('${esc(String(r.id))}', '${esc(String(app.id))}')">Remove from this app</a></div></div>`).join('') : `<div class="tiny muted">${empty}</div>`}
             </div></details>`;
     };
     el.innerHTML = section('gotcha', 'Gotchas', 'No gotchas logged for this app yet.') + section('common_error', 'Common errors', 'No common errors logged for this app yet.');
     if (window.lucide) lucide.createIcons();
+};
+
+// ---------- fix an intel entry that was added to the wrong app ----------
+async function setEntryApps(row, apps) {
+    const { data, error } = await db.from('intel_entries').update({ apps }).eq('id', row.id).select('id');
+    if (error || !data || !data.length) throw new Error(error ? error.message : 'the change was not saved (you may not have permission)');
+    row.apps = apps;
+}
+const intelRowAndTarget = (intelId, appId) => {
+    const row = OL.intelState.rows.find((r) => String(r.id) === String(intelId));
+    const ctx = OL._intelAppCtx;
+    if (!row) throw new Error('That intel entry could not be found. Reload the page and try again.');
+    if (!ctx || String(ctx.appId) !== String(appId)) throw new Error('Could not tell which app this is for. Close and reopen the app and try again.');
+    return { row, here: { id: ctx.masterId, name: ctx.name } };
+};
+const sameApp = (a, b) => (a.id && b.id && String(a.id) === String(b.id)) || String(a.name || '').trim().toLowerCase() === String(b.name || '').trim().toLowerCase();
+OL.removeIntelFromApp = async function(intelId, appId) {
+    try {
+        const { row, here } = intelRowAndTarget(intelId, appId);
+        const rest = entryApps(row).filter((a) => !sameApp(a, here));
+        const msg = rest.length
+            ? `Remove "${row.title}" from ${here.name}? It stays on ${rest.map((a) => a.name).join(', ')}.`
+            : `Remove "${row.title}" from ${here.name}? It will not be on any app afterwards (it stays in the Intel Library, where you can add it to another app or delete it).`;
+        if (!confirm(msg)) return;
+        await setEntryApps(row, rest);
+        OL.openAppModal(appId);
+    } catch (e) { console.error(e); alert(`Could not remove it: ${e.message}`); }
+};
+OL.openIntelMove = function(intelId, appId) {
+    try {
+        const { row, here } = intelRowAndTarget(intelId, appId);
+        const apps = (state.master?.apps || []).filter((a) => !sameApp({ id: a.id, name: a.name }, here)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        OL._intelMove = { intelId, appId };
+        window.openModal(`
+            <div class="modal-head"><div class="modal-title-text">Move or add intel to another app</div><button class="btn small soft" onclick="OL.closeModal(); OL.openAppModal('${esc(String(appId))}')">Close</button></div>
+            <div class="modal-body" style="width:100%; max-width:none; box-sizing:border-box;">
+                <div class="card" style="padding:10px 14px; margin-bottom:12px;"><div style="font-weight:700; font-size:13px;">${esc(row.title)}</div><div class="tiny muted">Currently on ${esc(entryApps(row).map((a) => a.name).join(', ') || 'no app')}</div></div>
+                <div class="tiny muted" style="margin-bottom:4px;">Which app should it go to?</div>
+                <select id="intel-move-target" class="modal-input" style="width:100%; text-align:left;">
+                    <option value="">Choose an app</option>
+                    ${apps.map((a) => `<option value="${esc(String(a.id))}">${esc(a.name)}</option>`).join('')}
+                </select>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                    <button class="btn small soft" onclick="OL.doIntelMove(false)">Also add to that app</button>
+                    <button class="btn small primary" style="font-weight:bold;" onclick="OL.doIntelMove(true)">Move to that app (remove from ${esc(here.name)})</button>
+                </div>
+            </div>`);
+        document.getElementById('active-modal-box')?.classList.add('modal-wide');
+    } catch (e) { console.error(e); alert(e.message); }
+};
+OL.doIntelMove = async function(removeHere) {
+    const m = OL._intelMove;
+    const id = document.getElementById('intel-move-target')?.value;
+    if (!m) return;
+    if (!id) { alert('Choose the app to move it to.'); return; }
+    try {
+        const { row, here } = intelRowAndTarget(m.intelId, m.appId);
+        const target = (state.master?.apps || []).find((a) => String(a.id) === String(id));
+        if (!target) throw new Error('That app could not be found.');
+        let apps = entryApps(row).slice();
+        if (removeHere) apps = apps.filter((a) => !sameApp(a, here));
+        if (!apps.some((a) => sameApp(a, { id: target.id, name: target.name }))) apps.push({ id: target.id, name: target.name });
+        await setEntryApps(row, apps);
+        OL._intelMove = null;
+        OL.closeModal();
+        OL.openAppModal(m.appId);
+    } catch (e) { console.error(e); alert(`Could not change the app: ${e.message}`); }
 };
 
 OL.addIntelForApp = function(appId, kind) {
