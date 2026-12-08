@@ -216,7 +216,7 @@ function buildTagIn(model) {
   _tagIn = new Map();
   model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => routes.forEach((r) => (r.res.steps || []).forEach((st) => {
     if (!st || st.isArchived) return;
-    outLinks(r.res, st).filter((l) => l.cross && l.tag && l.res).forEach((l) => {
+    outLinks(r.res, st, wf.id).filter((l) => l.cross && l.tag && l.res).forEach((l) => {
       const k = String(l.res.id); const list = _tagIn.get(k) || [];
       if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st, destWf: tagDest(l) });
       _tagIn.set(k, list);
@@ -402,7 +402,7 @@ function treeBody(route, ctx) {
     const kids = [];
     // A step that splits into two or more paths shows a chip on every path, like the mock-up. A path with no condition yet gets a
     // chip that opens this step, where each link's condition is set.
-    const crossHere = outLinks(route.res, n.step).filter((l) => l.cross).length;
+    const crossHere = outLinks(route.res, n.step, route.wf.id).filter((l) => l.cross).length;
     const movedHere = splitsFrom(route.wf, route.res.id).length ? effOutFn(n.step, route.res).filter((l) => { const ref = String(l.targetId); const k2 = refSplitFn(ref); return k2 >= 0 && ref.substring(0, k2) === String(route.res.id) && movedBy(route).has(ref.substring(k2 + 1)); }).length : 0;
     const forks = n.kids.length + crossHere + movedHere > 1;
     const lab = (rule, target) => (S.condEdit === condKey(n.step, target) ? editor(n.step, target, String(rule || '')) : String(rule || '').trim() ? label(rule, n.step, target) : forks ? unnamedBtn(n.step, target) : '');
@@ -430,7 +430,7 @@ function treeBody(route, ctx) {
       const rl = String(l.rule || '').trim();
       kids.push(`<div class="fm2t-kid">${lab(rl, l.targetId)}<button type="button" data-fm2="jump" data-wf="${esc(to)}" data-splitout="${esc(`${route.wf.id}|${route.res.id}`)}" style="width:${NODE_W}px;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continues in ${esc(wfLabel(to))}</button></div>`);
     });
-    outLinks(route.res, n.step).filter((l) => l.cross).forEach((c) => {
+    outLinks(route.res, n.step, route.wf.id).filter((l) => l.cross).forEach((c) => {
       // when the other resource is a route in this same workflow, it is drawn right below, joined by the line
       // Each link into a route draws its own copy when it enters partway or has its own path choice, or when another link already
       // drew the route, so two links into one route can follow different paths of it.
@@ -550,7 +550,7 @@ function treeHead(r, nested, folded) {
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
     ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" data-splitin="${esc(`${from.id}|${r.res.id}`)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
-    ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x) => x.destWf === String(r.wf.id)).filter((x, i, a) => a.findIndex((y) => y.wfId === x.wfId) === i).map((x) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}</button>`).join('')}
+    ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x) => x.destWf === String(r.wf.id)).map((x, i, a) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}${a.filter((y) => y.wfId === x.wfId).length > 1 ? ` &rsaquo; ${esc(resName(x.res))} &rsaquo; ${esc(x.step.name || 'Untitled step')}` : ''}</button>`).join('')}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
 }
@@ -576,7 +576,7 @@ function workflowBlock(stage, w, view) {
   const targeted = new Set();
   w.routes.forEach((r) => (r.res.steps || []).forEach((st) => {
     if (!st || st.isArchived || hiddenOf(r).has(String(st.id))) return;
-    outLinks(r.res, st).filter((l) => l.cross && l.res && !l.tag).forEach((l) => { const t = resolveLinkTarget({ routes: w.routes }, l).target; if (t && t !== r) targeted.add(String(t.res.id)); });
+    outLinks(r.res, st, w.wf.id).filter((l) => l.cross && l.res && !l.tag).forEach((l) => { const t = resolveLinkTarget({ routes: w.routes }, l).target; if (t && t !== r) targeted.add(String(t.res.id)); });
   }));
   const frames = [];
   w.routes.forEach((r) => {
@@ -721,7 +721,7 @@ function panelHtml(model) {
     ${subEditorHtml(res, st, { ICON, FIELD, SEC, LBL })}
     ${tagsOf(st).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${tagsOf(st).map((t) => `<span style="${CHIP}background:#fff7d6;color:#6b4000;">${esc(t)}</span>`).join('')}</div>` : ''}
     <div style="${SEC}">What happens next</div>
-    ${outLinks(res, st).map((l) => {
+    ${outLinks(res, st, S.sel.wfId).map((l) => {
       const ok = (k) => `${k}|${st.id}|${l.targetId}`;
       const isOpen = (k) => !!S.openUI[ok(k)];
       const toggle = (k, t) => `<button type="button" data-fm2="open-toggle" data-key="${esc(ok(k))}" aria-expanded="${isOpen(k)}" style="${BTN}padding:5px 10px;flex-shrink:0;">${isOpen(k) ? 'Done' : t}</button>`;
@@ -1192,16 +1192,18 @@ const planUI = createPlanUI({
 function firstStep(res) { return (res.steps || []).find((x) => !x.isArchived) || null; }
 
 // Every link out of this step, in order: [{ targetId, rule, cross, res, step }]
-function outLinks(res, st) {
+function outLinks(res, st, wfId) {
   const d = project();
   return effOutKeep(st, res).map((l) => {
+    // Tag-out is set per place on the map: an entry for this workflow wins, else the older whole-step flag applies
+    const tb = wfId != null && l.tagBy && l.tagBy[String(wfId)];
     const ref = String(l.targetId);
     const k = OL()._refSplitIdx(ref);
     const rid = ref.substring(0, k), sid = ref.substring(k + 1);
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', tag: !!l.tagOut, tagWf: l.tagWf ? String(l.tagWf) : '', viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', tag: tb ? !!tb.on : !!l.tagOut, tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1429,7 +1431,7 @@ async function removeHandEntry(resId, stepId, index) {
   try { await save(); } catch (e) { st.datapoints = before; throw e; }
 }
 
-async function setLinkTag(resId, stepId, targetId, on, wfId) {
+async function setLinkTag(resId, stepId, targetId, on, wfId, destWf) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
@@ -1439,8 +1441,11 @@ async function setLinkTag(resId, stepId, targetId, on, wfId) {
   const link = out.find((l) => String(l.targetId) === String(targetId));
   if (!link) throw new Error('Could not save: that link was not found on this step.');
   out.forEach((l) => { delete l._implicit; });
-  if (on) link.tagOut = true; else { delete link.tagOut; delete link.tagWf; }
-  if (on && wfId !== undefined) { if (wfId) link.tagWf = String(wfId); else delete link.tagWf; }
+  // Stored per workflow, so the same step drawn in another place keeps its own choice
+  const tb = { ...(link.tagBy || {}) };
+  const prev = tb[String(wfId)] || {};
+  tb[String(wfId)] = on ? { on: true, dest: destWf !== undefined ? String(destWf || '') : (prev.dest || '') } : { on: false };
+  link.tagBy = tb;
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
 }
@@ -2401,8 +2406,8 @@ function onChange(ev) {
   if (t.dataset && t.dataset.fm2 === 'link-wait') return run(() => setLinkWait(resId, stepId, t.dataset.target, t.dataset.field, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-same') { if (!t.value) return undefined; delete S.openUI[`next|${resId}|${stepId}`]; delete S.openUI[`next-same|${resId}|${stepId}`]; return run(() => addSameLink(resId, stepId, t.value)); }
   if (t.dataset && t.dataset.fm2 === 'link-entry') return run(() => setLinkEntry(resId, stepId, t.dataset.target, t.value));
-  if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked));
-  if (t.dataset && t.dataset.fm2 === 'link-tagwf') return run(() => setLinkTag(resId, stepId, t.dataset.target, true, t.value));
+  if (t.dataset && t.dataset.fm2 === 'link-tag') return run(() => setLinkTag(resId, stepId, t.dataset.target, !!t.checked, S.sel.wfId));
+  if (t.dataset && t.dataset.fm2 === 'link-tagwf') return run(() => setLinkTag(resId, stepId, t.dataset.target, true, S.sel.wfId, t.value));
   if (t.dataset && t.dataset.fm2 === 'link-rule') return run(() => setLinkRule(resId, stepId, t.dataset.target, t.value));
   if (t.id === 'fm2-owners') return run(() => {
     const res = (project().resources || []).find((r) => String(r.id) === String(resId)); const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
