@@ -429,10 +429,16 @@ OL.dashUpdateToIntel = (idx) => {
     if (typeof OL.openIntelModal !== 'function') { alert('The Intel Library is not loaded. Reload the page and try again.'); return; }
     const name = String(i.app || '').trim();
     const match = (state.master?.apps || []).find((a) => a && String(a.name || '').trim().toLowerCase() === name.toLowerCase());
+    // Every app the update names is ticked, not just the one it is filed under.
+    const find = (n) => (state.master?.apps || []).find((a) => a && APP_NAME_CLEAN(a.name).toLowerCase() === APP_NAME_CLEAN(n).toLowerCase());
+    const allApps = [];
+    const addApp = (n, m) => { const k = String(m ? m.name : n).trim().toLowerCase(); if (k && !allApps.some((a) => String(a.name).trim().toLowerCase() === k)) allApps.push({ id: m ? m.id : null, name: m ? m.name : n }); };
+    if (name) addApp(name, match || find(name));
+    connectionSuggestions(i, buildAppMatchers(appUpdates.watchNames)).forEach((c) => addApp(c.b, find(c.b)));
     OL.openIntelModal(null, {
         kind: 'note', title: `${name}: ${String(i.summary || '').split(/(?<=[.!?])\s/)[0].slice(0, 110)}`,
         details: [i.summary, i.sourceUrl ? `Source: ${i.sourceUrl}` : '', i.date ? `Date: ${i.date}` : ''].filter(Boolean).join('\n\n'),
-        apps: name ? [{ id: match ? match.id : null, name: match ? match.name : name }] : [],
+        apps: allApps,
         source_type: 'manual', source_id: `appupdate:${updKey(i)}`,
     });
 };
