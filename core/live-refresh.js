@@ -15,7 +15,7 @@
 // the redraw waits until you leave it. Scroll position is kept. The flow
 // visualizer and the how-to guide editor are never redrawn from here (they manage their own state).
 
-import { db, state, ensureProjectLists, isEchoOfOwnSave, noteRowVersion } from './data.js';
+import { db, state, ensureProjectLists, isEchoOfOwnSave, noteRowVersion, mergeMasterLists } from './data.js';
 import { keepLocalBlobs } from './resource-blobs.js';
 
 let timer = null;
@@ -108,6 +108,8 @@ function mergeClientRow(row) {
 function mergeMasterRow(row) {
     if (!row) return false;
     let changed = false;
+    // Apps, functions and the other shared lists: bring in other people's edits, keeping this tab's own unsaved ones.
+    try { if (mergeMasterLists(row)) changed = true; } catch (e) { console.warn('Could not merge shared library changes:', e); }
     if (Array.isArray(row.sphynx_team) && row.sphynx_team.length && !window.saveTimeout) {
         // Keep anything read locally but not yet saved (notification read marks).
         const localRead = {};

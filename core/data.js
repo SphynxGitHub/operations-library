@@ -1,5 +1,6 @@
 //======================= CORE / DATA LAYER =======================//
 
+import { MERGE_FIELDS, baselineOf, mergeList } from './master-merge.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
 import { mirrorClientRequests } from './requests.js';
 import { isMaintenanceSheet } from './maintenance.js';
@@ -151,6 +152,59 @@ export function isEchoOfOwnSave(clientId, projectData) {
     } catch (e) { return false; }
 }
 
+// ---- shared master row: merge instead of overwrite (see core/master-merge.js) ----
+// What the database held for each list the last time this tab read or wrote it.
+export function noteMasterBaseline(row) {
+    if (!row) return;
+    state._masterBase = state._masterBase || {};
+    Object.keys(MERGE_FIELDS).forEach((col) => { if (Array.isArray(row[col])) state._masterBase[col] = baselineOf(row[col]); });
+}
+// Fold the lists in a freshly read database row into this tab's copy, keeping anything this tab changed.
+export function mergeMasterLists(row) {
+    let changed = false;
+    Object.entries(MERGE_FIELDS).forEach(([col, key]) => {
+        if (!Array.isArray(row[col])) return;
+        const merged = mergeList((state._masterBase || {})[col], state.master[key], row[col]);
+        if (JSON.stringify(merged) !== JSON.stringify(state.master[key])) { state.master[key] = merged; changed = true; }
+    });
+    noteMasterBaseline(row);
+    return changed;
+}
+// Writes the master row without erasing other people's edits: read the current row, merge, then update only if the row has
+// not changed in between (retrying a few times), so two saves at the same moment cannot overwrite each other.
+// Throws when it cannot save, so a failure is never reported as success.
+async function saveMasterMerged(payload, masterCopy) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+        const { data: live, error: readErr } = await db.from('workspace_masters').select('*').eq('id', 'main_state').maybeSingle();
+        if (readErr) throw readErr;
+        if (!live) {
+            const { error } = await db.from('workspace_masters').upsert(payload, { onConflict: 'id' });
+            if (error) throw error;
+            noteMasterBaseline(payload);
+            return;
+        }
+        const merged = {};
+        Object.entries(MERGE_FIELDS).forEach(([col, key]) => {
+            merged[col] = mergeList((state._masterBase || {})[col], masterCopy[key] || [], Array.isArray(live[col]) ? live[col] : []);
+            payload[col] = merged[col];
+        });
+        let q = db.from('workspace_masters').update(payload).eq('id', 'main_state');
+        q = live.exported_at ? q.eq('exported_at', live.exported_at) : q.is('exported_at', null);
+        const { data: done, error } = await q.select('id');
+        if (error) throw error;
+        if (done && done.length) {
+            noteMasterBaseline(payload);
+            // Show what other people changed, unless this tab changed the lists again while the save was running.
+            Object.entries(MERGE_FIELDS).forEach(([col, key]) => {
+                if (JSON.stringify(state.master[key]) === JSON.stringify(masterCopy[key])) state.master[key] = merged[col];
+            });
+            return;
+        }
+        await new Promise((r) => setTimeout(r, 150 * attempt));
+    }
+    throw new Error('The shared library was being changed by someone else and your edit could not be merged. Try again in a moment.');
+}
+
 // ---- persist: debounced write of master + active client to Supabase ----
 // Wrapper: notices contact emails that are new on a project (core/contact-email-backfill.js) so their already-imported
 // emails get linked once the save below has gone through. Never blocks or fails a save.
@@ -296,11 +350,10 @@ function persistNow() {
                 }
             }
 
-            const { error: masterErr } = window.IS_GUEST
-                ? { error: null }
-                : await db
-                    .from('workspace_masters')
-                    .upsert(masterPayload, { onConflict: 'id' });
+            let masterErr = null;
+            if (!window.IS_GUEST) {
+                try { await saveMasterMerged(masterPayload, masterCopy); } catch (e) { masterErr = e; }
+            }
 
             if (!masterErr && masterResourcesJson !== null) state._masterResourcesSaved = masterResourcesJson;
             if (masterErr) {
@@ -686,6 +739,7 @@ export async function sync() {
             if (Array.isArray(masterData.synced_calendar_ids)) state.master.syncedCalendarIds = masterData.synced_calendar_ids;
             if (Array.isArray(masterData.roles)) state.master.roles = masterData.roles;
             if (Array.isArray(masterData.team_prompt_suppressions)) state.master.teamPromptSuppressions = masterData.team_prompt_suppressions;
+            noteMasterBaseline(masterData);
             state.masterHasBillableRules = Object.prototype.hasOwnProperty.call(masterData, 'billable_rules');
             if (Array.isArray(masterData.billable_rules)) state.master.billableRules = masterData.billable_rules;
             state.masterHasEmailTemplates = Object.prototype.hasOwnProperty.call(masterData, 'email_templates');
