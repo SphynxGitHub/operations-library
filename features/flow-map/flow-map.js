@@ -214,15 +214,16 @@ let _followKeys = null, _followName = '';
 let _tagIn = new Map();
 function buildTagIn(model) {
   _tagIn = new Map();
-  model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => routes.forEach((r) => (r.res.steps || []).forEach((st) => {
-    if (!st || st.isArchived) return;
+  model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => routes.forEach((r) => { const hid = hiddenOf(r); (r.res.steps || []).forEach((st) => {
+    // only steps actually drawn in this copy can hand off from it
+    if (!st || st.isArchived || st.hideOnMap || hid.has(String(st.id))) return;
     // an old whole-step tag-out never applies where the target is already placed in this workflow: it is listed there, not handed off
     outLinks(r.res, st, wf.id).filter((l) => l.cross && l.tag && l.res && tagDest(l) !== String(wf.id)).forEach((l) => {
       const k = String(l.res.id); const list = _tagIn.get(k) || [];
       if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st, destWf: tagDest(l) });
       _tagIn.set(k, list);
     });
-  }))));
+  }); })));
 }
 // Where a resource sits on the map: the first workflow that holds it
 // Briefly light up a jumped-to spot, then fade it out slowly
