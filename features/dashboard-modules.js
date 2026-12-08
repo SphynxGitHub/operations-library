@@ -6,7 +6,7 @@
 // The dashboard (features/business/dashboard.js) calls OL.dashboardModulesHtml() where the modules go, and
 // OL.loadDashboardModules() after drawing, which loads the review data and repaints just this area.
 
-import { state, esc, db, getCurrentUserName } from '../core/data.js';
+import { state, esc, db, getCurrentUserName, uid, updateAndSync } from '../core/data.js';
 import { roundStatusOf } from '../core/requests.js';
 import { isClientWaitingStatus } from '../core/work-status.js';
 import { isOngoing } from '../core/maintenance.js';
@@ -218,7 +218,7 @@ function bodyFor(key) {
             const idx = all.indexOf(i), a = acts[updKey(i)];
             const actions = !staff ? '' : a
                 ? `<span class="tiny muted">${a.action === 'intel' ? 'In Intel Library' : 'Dismissed'}${a.acted_by ? ` by ${esc(a.acted_by)}` : ''}</span> ${btn('Restore', 'rotate-ccw', 'dashUpdateRestore', idx, 'Put this back in the feed')}`
-                : `${btn('Add to intel', 'lightbulb', 'dashUpdateToIntel', idx, 'Save this to the Intel Library')} ${btn('Dismiss', 'x', 'dashUpdateDismiss', idx, 'Hide this update')}`;
+                : `${btn('Add to intel', 'lightbulb', 'dashUpdateToIntel', idx, 'Save this to the Intel Library')} ${btn('Research', 'search', 'dashUpdateResearch', idx, 'Make a task for Anthony to research this')} ${btn('Dismiss', 'x', 'dashUpdateDismiss', idx, 'Hide this update')}`;
             const conns = connectionSuggestions(i, matchers);
             const connHtml = !conns.length ? '' : `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px;"><span class="tiny muted">Possible connections:</span>${conns.slice(0, 6).map((c, k) => staff
                 ? `<button type="button" class="btn tiny soft" title="${esc(c.how)}. Save to the Intel Library." onclick="event.stopPropagation();OL.dashUpdateConnectionToIntel(${idx},${k})" style="display:inline-flex;gap:4px;align-items:center;"><i data-lucide="link-2" style="width:11px;height:11px;"></i>${esc(c.a)} &harr; ${esc(c.b)}</button>`
@@ -441,6 +441,67 @@ OL.dashUpdateToIntel = (idx) => {
         apps: allApps,
         source_type: 'manual', source_id: `appupdate:${updKey(i)}`,
     });
+};
+// Research: a task for Anthony, due tomorrow, with a description of what to look into (from the update, plus what the person types).
+const researchAssignee = () => {
+    const team = state.master?.sphynxTeam || [];
+    const m = team.find((x) => String(x.name || '').trim().toLowerCase() === 'anthony') || team.find((x) => String(x.name || '').trim().split(/\s+/)[0].toLowerCase() === 'anthony');
+    if (!m) throw new Error('Anthony is not on the Sphynx team list, so the task could not be assigned to him.');
+    return m.name;
+};
+OL.dashUpdateResearch = (idx) => {
+    const i = appUpdates?.items?.[idx];
+    if (!i) return;
+    const F = 'display:block; width:100%; box-sizing:border-box; text-align:left; font-size:13px; padding:8px 10px; border-radius:8px;';
+    OL._researchIdx = idx;
+    window.openModal(`
+        <div class="modal-head">
+            <div class="modal-title-text"><i data-lucide="search" style="width:16px;height:16px;vertical-align:-2px;margin-right:6px;"></i>Research new or updated app feature</div>
+            <button class="btn small soft" onclick="OL.closeModal()">Close</button>
+        </div>
+        <div class="modal-body" style="width:100%; max-width:none; box-sizing:border-box;">
+            <div class="tiny muted" style="margin-bottom:6px;">${esc(i.app || '')}: ${esc(i.summary || '')}</div>
+            <label class="tiny muted bold" style="display:block; margin-bottom:4px;">What do you want researched? *</label>
+            <textarea id="research-desc" class="modal-input" rows="8" style="${F} resize:vertical; line-height:1.45; font-family:inherit;" placeholder="What to find out, and why it matters."></textarea>
+            <div class="tiny muted" style="margin-top:6px;">Creates a task for Anthony, due tomorrow, in General / Business Ops. The update and its source link are added to the description.</div>
+            <div style="display:flex; justify-content:flex-end; margin-top:12px;"><button id="research-save" class="btn small primary" onclick="OL.dashUpdateResearchSave()" style="font-weight:bold; padding:8px 18px;">Create task</button></div>
+        </div>`);
+    if (window.lucide) window.lucide.createIcons();
+    setTimeout(() => document.getElementById('research-desc')?.focus(), 0);
+};
+OL.dashUpdateResearchSave = async () => {
+    const i = appUpdates?.items?.[OL._researchIdx];
+    const text = document.getElementById('research-desc')?.value.trim();
+    if (!i) { alert('That update is no longer on the page. Close this and try again.'); return; }
+    if (!text) { alert('Describe what you want researched.'); return; }
+    const btn = document.getElementById('research-save');
+    if (btn) btn.disabled = true;
+    try {
+        const assignee = researchAssignee();
+        const d = new Date(); d.setDate(d.getDate() + 1);
+        const title = 'Research new or updated app feature';
+        const description = [text, '', `From the ${i.app} update: ${i.summary}`, i.sourceUrl ? `Source: ${i.sourceUrl}` : '', i.date ? `Date: ${i.date}` : ''].filter((x, k) => x || k === 1).join('\n');
+        const clientId = OL.ensureGeneralProject().id;
+        let made = false;
+        await updateAndSync(() => {
+            const client = state.clients[clientId];
+            if (!client) throw new Error('The General / Business Ops project could not be found.');
+            if (!client.projectData) client.projectData = {};
+            if (!client.projectData.clientTasks) client.projectData.clientTasks = [];
+            client.projectData.clientTasks.unshift({
+                id: uid(), title, name: title, description,
+                status: 'Pending Sphynx Action', assignee, dueDate: OL.localDateStr(d),
+                isClientTask: OL.computeIsClientTask(assignee), loggedHours: 0,
+                createdAt: new Date().toISOString(), createdBy: 'app-update-research',
+            });
+            made = true;
+        }, clientId);
+        if (!made) throw new Error('The task was not created.');
+        OL.closeModal();
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        alert(`Could not create the task: ${err.message || err}`);
+    }
 };
 OL.dashUpdateConnectionToIntel = (idx, k) => {
     const i = appUpdates?.items?.[idx];
