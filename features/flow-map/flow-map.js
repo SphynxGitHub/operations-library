@@ -489,7 +489,7 @@ function treeBody(route, ctx) {
       const mdest = target ? mDest(c, route.wf.id) : ''; const mg = target && ctx.merge && ctx.merge.get(mdest === String(route.wf.id) ? target.key : `${target.key}|${mdest}`);
       if (mg && !partial && !off.size && !c.tag && ((mg.tails && mg.tails.has(String(n.step.id))) || (mg.tailKeys && mg.tailKeys.has(`${route.res.id}|${n.step.id}`)))) {
         merged = true;   // keep the path's name under the step, then the lines join below it
-        const lb = lab(c.rule, c.targetId); if (lb) kids.push(`<div class="fm2t-kid" data-mtail="${esc(route.res.id)}|${esc(n.step.id)}">${lb}</div>`);
+        const lb = lab(c.rule, c.targetId) + waitTag(waitText(c)); if (lb) kids.push(`<div class="fm2t-kid" data-mtail="${esc(route.res.id)}|${esc(n.step.id)}">${lb}</div>`);
         return;
       }   // joined to the merged resource below
       let next = null;
@@ -510,8 +510,8 @@ function treeBody(route, ctx) {
       const box = c.tag && dest && c.res ? `<button type="button" data-fm2="jump-route" data-wf="${esc(dest)}" data-res="${esc(c.res.id)}" data-tagout="${esc(`${route.wf.id}|${route.res.id}|${n.step.id}`)}" style="${boxCss}cursor:pointer;">${inner}</button>` : `<div style="${boxCss}">${inner}</div>`;
       // joined by a line to the route below: no "Continues to" box, just the line (and the condition, if any)
       kids.push(next
-        ? `<div class="fm2t-kid">${lab(c.rule, c.targetId)}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
-        : `<div class="fm2t-kid">${lab(c.rule, c.targetId)}${box}</div>`);
+        ? `<div class="fm2t-kid">${lab(c.rule, c.targetId)}${waitTag(waitText(c))}<div style="width:2px;height:16px;background:${TREE_LINE};"></div>${nextHtml}</div>`
+        : `<div class="fm2t-kid">${lab(c.rule, c.targetId)}${waitTag(waitText(c))}${box}</div>`);
     });
     // The end of a path with nothing after it: a dashed box offers to continue into another resource.
     if (!kids.length && !merged) {
