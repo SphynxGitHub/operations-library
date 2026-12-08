@@ -453,7 +453,7 @@ function treeBody(route, ctx) {
       if (sigMemo.has(key)) return sigMemo.get(key);
       sigMemo.set(key, `loop:${key}`);
       const kidKeys = new Set(m.kids.map((x) => x.key));
-      const parts = (m.edges || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1)).map((e) => `${e.rule}>${kidKeys.has(e.key) ? sig(e.key, depth + 1) : `ref:${e.key}`}`);
+      const parts = (m.edges || []).slice().map((e) => ({ ...e, nm: ((tree.info.get(e.key) || {}).step || {}).name || '' })).sort((a, b) => (`${a.rule}${a.nm}` < `${b.rule}${b.nm}` ? -1 : 1)).map((e) => `${String(e.rule || '').trim().toLowerCase()}>${kidKeys.has(e.key) ? sig(e.key, depth + 1) : `ref:${((tree.info.get(e.key) || {}).step || {}).name || e.key}`}`);
       const cross = outLinks(route.res, m.step, route.wf.id).filter((l) => l.cross).map((l) => `x:${l.targetId}:${l.tag ? 't' : ''}${l.merge ? 'm' : ''}:${l.rule || ''}:${l.delayValue || ''}${l.delayUnit || ''}`).sort();
       const out = [m.step.name || '', m.step.appName || '', (m.step.assignees || []).map((a) => a.name).join(','), parts.join('|'), cross.join('|')].join('~');
       sigMemo.set(key, out); return out;
