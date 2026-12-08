@@ -228,14 +228,21 @@ OL.fillAppErrors = async function(app) {
     const el = document.getElementById('app-errors');
     if (!el || !app) return;
     el.innerHTML = '<div class="tiny muted">Loading errors...</div>';
-    // service is matched to the app's name ignoring case; % and _ in a name are escaped so they are not wildcards
+    // Services often carry a version or variant, e.g. "Google Sheets (2.14.1)" or "WealthboxCRM (poll2hook) (1.0.3)". The database
+    // narrows by the app name's first word; then a service counts as this app when, with anything in brackets and all spacing and
+    // punctuation removed, it equals the app's name.
     const name = String(app.name || '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
     if (!name) { el.innerHTML = '<div class="tiny muted">This app has no name to match errors against.</div>'; return; }
-    const { data, error } = await scopeQueryToBusinessClients(db.from('error_log').select('*'), 'client_id')
-        .ilike('service', name.replace(/[\\%_]/g, (c) => '\\' + c))
+    const squash = (t) => String(t || '').replace(/\s*\(.*?\)\s*/g, ' ').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const want = squash(name);
+    if (!want) { el.innerHTML = '<div class="tiny muted">This app\'s name has no letters to match errors against.</div>'; return; }
+    const first = (name.match(/[A-Za-z0-9]+/) || [''])[0];
+    const { data: found, error } = await scopeQueryToBusinessClients(db.from('error_log').select('*'), 'client_id')
+        .ilike('service', `%${first.replace(/[\\%_]/g, (c) => '\\' + c)}%`)
         .order('occurred_at', { ascending: false }).limit(1000);
     if (!document.getElementById('app-errors')) return;
     if (error) { el.innerHTML = `<div class="tiny" style="color:#ef4444;">Could not load errors: ${esc(error.message)}</div>`; return; }
+    const data = (found || []).filter((r) => squash(r.service) === want);
     const rows = data || [];
     if (!rows.length) { el.innerHTML = `<div class="tiny muted">No errors are logged against ${esc(name)}. Errors show here when their service is set to this app's name.</div>`; return; }
     const count = (r) => Math.max(1, Number(r.occurrence_count) || 1);
