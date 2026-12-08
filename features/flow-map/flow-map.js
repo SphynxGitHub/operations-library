@@ -850,7 +850,7 @@ function panelHtml(model) {
               ${pathsPanel({ wf: route.wf, res: l.res }, { srcRes: res.id, srcStep: st.id, targetRef: l.targetId, off: new Set((l.off || []).map(String)), locked: viewLocked(l) })}</div>` : ''}</div>`;
         })() : ''}
         ${wfsOf(res.id).length > 1 ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-scope" data-target="${esc(l.targetId)}" ${l.onlyWf ? 'checked' : ''} style="margin-top:2px;"> <span>Only in this copy<span style="display:block;font-size:11px;opacity:.75;">This step is repeated on the map. Tick to keep this next step out of its other copies.</span></span></label>` : ''}
-        ${l.cross && !l.tag ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-merge" data-target="${esc(l.targetId)}" ${l.merge ? 'checked' : ''} style="margin-top:2px;"> <span>Merge branches<span style="display:block;font-size:11px;opacity:.75;">Draw ${esc(resName(l.res))} once, centred under every path that ends by continuing into it with this ticked. Joins the last step of each path to it.</span></span></label>` : ''}
+        ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-merge" data-target="${esc(l.targetId)}" ${l.merge ? 'checked' : ''} style="margin-top:2px;"> <span>Merge branches<span style="display:block;font-size:11px;opacity:.75;">Draw ${esc(resName(l.res))} once, centred under every path that ends by continuing into it with this ticked. Joins the last step of each path to it. Ticking it turns Tag out only off for this place.</span></span></label>` : ''}
         ${l.cross ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="link-tag" data-target="${esc(l.targetId)}" ${l.tag ? 'checked' : ''} style="margin-top:2px;"> <span>Tag out only: point to ${esc(resName(l.res))} without drawing its steps here<span style="display:block;font-size:11px;opacity:.75;">Use this for a hand-off to a resource in another stage. Unticked, its steps are drawn under this one.</span></span></label>` : ''}${l.cross && l.tag && wfsOf(l.res.id).length > 1 ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">Which copy does it point to?<select data-fm2="link-tagwf" data-target="${esc(l.targetId)}" style="padding:6px 8px;border-radius:8px;border:1px solid #b7c3cc;font:inherit;">${wfsOf(l.res.id).map((w) => `<option value="${esc(w)}" ${w === tagDest(l) ? 'selected' : ''}>${esc(wfLabel(w))}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('') || '<div style="font-size:12px;opacity:.7;">Nothing yet. This step ends here.</div>'}
@@ -1309,7 +1309,7 @@ function outLinks(res, st, wfId) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), tag: tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId)))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), tag: !(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]) && (tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId))))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
@@ -1564,7 +1564,7 @@ async function setLinkMerge(resId, stepId, targetId, on, wfId) {
   if (!link) throw new Error('Could not save: that link was not found on this step.');
   out.forEach((l) => { delete l._implicit; });
   const mb = { ...(link.mergeBy || {}) };
-  if (on) mb[String(wfId)] = true; else delete mb[String(wfId)];
+  if (on) { mb[String(wfId)] = true; link.tagBy = { ...(link.tagBy || {}), [String(wfId)]: { on: false } }; } else delete mb[String(wfId)];
   if (Object.keys(mb).length) link.mergeBy = mb; else delete link.mergeBy;
   st.logic = { ...(st.logic || {}), out };
   try { await save(); } catch (e) { st.logic = beforeLogic; st.noAutoNext = beforeNoAuto; throw e; }
