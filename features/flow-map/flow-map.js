@@ -1180,12 +1180,11 @@ function drawCurves() {
     const node = mt.closest('.fm2t-node'); const kidsEl = node && node.querySelector(':scope > .fm2t-kids'); const head = mt.firstElementChild;
     if (!node || !kidsEl || !head) return;
     const nr = node.getBoundingClientRect(); const hr = head.getBoundingClientRect();
-    const xc = hr.left + hr.width / 2 - nr.left, yt = hr.top - nr.top, yb = kidsEl.getBoundingClientRect().bottom - nr.top + 14;
-    const d = mt.dataset.tails.split(',').map((id) => {
-      const el = kidsEl.querySelector(`[data-fm2="step"][data-step="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`); if (!el) return '';
-      const r = el.getBoundingClientRect(); const x1 = r.left + r.width / 2 - nr.left, y1 = r.bottom - nr.top;
-      return `M${x1},${y1} C${x1},${yb} ${xc},${yb} ${xc},${yt}`;
-    }).join(' ');
+    const xc = hr.left + hr.width / 2 - nr.left, yt = hr.top - nr.top;
+    const tr = mt.dataset.tails.split(',').map((id) => kidsEl.querySelector(`[data-fm2="step"][data-step="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`)).filter(Boolean).map((el) => el.getBoundingClientRect());
+    // straight down from the shorter paths to the bottom of the longest, then the same curve as the fork, mirrored
+    const yb = Math.max(...tr.map((r) => r.bottom)) - nr.top, ym = (yb + yt) / 2;
+    const d = tr.map((r) => { const x1 = r.left + r.width / 2 - nr.left, y1 = r.bottom - nr.top; return `M${x1},${y1} L${x1},${yb} C${x1},${ym} ${xc},${ym} ${xc},${yt}`; }).join(' ');
     if (!d.trim()) return;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-msvg'); svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); svg.appendChild(path); node.insertBefore(svg, node.firstChild);
@@ -1200,8 +1199,8 @@ function drawCurves() {
     const mean = rects.reduce((a, r) => a + r.left + r.width / 2, 0) / rects.length;
     const hr0 = head.getBoundingClientRect(); mt.style.transform = `translateX(${Math.round(mean - (hr0.left + hr0.width / 2))}px)`;
     const hr = head.getBoundingClientRect(); const xc = hr.left + hr.width / 2 - br.left, yt = hr.top - br.top;
-    const yb = Math.max(...rects.map((r) => r.bottom)) - br.top + 14;
-    const d = rects.map((r) => { const x1 = r.left + r.width / 2 - br.left, y1 = r.bottom - br.top; return `M${x1},${y1} C${x1},${yb} ${xc},${yb} ${xc},${yt}`; }).join(' ');
+    const yb = Math.max(...rects.map((r) => r.bottom)) - br.top, ym = (yb + yt) / 2;
+    const d = rects.map((r) => { const x1 = r.left + r.width / 2 - br.left, y1 = r.bottom - br.top; return `M${x1},${y1} L${x1},${yb} C${x1},${ym} ${xc},${ym} ${xc},${yt}`; }).join(' ');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'fm2t-msvg'); svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); svg.appendChild(path); body.insertBefore(svg, body.firstChild);
   });
