@@ -660,7 +660,7 @@ function workflowBlock(stage, w, view) {
     if (targeted.has(String(r.res.id)) || ctx.drawn.has(r.key)) return;
     ctx.drawn.add(r.key); frames.push(drawBase(r));
   });
-  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
+  // drawn before the loop-only routes below, so a route they continue into is drawn under them and not again on its own
   const wmHtml = mergedTargets.length ? `<div class="fm2t-wm" style="display:flex;gap:40px;justify-content:center;align-items:flex-start;padding-top:56px;">${mergedTargets.map((e) => {
     let html;
     if (e.dest === String(w.wf.id)) {
@@ -672,6 +672,7 @@ function workflowBlock(stage, w, view) {
     }
     return `<div class="fm2t-mt" data-wtails="${esc(e.tails.map((t) => `${t.resId}|${t.stepId}`).join(','))}">${html}</div>`;
   }).join('')}</div>` : '';
+  w.routes.forEach((r) => { if (!ctx.drawn.has(r.key) && !ctx.touched.has(r.key)) { ctx.drawn.add(r.key); frames.push(drawBase(r)); } });   // routes that continue into each other in a loop
   const wrap = (inner) => (wmHtml ? `<div class="fm2t-wbody" style="position:relative;">${inner}${wmHtml}</div>` : inner);
   const shape = S.shape;
   if (typeof shape === 'number' && shape >= 1) {   // up to N routes in a row; the rest drop to the next row
