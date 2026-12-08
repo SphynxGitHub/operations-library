@@ -222,6 +222,74 @@ OL._renderErrorLogShell = function(title, subtitle) {
     if (window.lucide) lucide.createIcons();
 };
 
+// ---- An app's Errors tab: every error whose service is this app, grouped into the same problem ----
+OL._appErrorsOpen = OL._appErrorsOpen || new Set();
+OL.fillAppErrors = async function(app) {
+    const el = document.getElementById('app-errors');
+    if (!el || !app) return;
+    el.innerHTML = '<div class="tiny muted">Loading errors...</div>';
+    // service is matched to the app's name ignoring case; % and _ in a name are escaped so they are not wildcards
+    const name = String(app.name || '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    if (!name) { el.innerHTML = '<div class="tiny muted">This app has no name to match errors against.</div>'; return; }
+    const { data, error } = await scopeQueryToBusinessClients(db.from('error_log').select('*'), 'client_id')
+        .ilike('service', name.replace(/[\\%_]/g, (c) => '\\' + c))
+        .order('occurred_at', { ascending: false }).limit(1000);
+    if (!document.getElementById('app-errors')) return;
+    if (error) { el.innerHTML = `<div class="tiny" style="color:#ef4444;">Could not load errors: ${esc(error.message)}</div>`; return; }
+    const rows = data || [];
+    if (!rows.length) { el.innerHTML = `<div class="tiny muted">No errors are logged against ${esc(name)}. Errors show here when their service is set to this app's name.</div>`; return; }
+    const count = (r) => Math.max(1, Number(r.occurrence_count) || 1);
+    const norm = (r) => String(r.title || r.message || 'Untitled error').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 120);
+    const groups = new Map();
+    rows.forEach((r) => {
+        const k = norm(r);
+        if (!groups.has(k)) groups.set(k, { key: k, title: r.title || String(r.message || 'Untitled error').slice(0, 120), rows: [] });
+        groups.get(k).rows.push(r);
+    });
+    const list = [...groups.values()].map((g) => ({
+        ...g,
+        times: g.rows.reduce((t, r) => t + count(r), 0),
+        open: g.rows.filter((r) => r.status !== 'resolved').length,
+        projects: [...new Set(g.rows.map((r) => r.client_id).filter(Boolean))],
+        last: g.rows.reduce((m, r) => Math.max(m, new Date(r.occurred_at || 0).getTime()), 0),
+        fix: g.rows.find((r) => r.resolution),
+    })).sort((a, b) => b.open - a.open || b.times - a.times || b.last - a.last);
+    const totalTimes = list.reduce((t, g) => t + g.times, 0);
+    const openRows = rows.filter((r) => r.status !== 'resolved').length;
+    const allProjects = new Set(rows.map((r) => r.client_id).filter(Boolean));
+    const dt = (ms) => ms ? new Date(ms).toLocaleDateString([], { dateStyle: 'medium' }) : '';
+    const stat = (label, v) => `<div style="flex:1;min-width:110px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;"><div class="tiny muted">${label}</div><div style="font-size:20px;font-weight:700;">${v}</div></div>`;
+    const cname = (id) => esc(state.clients?.[id]?.meta?.name || 'Unknown project');
+    el.innerHTML = `
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            ${stat('Distinct problems', list.length)}${stat('Times seen', totalTimes)}${stat('Open', openRows)}${stat('Projects affected', allProjects.size)}
+        </div>
+        ${list.map((g) => {
+            const key = `${app.id}|${g.key}`;
+            return `<details class="app-sec" ${OL._appErrorsOpen.has(key) ? 'open' : ''} ontoggle="OL._appErrToggle(this, '${esc(key).replace(/'/g, "\\'")}')">
+                <summary>
+                    <span class="app-sec-title" style="font-size:14px;white-space:normal;overflow-wrap:anywhere;">${esc(g.title)}</span>
+                    <span class="pill tiny soft" title="Times seen">×${g.times}</span>
+                    ${g.open ? `<span class="pill tiny" style="border:none;background:rgba(239,68,68,.15);color:#ef4444;">${g.open} open</span>` : '<span class="pill tiny soft">All resolved</span>'}
+                    <span class="tiny muted" style="margin-left:auto;white-space:nowrap;">${g.projects.length ? `${g.projects.length} project${g.projects.length === 1 ? '' : 's'} · ` : ''}last ${dt(g.last)}</span>
+                    <i data-lucide="chevron-down" class="app-sec-chev" style="width:16px;height:16px;"></i>
+                </summary>
+                <div style="padding:6px 14px 10px;">
+                    ${g.fix ? `<div class="tiny" style="margin:6px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;"><span class="muted bold">Known fix: </span>${esc(g.fix.resolution)}</div>` : ''}
+                    ${g.rows.map((r) => `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);cursor:pointer;" onclick="OL.openErrorDetailModal('${esc(String(r.id))}')">
+                        <span class="tiny muted" style="width:92px;flex-shrink:0;">${dt(new Date(r.occurred_at || 0).getTime())}</span>
+                        <span style="flex:1;min-width:0;font-size:12px;">${r.client_id ? cname(r.client_id) : '<span class="muted">No project</span>'}${r.resource_name ? ` <span class="muted">· ${esc(r.resource_name)}</span>` : ''}</span>
+                        ${count(r) > 1 ? `<span class="pill tiny soft">×${count(r)}</span>` : ''}
+                        <span class="pill tiny ${r.status === 'resolved' ? 'soft' : ''}" ${r.status === 'resolved' ? '' : 'style="border:none;background:rgba(239,68,68,.15);color:#ef4444;"'}>${r.status === 'resolved' ? 'Complete' : 'Open'}</span>
+                    </div>`).join('')}
+                </div>
+            </details>`;
+        }).join('')}
+        ${rows.length >= 1000 ? '<div class="tiny muted">Showing the 1000 most recent errors.</div>' : ''}`;
+    if (window.lucide) lucide.createIcons();
+};
+OL._appErrToggle = function(el, key) { if (el.open) OL._appErrorsOpen.add(key); else OL._appErrorsOpen.delete(key); };
+
 OL.groupErrorRows = function(rows, groupBy) {
     const map = new Map();
     rows.forEach(r => {
