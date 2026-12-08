@@ -234,7 +234,14 @@ OL.fillAppErrors = async function(app) {
     const name = String(app.name || '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
     OL._errAppCtx = { appId: app.id, masterId: app.masterRefId || ((state.master?.apps || []).find((a) => String(a.id) === String(app.id)) || {}).id || null, name: app.name };
     if (!name) { el.innerHTML = '<div class="tiny muted">This app has no name to match errors against.</div>'; return; }
-    const squash = (t) => String(t || '').replace(/\s*\(.*?\)\s*/g, ' ').toLowerCase().replace(/[^a-z0-9]/g, '');
+    // Names are compared as sets of words, ignoring order and filler words, so "Code by Zapier" matches "Zapier Code" and
+    // "Wealthbox CRM (Custom) (3.4.1)" matches "Wealthbox".
+    const FILLER = new Set(['by', 'crm', 'custom', 'the', 'app', 'microsoft']);
+    const squash = (t) => {
+        const words = String(t || '').replace(/\s*\(.*?\)\s*/g, ' ').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        const kept = words.filter((w) => !FILLER.has(w));
+        return (kept.length ? kept : words).sort().join('');
+    };
     const want = squash(name);
     if (!want) { el.innerHTML = '<div class="tiny muted">This app\'s name has no letters to match errors against.</div>'; return; }
     const first = (name.match(/[A-Za-z0-9]+/) || [''])[0];

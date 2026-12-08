@@ -419,7 +419,7 @@ export function updateAppMeta(appId, field, value) {
 // RENDER APPS MODAL
 // The app window has two tabs: Details (everything it always showed) and Features (what the app can do, in the same
 // name / category / description form as the Analysis matrix features).
-const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' || t === 'limitations' || t === 'howto' || (t === 'errors' && !window.IS_GUEST) ? t : 'details'; };
+const appTabOf = (id, canTab = true) => { const t = canTab && OL._appTabs ? OL._appTabs[id] : ''; return t === 'features' || t === 'capabilities' || t === 'limitations' || t === 'howto' || (t === 'errors' && !window.IS_GUEST && window.location.hash.startsWith('#/vault')) ? t : 'details'; };
 // The app's intel (and, in a project, system access) belong to the Details tab only.
 // System access and credentials are for a client's project only, never the Master Vault view.
 const appModalTail = (app, appId) => {
@@ -431,7 +431,7 @@ export function renderAppModalInnerContent(app, client) {
     const canTab = !String(app.id).startsWith('draft-');
     const tab = appTabOf(app.id, canTab);
     const strip = canTab ? `<div style="display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
-        ${[['details', 'Details'], ['capabilities', 'Automation'], ['features', 'Features'], ['limitations', 'Limitations'], ['howto', 'How-To Guides'], ...(window.IS_GUEST ? [] : [['errors', 'Errors']])].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
+        ${[['details', 'Details'], ['capabilities', 'Automation'], ['features', 'Features'], ['limitations', 'Limitations'], ['howto', 'How-To Guides'], ...(window.IS_GUEST || !window.location.hash.startsWith('#/vault') ? [] : [['errors', 'Errors']])].map(([k, label]) => `<div onclick="OL.appTab('${esc(String(app.id))}','${k}')"
             style="padding:8px 2px;font-size:13px;cursor:pointer;border-bottom:2px solid ${tab === k ? 'var(--accent)' : 'transparent'};color:${tab === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${tab === k ? '600' : '400'};">${label}</div>`).join('')}</div>` : '';
     return strip + (tab === 'features' ? renderAppFeaturesPane(app) : tab === 'capabilities' ? renderAppCapabilitiesPane(app) : tab === 'limitations' ? `${APP_SEC_CSS}<div id="app-limits"></div>` : tab === 'errors' ? `${APP_SEC_CSS}<div id="app-errors"></div>` : tab === 'howto' ? renderAppGuidesPane(app, client) : renderAppDetailsContent(app, client));
 }
