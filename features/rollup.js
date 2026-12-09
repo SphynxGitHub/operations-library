@@ -372,14 +372,14 @@ Object.assign(window.OL, { collectRollup, renderRollupSection, hydrateRollupSect
 export function renderOpenClientTasksList(clientId, items, { indent = 28, label = 'Client is being asked for' } = {}) {
     if (!items || !items.length) return '';
     return `
-        <div style="margin: 2px 0 6px ${indent}px; padding:6px 10px; border-left:2px dashed rgba(245,158,11,0.5); background:rgba(245,158,11,0.04); border-radius:0 6px 6px 0;">
+        <div style="margin: 2px 0 6px ${indent}px; padding:6px 10px; border-left:2px dashed rgba(245,158,11,0.5); background:rgba(245,158,11,0.04); border-radius:0 6px 6px 0; min-width:0;">
             <div class="tiny muted" style="margin-bottom:3px;">${esc(label)}:</div>
             ${items.map((t) => `
-                <div class="tiny" style="display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer;" onclick="event.stopPropagation(); OL.openTaskInContext('${esc(clientId)}', '${esc(t.id)}')">
-                    <i data-lucide="mail" style="width:10px;height:10px; color:#f59e0b; flex-shrink:0;"></i>
-                    <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(t.title || t.name || 'Task')}</span>
-                    <span class="pill tiny soft" style="font-size:9px; flex-shrink:0;">${esc(t.status || '')}</span>
-                    ${t.dueDate ? `<span class="tiny muted" style="flex-shrink:0;">${esc(String(t.dueDate).slice(0, 10))}</span>` : ''}
+                <div class="tiny" style="display:flex; align-items:flex-start; gap:6px; padding:2px 0; cursor:pointer; min-width:0;" onclick="event.stopPropagation(); OL.openTaskInContext('${esc(clientId)}', '${esc(t.id)}')">
+                    <i data-lucide="mail" style="width:10px;height:10px; color:#f59e0b; flex-shrink:0; margin-top:2px;"></i>
+                    <span style="flex:1; min-width:0; overflow-wrap:anywhere;">${esc(t.title || t.name || 'Task')}</span>
+                    <span class="pill tiny soft" style="font-size:9px; flex-shrink:0; white-space:nowrap;">${esc(t.status || '')}</span>
+                    ${t.dueDate ? `<span class="tiny muted" style="flex-shrink:0; white-space:nowrap;">${esc(String(t.dueDate).slice(0, 10))}</span>` : ''}
                 </div>
             `).join('')}
         </div>`;
