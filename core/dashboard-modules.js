@@ -95,13 +95,15 @@ export function pendingReviewRollup({ reviews, itemsByReview, clientsById, today
     }).filter((x) => x.open > 0).sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
 }
 
-// Closed tasks not in any review for minDays or more.
-export function readyNotSent({ clients, reviewedTaskIds, closedNames, today, minDays = 3 }) {
+// Closed implementation tasks not in any review for minDays or more. Which tasks count as implementation work is decided by
+// isImplementation (a follow-up after an intro call, a client ask or a housekeeping task is not something the client reviews).
+export function readyNotSent({ clients, reviewedTaskIds, closedNames, today, minDays = 3, isImplementation }) {
+    if (typeof isImplementation !== 'function') throw new Error('readyNotSent needs isImplementation to tell implementation tasks from other tasks.');
     const out = [];
     loaded(clients).forEach((c) => {
         const names = closedList(closedNames);
         const items = (c.projectData.clientTasks || []).filter((t) => t && !t.consolidatedFollowUp && isTaskClosed(t, names) && t.status !== 'Approved'
-            && t.completedAt && !reviewedTaskIds?.has(`${c.id}:${t.id}`) && daysBetween(dayOf(t.completedAt), today) >= minDays && daysBetween(dayOf(t.completedAt), today) <= 30);
+            && isImplementation(t) && t.completedAt && !reviewedTaskIds?.has(`${c.id}:${t.id}`) && daysBetween(dayOf(t.completedAt), today) >= minDays && daysBetween(dayOf(t.completedAt), today) <= 30);
         if (items.length) out.push({ clientId: c.id, client: nameOf(c), count: items.length, age: Math.max(...items.map((t) => daysBetween(dayOf(t.completedAt), today))) });
     });
     return out.sort((a, b) => b.age - a.age);

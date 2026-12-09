@@ -9,12 +9,20 @@
 import { state, esc, db, getCurrentUserName, uid, updateAndSync } from '../core/data.js';
 import { roundStatusOf } from '../core/requests.js';
 import { isClientWaitingStatus } from '../core/work-status.js';
+import { isClientFacing } from '../core/request-tasks.js';
+import { linksForTask } from '../core/task-links.js';
 import { isOngoing } from '../core/maintenance.js';
 import { memberDayHours, dailyLoadHours, workdayGoneHours } from '../core/scheduling.js';
 import {
     MODULES, DEFAULT_ON, TEAM_PRESET, easternDay, rollingDays, monthWeeks, availabilityGrid, pendingReviewRollup, readyNotSent, leadsWaiting,
     followUpsDue, waitingByAge, hoursBlocksNearing, reviewsEnding, plansExpiring,
 } from '../core/dashboard-modules.js';
+
+// Sphynx's own build work for a request or resource: not a client ask, not housekeeping (follow-ups, status notes, repeating
+// check-ins, test runs, review nudges, lead tasks, error tasks) and tied to a request or resource.
+const isImplementation = (t) => !!t && !t.askKind && !t.consolidatedFollowUp && !t.statusNoteFor && !t.recurrenceTag && !t.testRunId
+    && !t.reviewNotifyKey && !t.reviewFollowUpKey && !t.leadTaskKind && !t.errorId && linksForTask(t).length > 0
+    && !isClientFacing(t, { sphynxNames: (state.master?.sphynxTeam || []).map((m) => m.name).concat(OL.thirdPartyAssignees || []) });
 
 const view = { mode: 'week', offset: 0 };          // the Availability module: 'today', 'week' (a rolling 5 working days from today) or 'month'
 const MAX_WEEK_OFFSET = 8, MAX_MONTH_OFFSET = 1;   // the dashboard's calendar events only reach about 60 days ahead
@@ -168,7 +176,7 @@ function bodyFor(key) {
         if (!reviewData) return { count: '', body: empty('Loading...'), extra: '' };
         const byId = Object.fromEntries(clients.map((c) => [c.id, c]));
         const rows = pendingReviewRollup({ reviews: reviewData.reviews, itemsByReview: reviewData.itemsByReview, clientsById: byId, today });
-        const stale = readyNotSent({ ...base, reviewedTaskIds: reviewData.reviewedTaskIds });
+        const stale = readyNotSent({ ...base, reviewedTaskIds: reviewData.reviewedTaskIds, isImplementation });
         const body = (rows.map((r) => row(r.client, r.clientId, `${r.open} waiting${r.sentBy ? ` · sent by ${r.sentBy}` : ''}${r.followUpOwner ? ` · follow-up ${r.followUpOwner}` : ''}`, r.age !== null ? chip(`Day ${r.age}`, '#a78bfa') : '')).join('')
             + stale.map((s) => row(s.client, s.clientId, `${s.count} closed item${s.count === 1 ? '' : 's'} not sent for review`, chip(`${s.age} days`, '#f5b942'))).join('')) || empty('Nothing waiting on a client review.');
         return { count: rows.length + stale.length, body, extra: '' };
