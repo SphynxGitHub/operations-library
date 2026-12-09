@@ -307,8 +307,9 @@ OL.renderDailyDashboard = function() {
     const requestItems = OL.getDashboardRequestItems();
     const allItems = [...openTasks, ...eventItems, ...emailItems, ...errorItems, ...requestItems];
 
-    const dueTodayOrOverdue = OL.filterTasksByDueRange(openTasks.concat(eventItems), 'overdue').length
-        + OL.filterTasksByDueRange(openTasks.concat(eventItems), 'today').length;
+    // Only items that have a due date, counted once. The range filter keeps undated items when "show undated" is on,
+    // and it was run twice (overdue, then today), so every undated item was counted twice (171 instead of 7).
+    const dueTodayOrOverdue = OL.filterTasksByDueRange(openTasks.concat(eventItems).filter(i => i.dueDate), 'overdue_today').length;
 
     const assigneeOptions = OL.getDistinctAssignees(openTasks.concat(OL._eventAssigneeStubs(eventItems), requestItems).filter(i => !i.isUnassigned));
     const statusOptions = OL.getDistinctStatuses(openTasks.concat(requestItems));
