@@ -1,6 +1,54 @@
 {
-  "updatedAt": "2026-12-09T10:23:01Z",
+  "updatedAt": "2026-12-09T19:10:00Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Microsoft 365 connector write actions, previously off by default, begin turning on gradually for connectors added before Nov 9, set to ask for approval each time.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-09"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-08",
+      "summary": "Claude Tag in Slack is generally available on Team and Enterprise plans, so staff can tag Claude in a channel and hand it work.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-09"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-08",
+      "summary": "A QuickBooks plugin for Claude is available to help categorize transactions, reconcile accounts and manage bills.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-09"
+    },
+    {
+      "app": "Wealthbox",
+      "kind": "feature",
+      "date": "2026-12-08",
+      "summary": "Calendar Subscriptions lets users add read-only external iCal calendars (Google, Outlook, Apple) that show alongside Wealthbox events, refresh every 30 minutes, and can be shared with everyone or a user group; available on all plans.",
+      "sourceUrl": "https://www.wealthbox.com/introducing-subscribed-calendars-in-wealthbox/",
+      "checkedAt": "2026-12-09"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-08",
+      "summary": "'Take notes for me' and meeting transcripts in Meet expand from 8 to 25 spoken languages; the longer note formats stay limited to the original 8. Applies to eligible Business and Enterprise Standard/Plus plans.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/take-notes-for-me-and-meeting-transcripts-in-Google-Meet-expand-to-25-languages.html",
+      "checkedAt": "2026-12-09"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-04",
+      "summary": "Google Forms file-upload questions now work in forms stored in shared drives, so client uploads land in the team's shared drive rather than one person's My Drive.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/use-file-upload-questions-in-google-forms-stored-in-shared-drives.html",
+      "checkedAt": "2026-12-09"
+    },
     {
       "app": "Asana",
       "kind": "pricing",
