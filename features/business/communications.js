@@ -1365,6 +1365,8 @@ OL.openGmailMessageModal = async function(id, opts = {}) {
     const latestHtml = m.body_html ? (showQuoted ? { latest: m.body_html, hasQuoted: OL._splitQuotedHtml(m.body_html).hasQuoted } : OL._splitQuotedHtml(m.body_html)) : null;
     const latestPlain = OL._latestPlain(m, showQuoted);
     const hasQuoted = latestHtml ? latestHtml.hasQuoted : latestPlain.hasQuoted;
+    // A forward starts a new Gmail thread, so its earlier replies are only inside the forwarded text (hidden until asked for).
+    const isFwd = /^\s*(fwd?|fw)\s*:/i.test(m.subject || '') || /forwarded message|begin forwarded/i.test(String(m.body || '').slice(0, 4000));
 
     OL._gmailLinkState = {
         emailId: id,
@@ -1449,7 +1451,7 @@ OL.openGmailMessageModal = async function(id, opts = {}) {
                 </div>` : ''}
             <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px;">
                 <div id="gmail-attachments" style="min-width:0;"></div>
-                ${hasQuoted ? `<button class="btn tiny soft" style="flex-shrink:0;" onclick="OL.toggleGmailQuoted()"><i data-lucide="messages-square" style="width:11px;height:11px;"></i> ${showQuoted ? 'Hide quoted earlier messages' : 'Show quoted earlier messages'}</button>` : ''}
+                ${hasQuoted ? `<button class="btn tiny soft" style="flex-shrink:0;" onclick="OL.toggleGmailQuoted()"><i data-lucide="messages-square" style="width:11px;height:11px;"></i> ${showQuoted ? (isFwd ? 'Hide earlier replies in this forward' : 'Hide quoted earlier messages') : (isFwd ? 'Show earlier replies in this forward' : 'Show quoted earlier messages')}</button>` : ''}
             </div>
 
             <div style="display:block; min-width:0;">
