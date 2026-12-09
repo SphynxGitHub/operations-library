@@ -284,9 +284,15 @@ OL.addBlockedBy = function (clientId, kind, id, depKind, depId) {
         alert('That would create a loop — the item you picked is already waiting on this one.');
         return;
     }
+    // A missing item used to make this silently do nothing (the picker just closed). Say so instead.
+    if (!findItem(clientId, kind, id)) {
+        const msg = `Could not add the dependency: this ${KIND_LABEL[kind] || 'item'} was not found in project "${clientId}". Reload the page and try again; if it still fails, tell Arielle.`;
+        alert(msg);
+        throw new Error(msg);
+    }
     updateAndSync(() => {
         const item = findItem(clientId, kind, id);
-        if (!item) return;
+        if (!item) throw new Error('Dependency target disappeared before it could be saved.');
         if (!item.blockedBy) item.blockedBy = [];
         if (!item.blockedBy.some((d) => d.kind === depKind && String(d.id) === String(depId))) {
             item.blockedBy.push({ kind: depKind, id: depId, addedDate: new Date().toISOString() });
