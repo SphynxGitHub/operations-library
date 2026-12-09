@@ -1263,6 +1263,7 @@ export async function importMailchimp(client, opts = {}) {
     });
     const out = await commitPull(client, 'mailchimp', items);
     if (data.truncated && out && typeof out === 'object') out.note = 'Only the first 500 automations were read.';
+    if (!automations.length && out && typeof out === 'object') out.note = 'Mailchimp returned no classic automations for this key. Automations built in the newer Customer Journeys builder are not available through Mailchimp\'s API, so they cannot be pulled and need to be added by hand.';
     return out;
 };
 
