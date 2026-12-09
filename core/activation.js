@@ -204,9 +204,21 @@ export function applySopUpdates(templates, decisions, ctx) {
 export function commitActivationPlan(plan, ctx) {
     const created = [];
     const includedIds = new Set((plan || []).filter((r) => r.included && r.fromPending).map((r) => r.id));
+    // Status for the new tasks. Sphynx's own tasks start on "Pending Sphynx Action", unless this activation also asks the
+    // client (or a third party) for something: then the work is parked on that ask, so it starts on the matching
+    // "Pending Client ..." status. The asks themselves are the client's tasks.
+    const askRows = (plan || []).filter((r) => r.included && r.kind === 'ask');
+    const clientKinds = askRows.filter((r) => r.askKind !== 'third_party').map((r) => r.askKind || 'document');
+    const implStatus = clientKinds.includes('document') ? 'Pending Client Document'
+        : clientKinds.includes('feedback') ? 'Pending Client Feedback'
+        : clientKinds.includes('review') ? 'Pending Client Review'
+        : clientKinds.length ? 'Pending Client Action'
+        : askRows.length ? 'Pending Third Party Support'
+        : 'Pending Sphynx Action';
+    const statusFor = (row) => (row.kind === 'ask' ? (row.askKind === 'third_party' ? 'Pending Third Party Support' : 'Client Task') : implStatus);
     (plan || []).filter((row) => row.included).forEach((row) => {
         const task = {
-            id: row.fromPending ? row.id : ctx.uid(), title: row.title, status: 'Open', createdAt: ctx.now,
+            id: row.fromPending ? row.id : ctx.uid(), title: row.title, status: statusFor(row), createdAt: ctx.now,
             phase: row.kind === 'ask' ? 'before' : 'implementation',
             askKind: row.kind === 'ask' ? row.askKind : null,
             instructions: row.instructions || '',
