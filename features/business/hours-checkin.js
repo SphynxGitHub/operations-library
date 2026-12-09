@@ -40,7 +40,9 @@ function figures(sum) {
     return { lines, footnote };
 }
 const figuresText = (f) => f.lines.map((l) => `* ${l}`).join('\n') + (f.footnote ? `\n\n${f.footnote}` : '');
-const figuresHtml = (f) => `<ul style="margin:6px 0 0 0; padding-left:24px;">${f.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${f.footnote ? `<div style="margin-top:8px;">${esc(f.footnote)}</div>` : ''}`;
+// The label before the first colon is bold (Subscription Start Date:, Hours Used:, and so on).
+const boldLabel = (l) => { const i = l.indexOf(': '); return i < 0 ? esc(l) : `<strong>${esc(l.slice(0, i + 1))}</strong>${esc(l.slice(i + 1))}`; };
+const figuresHtml = (f) => `<ul style="margin:6px 0 0 0; padding-left:24px;">${f.lines.map((l) => `<li>${boldLabel(l)}</li>`).join('')}</ul>${f.footnote ? `<div style="margin-top:8px;">${esc(f.footnote)}</div>` : ''}`;
 // Text with [words](https://address) links, as safe HTML.
 const withLinks = (text) => esc(text).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, label, url) => `<a href="${url}" target="_blank" rel="noopener">${label}</a>`).replace(/\n/g, '<br>');
 
@@ -76,7 +78,7 @@ OL.openHoursCheckInEmail = async function(clientId, taskId) {
             messageHtml: esc(intro).replace(/\n/g, '<br>'),
             middleHtml: `<div style="margin-bottom:14px;">
                 <div class="tiny muted" style="margin-bottom:4px;">Hours, filled in from Maintenance &amp; Hours</div>
-                <pre style="white-space:pre-wrap; margin:0; padding:12px; border:1px dashed var(--line); border-radius:6px; background:rgba(56,189,248,0.04); font-family:inherit; font-size:13px; line-height:1.55;">${esc(figuresText(fig))}</pre></div>`,
+                <div style="margin:0; padding:12px; border:1px dashed var(--line); border-radius:6px; background:rgba(56,189,248,0.04); font-size:13px; line-height:1.55;">${figuresHtml(fig)}</div></div>`,
             closingHtml: `${withLinks(notes)}<br><br>${esc(closing).replace(/\n/g, '<br>')}`,
             footerLeftHtml: `<label class="tiny" style="display:inline-flex !important; align-items:center; gap:6px; margin:0 12px 0 0 !important;" title="How long this check-in takes. It counts toward the day's load.">Est. hours
                 <input type="number" min="0" step="0.05" class="modal-input tiny" style="width:70px; padding:2px 6px;" value="${task.estimatedHours ?? ''}" placeholder="${taskEstimatedHours({ ...task, estimatedHours: null })}" onchange="OL.hcSetEstimate(this.value)"></label>

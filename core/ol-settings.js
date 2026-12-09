@@ -27,7 +27,7 @@ export const DEFAULT_OL_SETTINGS = {
             closing: 'Thank you,',
         },
         hoursCheckIn: {
-            subject: '{client} — your maintenance subscription status',
+            subject: '{client} — your {month} maintenance subscription status',
             intro: 'Happy {month}! This email serves as a notification of your current subscription status.',
             notes: 'Likewise, if you have ideas about new automations or improvements to what we\'ve already built out, please let us know!\n\nFor more information on [maintenance plan tiers](https://www.sphynxautomation.com/ongoing-maintenance), please refer to our website.',
             closing: 'Thank you,',
