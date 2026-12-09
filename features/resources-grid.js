@@ -311,7 +311,7 @@ function _syncResourceLibraryFiltersImpl() {
 const libNorm = (v) => String(v || '').replace(/\[discovered\]/i, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 function libQuickFacts(source, client) {
     const pd = (client && client.projectData) || {};
-    const live = source.filter(r => r && !r.isArchived);
+    const live = source.filter(r => r && !r.isArchived && !r.isManual);   // one-off manual steps live on the flow map only
     const wfIds = new Set();
     (pd.workflows || []).forEach(w => (w.resourceIds || []).forEach(id => wfIds.add(String(id))));
     const used = new Set(); const usedN = {};

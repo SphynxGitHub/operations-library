@@ -1949,7 +1949,7 @@ function pickerResults() {
   const used = new Map();
   (d.workflows || []).forEach((w) => (w.resourceIds || []).forEach((id) => used.set(String(id), (used.get(String(id)) || 0) + 1)));
   const words = (S.picker.query || '').toLowerCase().split(/\s+/).filter(Boolean);
-  const base = (d.resources || []).filter((r) => !r.isArchived && !(link && String(r.id) === String(S.picker.resId)));
+  const base = (d.resources || []).filter((r) => !r.isArchived && !r.isManual && !(link && String(r.id) === String(S.picker.resId)));
   const narrowing = words.length > 0 || PICK_FILTERS.some((f) => S.pickFilters[f.id].length);
   const recent = S.picker.mode === 'link' ? [] : S.recent.map((id) => base.find((r) => String(r.id) === String(id))).filter(Boolean);
   let all = !narrowing && recent.length ? recent : base.filter((r) => words.every((w) => resourceText(r).includes(w)) && passesFilters(r));
@@ -2009,9 +2009,39 @@ function pickerHtml(model) {
         <div><div style="font-size:16px;font-weight:800;">${S.picker.mode === 'link' ? 'Continue to another resource' : S.picker.mode === 'same' ? 'Group with the same step in another resource' : S.picker.mode === 'swap' ? `Change the starting resource in ${esc(wfName)}` : `Add a route to ${esc(wfName)}`}</div>${stageName ? `<div style="font-size:11px;opacity:.7;">${esc(stageName)}</div>` : ''}</div>
         <button type="button" data-fm2="picker-close" style="${BTN}">${ICON('x', 13)} Cancel</button></div>
       ${S.error ? `<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:12px;">${esc(S.error)}</div>` : ''}
-      ${S.picker.chooseView ? viewChoiceHtml() : (S.picker.mode === 'link' || S.picker.mode === 'same') && S.picker.target ? entryHtml() : `<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type, app or trigger" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
+      ${S.picker.chooseView ? viewChoiceHtml() : (S.picker.mode === 'link' || S.picker.mode === 'same') && S.picker.target ? entryHtml() : `${manualFormHtml()}<input id="fm2-pick-q" data-fm2="pick-q" type="text" placeholder="Search by name, type, app or trigger" value="${esc(S.picker.query || '')}" autocomplete="off" style="padding:12px 14px;border-radius:8px;border:2px solid var(--accent);background:transparent;color:var(--text-main);font:inherit;font-size:14px;">
       <div id="fm2-pick-results">${pickerResults()}</div>`}
     </div></div>`;
+}
+
+// A one-off manual step: something a person does that is not a form, email, Zap or other resource. It is stored as a
+// single-step card marked isManual, so it sits on the map like any other route but is kept out of the resource library.
+function manualFormHtml() {
+  if (!S.picker || (S.picker.mode !== 'link' && S.picker.mode !== 'route')) return '';
+  const after = S.picker.mode === 'link' ? 'after this step' : 'at the end of this workflow';
+  return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed var(--line);border-radius:10px;margin-bottom:6px;">
+    <div style="font-size:13px;font-weight:700;">Or add a one-off manual step ${after}</div>
+    <input id="fm2-manual-name" type="text" aria-label="Manual step name" placeholder="What happens, for example: Advisor calls the client" autocomplete="off" style="padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text-main);font:inherit;font-size:13px;">
+    <textarea id="fm2-manual-notes" aria-label="Manual step notes" rows="2" placeholder="Notes, optional" style="padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text-main);font:inherit;font-size:13px;resize:vertical;"></textarea>
+    <button type="button" data-fm2="manual-add" style="${BTN}align-self:flex-start;">${ICON('plus', 13)} Add manual step</button></div>`;
+}
+
+async function addManualStep(pk, name, notes) {
+  const d = project();
+  const title = String(name || '').trim();
+  if (!title) throw new Error('Type what happens in this step first.');
+  const uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const res = { id: `manual-${uid}`, name: title, type: 'General', isManual: true, description: String(notes || '').trim(), createdAt: new Date().toISOString(),
+    steps: [{ id: `step_${uid}`, name: title, appName: '', description: String(notes || '').trim() }] };
+  if (!Array.isArray(d.resources)) throw new Error('Could not add the step: this project has no resource list.');
+  d.resources.push(res);
+  try {
+    if (pk.mode === 'link') await addLinks(pk.resId, pk.stepIds && pk.stepIds.length ? pk.stepIds : [pk.stepId], res.id, pk.wfId);
+    else await addRoute(pk.wfId, res.id);
+  } catch (e) {
+    const i = d.resources.indexOf(res); if (i >= 0) d.resources.splice(i, 1);
+    throw e;
+  }
 }
 
 async function addRoute(wfId, resId) {
@@ -2485,6 +2515,11 @@ function onClick(ev) {
   if (kind === 'remove-link') { const sel = S.sel; if (!sel || sel.stepId == null) return; return run(async () => { await removeLink(sel.resId, sel.stepId, el.dataset.target); S.notice = 'Link removed.'; }); }
   if (kind === 'picker-bg') { if (ev.target === el) { S.picker = null; draw(); } return; }
   if (kind === 'pick-q') return;
+  if (kind === 'manual-add') {
+    const pk = S.picker; if (!pk) return;
+    const nm = document.getElementById('fm2-manual-name'), nt = document.getElementById('fm2-manual-notes');
+    return run(async () => { await addManualStep(pk, nm && nm.value, nt && nt.value); S.picker = null; S.notice = 'Manual step added.'; });
+  }
   if (kind === 'pick-back') { if (S.picker) { S.picker.target = ''; S.picker.query = ''; S.picker.chooseView = false; } return draw(); }
   if (kind === 'pick-entry') {
     const pk = S.picker; if (!pk || !pk.target) return;
