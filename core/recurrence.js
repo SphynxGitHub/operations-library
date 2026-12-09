@@ -150,6 +150,8 @@ export function spawnRecurringTasksFor(client) {
             dependencies: [],
             // manual billable choices carry over; rules re-evaluate anyway
             ...(t.billable === true || t.billable === false ? { billable: t.billable } : {}),
+            // a repeating task keeps its estimate (it used to fall back to the 1h default every time)
+            ...(Number.isFinite(parseFloat(t.estimatedHours)) && parseFloat(t.estimatedHours) >= 0 ? { estimatedHours: parseFloat(t.estimatedHours) } : {}),
             ...(t.recurrenceTag ? { recurrenceTag: t.recurrenceTag } : {}),
             recurrence: { ...t.recurrence, ...(t.recurrence.days ? { days: [...t.recurrence.days] } : {}) },
             recurrenceIndex: index + 1,

@@ -8,6 +8,7 @@
 
 import { state, esc, uid, updateAndSync } from '../../core/data.js';
 import { getOlSettings, fillTemplate } from '../../core/ol-settings.js';
+import { taskEstimatedHours } from '../../core/scheduling.js';
 import { fillClosing } from './compose-shared.js';
 
 const niceDate = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
@@ -77,8 +78,10 @@ OL.openHoursCheckInEmail = async function(clientId, taskId) {
                 <div class="tiny muted" style="margin-bottom:4px;">Hours, filled in from Maintenance &amp; Hours</div>
                 <pre style="white-space:pre-wrap; margin:0; padding:12px; border:1px dashed var(--line); border-radius:6px; background:rgba(56,189,248,0.04); font-family:inherit; font-size:13px; line-height:1.55;">${esc(figuresText(fig))}</pre></div>`,
             closingHtml: `${withLinks(notes)}<br><br>${esc(closing).replace(/\n/g, '<br>')}`,
-            footerLeftHtml: alreadyClosed ? '' : `<label class="tiny" style="display:flex !important; align-items:center; gap:6px; cursor:pointer; margin:0 !important;" title="Closes this check-in. Next month's one is created automatically.">
-                <input type="checkbox" id="hc-mark-done" checked style="width:auto !important; display:inline-block !important;"> Mark checked in after sending</label>`,
+            footerLeftHtml: `<label class="tiny" style="display:inline-flex !important; align-items:center; gap:6px; margin:0 12px 0 0 !important;" title="How long this check-in takes. It counts toward the day's load.">Est. hours
+                <input type="number" min="0" step="0.05" class="modal-input tiny" style="width:70px; padding:2px 6px;" value="${task.estimatedHours ?? ''}" placeholder="${taskEstimatedHours({ ...task, estimatedHours: null })}" onchange="OL.hcSetEstimate(this.value)"></label>
+                ${alreadyClosed ? '' : `<label class="tiny" style="display:flex !important; align-items:center; gap:6px; cursor:pointer; margin:0 !important;" title="Closes this check-in. Next month's one is created automatically.">
+                <input type="checkbox" id="hc-mark-done" checked style="width:auto !important; display:inline-block !important;"> Mark checked in after sending</label>`}`,
             footerButtonsHtml: `<button class="btn soft" onclick="OL.hcOpenTask()" title="Open the task itself to log time or add notes">Task details</button>
                 ${alreadyClosed ? '' : `<button class="btn soft" onclick="OL.hcMarkDone()" title="Close this check-in without sending an email (you called, for instance)">Mark checked in</button>`}`,
             sendAction: 'OL.hcSend()',
@@ -112,6 +115,13 @@ OL.hcMarkDone = function() {
     if (!st) throw new Error('Hours check-in: the email window is no longer open.');
     OL.closeModal();
     OL._cfCloseFollowUp(st.clientId, st.taskId, '');
+};
+
+OL.hcSetEstimate = function(value) {
+    const st = OL._hcState;
+    if (!st) throw new Error('Hours check-in: the email window is no longer open.');
+    if (typeof OL.setTaskEstimate !== 'function') throw new Error('The task estimate setter is not loaded.');
+    OL.setTaskEstimate(st.clientId, st.taskId, value);
 };
 
 OL.hcOpenTask = function() {

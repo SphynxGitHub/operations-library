@@ -620,7 +620,7 @@ export function reconcileMaintenance(client, ctx) {
             setup.touchBaseTaskId = make({
                 title: `Monthly hours check-in: ${client.meta?.name || 'client'}`, dueDate: addMonths(ctx.today, 1),
                 description: 'Review the hours used against the plan (Maintenance & Hours), log any time still missing, and send the client a short update.',
-                recurrenceTag: 'monthly-touch-base', recurrence: { freq: 'monthly', interval: 1 },
+                recurrenceTag: 'monthly-touch-base', recurrence: { freq: 'monthly', interval: 1 }, estimatedHours: CHECKIN_HOURS,
             }).id;
         }
     }
@@ -639,6 +639,9 @@ export function reconcileMaintenance(client, ctx) {
     }
     return out;
 }
+
+// The Monthly hours check-in is a quick email, so it starts at 0.15 hours (9 minutes). The person doing it can change it on the task.
+export const CHECKIN_HOURS = 0.15;
 
 // Each plan-ending reminder (2 months, 1 month, 2 weeks) is a quick nudge, so it starts out at 0.15 hours (9 minutes) and unbilled.
 export const PERIOD_REMINDER_HOURS = 0.15;
