@@ -848,6 +848,8 @@ function panelHtml(model) {
       return `<div style="padding:12px;border:1px solid #b7791f;border-radius:10px;background:#fff4d6;color:#4a3000;display:flex;flex-direction:column;gap:8px;font-size:12px;"><div>This step is drawn through the link from <b>${esc(resName(vr))} &rsaquo; ${esc(vs.name || 'Untitled step')}</b>. Which paths show here is set on that link, so each place this route appears can show different paths.</div><button type="button" data-fm2="via-open" style="${BTN}align-self:flex-start;">Choose the paths shown here</button></div>`; })()}
     <label for="fm2-name" style="${LBL}">Name${fromZap ? ' (set by Zapier, read-only)' : ''}</label>
     <input id="fm2-name" type="text" value="${esc(st.name || '')}" ${fromZap ? 'readonly' : ''} style="${FIELD}${fromZap ? 'opacity:.7;' : ''}">
+    ${res.isManual ? `<label for="fm2-manual-edit-notes" style="${LBL}">Notes</label>
+    <textarea id="fm2-manual-edit-notes" rows="3" placeholder="What the person does, and anything they should know" style="${FIELD}resize:vertical;">${esc(st.description || '')}</textarea>` : ''}
     <label for="fm2-owners" style="${LBL}">Responsible party</label>
     <input id="fm2-owners" type="text" list="fm2-people" value="${esc(ownersOf(st).join(', '))}" placeholder="Who does this step? Separate several with commas" style="${FIELD}">
     <datalist id="fm2-people">${(() => { const o = []; (project().resources || []).forEach((r) => (r.steps || []).forEach((x) => ownersOf(x).forEach((n) => { if (!o.includes(n)) o.push(n); }))); return o.map((n) => `<option value="${esc(n)}"></option>`).join(''); })()}</datalist>
@@ -2297,7 +2299,22 @@ async function removeRoute(wfId, resId) {
   const before = (wf.resourceIds || []).length;
   wf.resourceIds = (wf.resourceIds || []).filter((id) => String(id) !== String(resId));
   if (wf.resourceIds.length === before) throw new Error('Could not remove the route: that resource is not in this workflow.');
-  await save();
+  // A manual step has no library entry, so removing it from its last workflow deletes it (and the links that led to it).
+  const res = (d.resources || []).find((r) => String(r.id) === String(resId));
+  let gone = null;
+  if (res && res.isManual && !(d.workflows || []).some((w) => (w.resourceIds || []).some((id) => String(id) === String(res.id)))) {
+    const idx = d.resources.indexOf(res), cut = [];
+    d.resources.forEach((r) => (r.steps || []).forEach((st) => {
+      const out = st.logic && Array.isArray(st.logic.out) ? st.logic.out : null;
+      if (out && out.some((l) => String(l.targetId).startsWith(`${res.id}-`))) { cut.push({ st, out: out.slice() }); st.logic = { ...st.logic, out: out.filter((l) => !String(l.targetId).startsWith(`${res.id}-`)) }; }
+    }));
+    d.resources.splice(idx, 1); gone = { res, idx, cut };
+  }
+  try { await save(); } catch (e) {
+    wf.resourceIds = (wf.resourceIds || []).concat(resId);
+    if (gone) { d.resources.splice(gone.idx, 0, gone.res); gone.cut.forEach((c) => { c.st.logic = { ...c.st.logic, out: c.out }; }); }
+    throw e;
+  }
 }
 
 async function run(fn) {
@@ -2676,7 +2693,19 @@ function onChange(ev) {
     return setStepField(resId, stepId, 'assignees', names.map((n) => keep.get(n) || { id: 'person-' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: n, type: 'person' }));
   });
   if (t.id === 'fm2-app') return run(() => setStepField(resId, stepId, 'appName', t.value.trim()));
-  if (t.id === 'fm2-name') return run(() => setStepField(resId, stepId, 'name', t.value.trim() || 'Untitled step'));
+  if (t.id === 'fm2-name') return run(async () => {
+    const nm = t.value.trim() || 'Untitled step';
+    await setStepField(resId, stepId, 'name', nm);
+    const r = (project().resources || []).find((x) => String(x.id) === String(resId));
+    if (r && r.isManual && r.name !== nm) { const old = r.name; r.name = nm; try { await save(); } catch (e) { r.name = old; throw e; } }   // a manual step's card is named after its step
+  });
+  if (t.id === 'fm2-manual-edit-notes') return run(async () => {
+    const r = (project().resources || []).find((x) => String(x.id) === String(resId));
+    if (!r || !r.isManual) throw new Error('Notes can only be edited here on a manual step.');
+    const v = t.value.trim(); const oldR = r.description;
+    await setStepField(resId, stepId, 'description', v);
+    r.description = v; try { await save(); } catch (e) { r.description = oldR; throw e; }
+  });
   if (t.id === 'fm2-group-pick') {
     if (t.value === '__new') { S.openUI[`group-new|${resId}|${stepId}`] = true; return draw(); }
     return t.value ? run(() => joinGroup(resId, stepId, t.value)) : undefined;
