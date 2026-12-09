@@ -1,6 +1,14 @@
 {
-  "updatedAt": "2026-12-08T15:42:15Z",
+  "updatedAt": "2026-12-09T10:23:01Z",
   "items": [
+    {
+      "app": "Wealthbox",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Wealthbox now integrates with Osaic's eQuipt platform so advisors can move client information between the two systems instead of re-keying it; a live demo webinar was held Dec 8.",
+      "sourceUrl": "https://www.wealthbox.com/webinars/wealthbox-osaic-reduce-duplicate-client-data-entry-with-equipt/",
+      "checkedAt": "2026-12-09"
+    },
     {
       "app": "Asana",
       "kind": "pricing",
