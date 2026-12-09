@@ -569,6 +569,7 @@ function renderAppFeaturesPane(app) {
                     <input id="app-feat-name" class="modal-input tiny" style="width:100%;box-sizing:border-box;" placeholder="Feature name">
                     ${OL.featureCategorySelect('app-feat-cat', '')}
                 </div>
+                <div style="text-align:right;margin-top:4px;"><a class="tiny" style="cursor:pointer;color:var(--accent);" onclick="OL.openMergeCategories()">Merge similar categories</a></div>
                 <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
                 <div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                     <label style="display:inline-flex !important;align-items:center;gap:6px;margin:0 !important;font-size:12px;cursor:pointer;"><input type="checkbox" id="app-feat-addon" style="width:auto !important;"> Add-on (costs extra, not part of the plan)</label>
@@ -714,6 +715,70 @@ OL.featureCategorySelect = function (id, current, onchange, style) {
     return `<select ${id ? `id="${id}"` : ''} class="modal-input tiny" style="${style || 'width:100%;box-sizing:border-box;'}" ${onchange ? `onchange="${onchange}"` : ''}>
         <option value="" ${cur ? '' : 'selected'}>Choose a category</option>
         ${opts.map((o) => `<option value="${esc(o)}" ${o.toLowerCase() === cur.toLowerCase() ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+};
+// ---- Merge categories: every feature in the master vault, master analyses and this project's local copies moves to one name ----
+function categoryHolders() {
+    const client = getActiveClient();
+    return [...(state.master.apps || []), ...(client?.projectData?.localApps || []), ...(state.master.analyses || []), ...(client?.projectData?.localAnalyses || [])];
+}
+function categoryCounts() {
+    const counts = new Map();
+    categoryHolders().forEach((h) => (h.features || []).forEach((f) => { const c = String(f.category || '').trim(); if (c) counts.set(c, (counts.get(c) || 0) + 1); }));
+    OL.featureCategoryOptions().forEach((c) => { if (!counts.has(c)) counts.set(c, 0); });
+    return counts;
+}
+// Categories that look like the same thing: same words once punctuation, "and" and plurals are ignored, or one contains the other's words.
+function similarCategories(names) {
+    const key = (n) => featureKey(n).split(' ').filter(Boolean);
+    const out = [];
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+        const a = key(names[i]), b = key(names[j]);
+        if (!a.length || !b.length) continue;
+        const shared = a.filter((w) => b.includes(w)).length;
+        if (shared && shared >= Math.min(a.length, b.length)) out.push([names[i], names[j]]);
+    }
+    return out;
+}
+OL.openMergeCategories = function () {
+    const counts = categoryCounts();
+    const names = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+    const opt = (n) => `<option value="${esc(n)}">${esc(n)} (${counts.get(n)} feature${counts.get(n) === 1 ? '' : 's'})</option>`;
+    const pairs = similarCategories(names);
+    window.openModal(`
+        <div class="modal-head">
+            <div class="modal-title-text">Merge categories</div>
+            <button class="btn small soft" onclick="OL.closeModal()">Close</button>
+        </div>
+        <div class="modal-body" style="width:100%;max-width:none;box-sizing:border-box;">
+            <div class="tiny muted" style="margin-bottom:10px;">Every feature in the Master Vault, the analysis matrices and this project's own apps moves from the first category to the second. The first name disappears from the list.</div>
+            ${pairs.length ? `<div style="margin-bottom:12px;"><div class="tiny muted bold" style="margin-bottom:6px;">These look alike (click to fill in)</div><div style="display:flex;flex-wrap:wrap;gap:6px;">${pairs.map(([a, b]) => `<button class="btn small soft" onclick="OL.fillMerge(this.dataset.a, this.dataset.b)" data-a="${esc(a)}" data-b="${esc(b)}">${esc(a)} &rarr; ${esc(b)}</button>`).join('')}</div></div>` : '<div class="tiny muted" style="margin-bottom:12px;">No categories look alike right now.</div>'}
+            <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;">
+                <select id="cat-merge-from" class="modal-input tiny" style="width:100%;box-sizing:border-box;"><option value="">Merge this category</option>${names.map(opt).join('')}</select>
+                <span class="muted">into</span>
+                <select id="cat-merge-into" class="modal-input tiny" style="width:100%;box-sizing:border-box;"><option value="">This category</option>${names.map(opt).join('')}</select>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="btn small primary" onclick="OL.mergeCategories()">Merge</button></div>
+        </div>`);
+};
+OL.fillMerge = function (from, into) {
+    document.getElementById('cat-merge-from').value = from;
+    document.getElementById('cat-merge-into').value = into;
+};
+OL.mergeCategories = async function () {
+    const from = document.getElementById('cat-merge-from')?.value;
+    const into = document.getElementById('cat-merge-into')?.value;
+    if (!from || !into) { alert('Choose both categories.'); return; }
+    if (from === into) { alert('Choose two different categories.'); return; }
+    const hit = categoryHolders().flatMap((h) => (h.features || []).filter((f) => String(f.category || '').trim() === from));
+    // A master function with this name keeps showing in the list; only feature data can move.
+    const isFunction = (state.master.functions || []).some((f) => String(f.name || '').trim() === from);
+    if (!hit.length && !isFunction) throw new Error(`No features use "${from}".`);
+    if (!confirm(`Move ${hit.length} feature${hit.length === 1 ? '' : 's'} from "${from}" to "${into}"?${isFunction ? `\n\n"${from}" is also a master function name, so it will still appear in the category list.` : ''}`)) return;
+    await updateAndSync(() => { hit.forEach((f) => { f.category = into; }); });
+    const left = categoryHolders().flatMap((h) => (h.features || []).filter((f) => String(f.category || '').trim() === from)).length;
+    if (left) throw new Error(`${left} feature(s) could not be moved. Nothing was reported as done; try again.`);
+    OL.closeModal();
+    alert(`Moved ${hit.length} feature${hit.length === 1 ? '' : 's'} to "${into}". Reopen the app to see it.`);
 };
 function appForFeatures(appId) {
     const client = getActiveClient();
