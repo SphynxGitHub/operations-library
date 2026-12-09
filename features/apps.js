@@ -549,9 +549,12 @@ function renderAppFeaturesPane(app) {
             ${items.map((f) => `
                 <div style="padding:9px 0;border-top:1px solid var(--line);">
                     <div style="display:flex;gap:10px;align-items:flex-start;">
-                        <div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:600;">${esc(f.name)}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
+                        <div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:600;">${esc(f.name)}${f.addOn ? ` <span class="pill tiny" style="font-size:10px;vertical-align:middle;color:#b45309;border:1px solid #f59e0b;background:rgba(245,158,11,0.10);">Add-on${f.addOnNote ? ' · ' + esc(f.addOnNote) : ''}</span>` : ''}</div>${f.description ? `<div class="tiny muted">${esc(f.description)}</div>` : ''}</div>
                         ${readOnly ? '' : `<button class="btn tiny soft" onclick="OL.removeAppFeature('${aid}','${esc(String(f.id))}')" title="Remove"><i data-lucide="x" style="width:11px;height:11px;"></i></button>`}
                     </div>
+                    ${readOnly ? '' : `<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <label style="display:inline-flex !important;align-items:center;gap:6px;margin:0 !important;font-size:12px;cursor:pointer;"><input type="checkbox" ${f.addOn ? 'checked' : ''} style="width:auto !important;" onchange="OL.setFeatureAddOn('${aid}','${esc(String(f.id))}', this.checked)"> Add-on (costs extra, not part of the plan)</label>
+                        ${f.addOn ? `<input class="modal-input tiny" style="width:220px;" aria-label="Add-on price or note" placeholder="Price or note, e.g. $10/user/mo" value="${esc(f.addOnNote || '')}" onchange="OL.setFeatureAddOnNote('${aid}','${esc(String(f.id))}', this.value)">` : ''}</div>`}
                     ${tierChips(owner, f, readOnly) ? `<div style="margin-top:6px;">${tierChips(owner, f, readOnly)}</div>` : ''}
                     ${intelFor(f).length ? `<details style="margin:8px 0 2px 14px;"><summary class="tiny muted bold" style="cursor:pointer;">Intel (${intelFor(f).length})</summary><div style="margin-top:6px;display:grid;gap:8px;">${intelFor(f).map((r) => OL.renderIntelCard(r, { readOnly: true })).join('')}</div></details>` : ''}
                 </div>`).join('')}
@@ -567,6 +570,10 @@ function renderAppFeaturesPane(app) {
                     ${OL.featureCategorySelect('app-feat-cat', '')}
                 </div>
                 <textarea id="app-feat-desc" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;" placeholder="Description (optional)"></textarea>
+                <div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                    <label style="display:inline-flex !important;align-items:center;gap:6px;margin:0 !important;font-size:12px;cursor:pointer;"><input type="checkbox" id="app-feat-addon" style="width:auto !important;"> Add-on (costs extra, not part of the plan)</label>
+                    <input id="app-feat-addon-note" class="modal-input tiny" style="width:220px;" aria-label="Add-on price or note" placeholder="Price or note, e.g. $10/user/mo">
+                </div>
                 ${tierNames(owner).length ? `<div style="margin-top:8px;" class="tiny muted">Included in (tick none for all tiers): ${tierNames(owner).map((n) => `<label style="display:inline-flex !important;align-items:center;gap:4px;margin:0 10px 0 6px !important;"><input type="checkbox" class="app-feat-tier" value="${esc(n)}">${esc(n)}</label>`).join('')}</div>` : ''}
                 <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn small primary" onclick="OL.addAppFeature('${aid}')">Add feature</button></div>
             </div>
@@ -722,13 +729,37 @@ OL.addAppFeature = async function (appId) {
     const description = document.getElementById('app-feat-desc')?.value.trim() || '';
     const { owner, readOnly } = featureOwner(appForFeatures(appId));
     if (readOnly) { alert('Edit this in the Master Vault.'); return; }
-    if ((owner.features || []).some((f) => String(f.name).toLowerCase() === name.toLowerCase() && (f.category || 'General') === category)) { alert('That feature is already listed.'); return; }
+    // Same feature under a different spelling or category counts as a duplicate (case, punctuation, "&" vs "and", plurals).
+    const same = (owner.features || []).find((f) => featureKey(f.name) === featureKey(name));
+    if (same) { alert(`"${same.name}" is already listed under ${same.category || 'General'}. Edit that one instead of adding it again.`); return; }
+    const addOn = !!document.getElementById('app-feat-addon')?.checked;
+    const addOnNote = addOn ? (document.getElementById('app-feat-addon-note')?.value.trim() || '') : '';
     const ticked = [...document.querySelectorAll('.app-feat-tier:checked')].map((b) => b.value);
     const tiers = ticked.length === tierNames(owner).length ? [] : ticked;
     await updateAndSync(() => {
         if (!Array.isArray(owner.features)) owner.features = [];
-        owner.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description, tiers });
+        owner.features.push({ id: 'feat-' + Date.now() + Math.random().toString(36).slice(2, 7), name, category, description, tiers, ...(addOn ? { addOn: true, ...(addOnNote ? { addOnNote } : {}) } : {}) });
     });
+    openAppModal(appId);
+};
+// A name reduced to its meaning, so "Email & SMS", "email and sms" and "Emails/SMS" compare equal.
+export const featureKey = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(and|the|of|for)\b/g, ' ')
+    .split(/\s+/).filter(Boolean).map((w) => w.replace(/ies$/, 'y').replace(/s$/, '')).sort().join(' ');
+OL.setFeatureAddOn = async function (appId, featId, on) {
+    const { owner, readOnly } = featureOwner(appForFeatures(appId));
+    if (readOnly) throw new Error('Edit this in the Master Vault.');
+    const f = (owner.features || []).find((x) => String(x.id) === String(featId));
+    if (!f) throw new Error('That feature could not be found.');
+    await updateAndSync(() => { if (on) f.addOn = true; else { delete f.addOn; delete f.addOnNote; } });
+    openAppModal(appId);
+};
+OL.setFeatureAddOnNote = async function (appId, featId, value) {
+    const { owner, readOnly } = featureOwner(appForFeatures(appId));
+    if (readOnly) throw new Error('Edit this in the Master Vault.');
+    const f = (owner.features || []).find((x) => String(x.id) === String(featId));
+    if (!f || !f.addOn) throw new Error('Mark the feature as an add-on first.');
+    const v = String(value || '').trim();
+    await updateAndSync(() => { if (v) f.addOnNote = v; else delete f.addOnNote; });
     openAppModal(appId);
 };
 OL.removeAppFeature = async function (appId, featId) {
