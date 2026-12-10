@@ -1,6 +1,14 @@
 {
-  "updatedAt": "2026-12-10T16:28:33Z",
+  "updatedAt": "2026-12-10T16:37:16Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "A new Explore page (beta) on web and desktop lets people discover and build on artifacts that coworkers have shared, which could help practices reuse internal tools and templates.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-10"
+    },
     {
       "app": "Claude",
       "kind": "feature",
