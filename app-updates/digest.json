@@ -1,6 +1,30 @@
 {
-  "updatedAt": "2026-12-10T10:23:17Z",
+  "updatedAt": "2026-12-10T16:28:33Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Microsoft 365 connector write tools are gradually turning on with 'Always ask' for Team and Enterprise orgs that added the connector before Nov 9, unless an admin blocked them; admins should review the write tools in Connectors.",
+      "sourceUrl": "https://claude.com/changelog/microsoft-365-write-tools-turning-on",
+      "checkedAt": "2026-12-10"
+    },
+    {
+      "app": "QuickBooks",
+      "kind": "feature",
+      "date": "2026-12-08",
+      "summary": "A QuickBooks plugin for Claude (all plans, US, web and desktop) can categorize transactions, match them to invoices and bills, reconcile against bank statements and pull profit and loss or cash flow reports, with a setting for whether Claude asks before changing anything.",
+      "sourceUrl": "https://claude.com/changelog/intuit-quickbooks-in-claude",
+      "checkedAt": "2026-12-10"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-08",
+      "summary": "Claude Tag in Slack is now generally available on Team and Enterprise plans: once an owner sets it up, staff can tag Claude in a channel to hand it work, and it posts a progress checklist and the result in the thread.",
+      "sourceUrl": "https://claude.com/changelog/claude-tag-in-slack-is-generally-available",
+      "checkedAt": "2026-12-10"
+    },
     {
       "app": "Claude",
       "kind": "feature",
