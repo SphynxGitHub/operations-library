@@ -30,9 +30,18 @@ export const subCount = (st) => parseSub(st && st.subText).filter((r) => !r.bran
 export function subCardHtml(route, st, open, ICON) {
   const rows = parseSub(st.subText), n = rows.filter((r) => !r.branch).length;
   if (!n) return '';
-  const list = rows.map((r) => `<div style="margin-left:${r.depth * 12}px;display:flex;gap:6px;align-items:flex-start;padding:2px 0;">${
-    r.q ? `<span style="padding:1px 6px;border-radius:5px;background:#fdf0d5;color:#5c3b00;font-size:10px;font-weight:700;">${esc(r.text)}</span>`
-      : `<span style="flex:0 0 auto;min-width:16px;text-align:center;border-radius:99px;background:#e0eefa;color:#1f6fb5;font-size:10px;font-weight:800;">${r.n}</span><span>${esc(r.text)}</span>`}</div>`).join('');
+  // The yellow tag sits on the numbered step it gates, in the same row, so it is clear which step the filter belongs to.
+  // A "?" line with nothing under it still shows on its own.
+  const condOf = (i) => { const out = []; let d = rows[i].depth; for (let j = i - 1; j >= 0; j--) if (rows[j].depth < d) { d = rows[j].depth; if (rows[j].q) out.unshift(rows[j]); } return out; };
+  const hasKids = (i) => rows[i + 1] && rows[i + 1].depth > rows[i].depth;
+  const tag = (t) => `<span style="display:inline-block;margin-right:4px;padding:0 6px;border-radius:5px;background:#fdf0d5;color:#5c3b00;font-size:10px;font-weight:700;">${esc(t)}</span>`;
+  const list = rows.map((r, i) => {
+    if (r.q && hasKids(i)) return '';
+    const conds = r.q ? [r] : condOf(i);
+    const depth = Math.max(0, r.depth - condOf(i).length);
+    const num = r.q ? '' : `<span style="flex:0 0 auto;min-width:16px;text-align:center;border-radius:99px;background:#e0eefa;color:#1f6fb5;font-size:10px;font-weight:800;">${r.n}</span>`;
+    return `<div style="margin-left:${depth * 12}px;display:flex;gap:6px;align-items:flex-start;padding:2px 0;">${num}<span>${conds.map((c) => tag(c.text)).join('')}${r.q ? '' : esc(r.text)}</span></div>`;
+  }).join('');
   return `${open ? `<div style="margin-top:6px;padding:6px 4px 2px 8px;border-left:2px solid #b7c3cc;font-size:11px;line-height:14px;color:#14212b;">${list}</div>` : ''}
     <button type="button" data-fm2="sub-toggle" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the ${n} sub-steps" title="${open ? 'Hide' : 'Show'} the ${n} sub-steps"
       style="margin:6px -10px -7px;width:calc(100% + 20px);display:flex;align-items:center;justify-content:center;gap:4px;padding:2px 0;border:0;border-top:1px dashed #b7c3cc;border-radius:0 0 7px 7px;background:#f3f6f9;color:#4a5a68;font:inherit;font-size:10px;font-weight:700;cursor:pointer;">${ICON(open ? 'chevron-up' : 'chevron-down', 12)} ${n} sub-step${n === 1 ? '' : 's'}</button>`;
