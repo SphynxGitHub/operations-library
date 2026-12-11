@@ -1422,7 +1422,7 @@ function headerHtml() {
 function shell(mapInner, panelInner, bar = '') {
   return `<style>${SCROLL_CSS}${TREE_CSS}${ADD_CSS}</style>${headerHtml()}${bar ? `<div id="fm2-bar" style="flex:0 0 auto;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:4;">${bar}</div>` : ''}
     <div style="flex:1;min-height:0;display:flex;">
-      <div id="fm2-map" data-fm2="empty" style="flex:1;min-width:0;min-height:0;overflow:scroll;padding:4px 18px 40px;">${mapInner}</div>
+      <div id="fm2-map" data-fm2="empty" style="isolation:isolate;flex:1;min-width:0;min-height:0;overflow:scroll;padding:4px 18px 40px;">${mapInner}</div>
       ${S.sel ? `<aside id="fm2-panel" style="flex:0 0 ${PANEL_W}px;width:${PANEL_W}px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);">${panelInner}</aside>` : ''}
     </div>`;
 }
