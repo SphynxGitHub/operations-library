@@ -2023,11 +2023,16 @@ function pickerResults() {
   const link = S.picker.mode === 'link' || S.picker.mode === 'same';
   const wf = (d.workflows || []).find((w) => String(w.id) === String(S.picker.wfId));
   const here = new Set(((wf && wf.resourceIds) || []).map(String));
-  let linked = new Set();
+  let linked = new Set(), partial = new Map(), pathTotal = 0;
   if (S.picker.mode === 'link') {
     const cr = (d.resources || []).find((r) => String(r.id) === String(S.picker.resId));
-    const cs = cr && (cr.steps || []).find((x) => String(x.id) === String(S.picker.stepId));
-    if (cr && cs) linked = new Set(crossLinks(cr, cs).map((c) => String(c.res && c.res.id)));
+    const ids = (S.picker.stepIds && S.picker.stepIds.length ? S.picker.stepIds : [S.picker.stepId]).map(String);
+    const sts = cr ? ids.map((id) => (cr.steps || []).find((x) => String(x.id) === id)).filter(Boolean) : [];
+    // a resource counts as linked only when EVERY end step of the path already continues into it; the ones that do not are added
+    const per = sts.map((x) => new Set(crossLinks(cr, x).map((c) => String(c.res && c.res.id))));
+    if (per.length) linked = new Set([...per[0]].filter((id) => per.every((set) => set.has(id))));
+    partial = new Map(); (d.resources || []).forEach((r) => { const n = per.filter((set) => set.has(String(r.id))).length; if (n && n < per.length) partial.set(String(r.id), n); });
+    pathTotal = per.length;
   }
   const used = new Map();
   (d.workflows || []).forEach((w) => (w.resourceIds || []).forEach((id) => used.set(String(id), (used.get(String(id)) || 0) + 1)));
@@ -2041,7 +2046,7 @@ function pickerResults() {
   const rows = all.slice(0, PICK_LIMIT).map((r) => {
     const already = link ? linked.has(String(r.id)) : here.has(String(r.id));
     const n = used.get(String(r.id)) || 0;
-    const tag = S.picker.mode === 'same' ? (n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map') : link ? (already ? 'already linked from this step' : here.has(String(r.id)) ? 'in this workflow' : n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}, will be added here` : 'not on the map, will be added here')
+    const tag = S.picker.mode === 'same' ? (n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map') : link ? (already ? (pathTotal > 1 ? 'already linked from every end of this path' : 'already linked from this step') : partial.has(String(r.id)) ? `linked from ${partial.get(String(r.id))} of ${pathTotal} ends, the rest will be added` : here.has(String(r.id)) ? 'in this workflow' : n ? `on the map in ${n} ${n === 1 ? 'workflow' : 'workflows'}, will be added here` : 'not on the map, will be added here')
       : (already ? 'already in this workflow' : n ? `in ${n} ${n === 1 ? 'workflow' : 'workflows'}` : 'not on the map');
     return `<button type="button" data-fm2="pick" data-res="${esc(r.id)}" ${already ? 'disabled' : ''} style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;${already ? 'opacity:.5;cursor:default;' : ''}">
       <span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${esc(r.name || 'Untitled resource')}</span>
