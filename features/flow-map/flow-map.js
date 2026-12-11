@@ -1236,7 +1236,7 @@ function packForks() {
   const GAP = 32, CLEAR = 24;
   const rows = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
   rows.forEach((row) => [...row.children].forEach((k) => { if (k.classList && k.classList.contains('fm2t-kid')) k.style.marginLeft = ''; }));
-  const boxes = (k) => [...k.querySelectorAll(PACK_BOXES)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 20 && r.height > 0);
+  const boxes = (k) => [...k.querySelectorAll(PACK_BOXES)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 20 && r.width <= 340 && r.height > 0);   // cards and chips only, not the wide wrappers around a whole route
   rows.reverse().forEach((row) => {
     const kids = [...row.children].filter((c) => c.classList && c.classList.contains('fm2t-kid'));
     if (kids.length < 2) return;
