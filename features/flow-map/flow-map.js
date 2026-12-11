@@ -1233,12 +1233,12 @@ function tailEl(body, sid) {
 // Saves width: the paths of a fork are packed like a tree. Each path moves toward the ones before it until the nearest boxes (at the same
 // height) are a gap apart, so a short path sits beside the long path next to it instead of beside the widest thing hanging under it.
 // Every pass starts from the plain layout. Paths inside a fork are packed first, so the fork above them measures the packed result.
-const PACK_BOXES = '[data-fm2="step"], [data-fm2="cond-edit"], [data-fm2="add-link"], [style*="width:200px"]';
+const PACK_BOXES = '[data-fm2="step"], [data-fm2="cond-edit"], [data-fm2="add-link"], [style*="width:200px"], [data-fm2="route"], [data-fm2="fold"], [style*="margin-bottom:4px"] > *';
 function packForks() {
   const GAP = 32, CLEAR = 24;
   const rows = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
   rows.forEach((row) => [...row.children].forEach((k) => { if (k.classList && k.classList.contains('fm2t-kid')) k.style.marginLeft = ''; }));
-  const boxes = (k) => [...k.querySelectorAll(PACK_BOXES)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 20 && r.width <= 340 && r.height > 0);   // cards and chips only, not the wide wrappers around a whole route
+  const boxes = (k) => [...k.querySelectorAll(PACK_BOXES)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 20 && r.width <= 340 && r.height > 0);   // route headers and fold buttons count as boxes too   // cards and chips only, not the wide wrappers around a whole route
   rows.reverse().forEach((row) => {
     const kids = [...row.children].filter((c) => c.classList && c.classList.contains('fm2t-kid'));
     if (kids.length < 2) return;
