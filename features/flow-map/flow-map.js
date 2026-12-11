@@ -902,7 +902,7 @@ function panelHtml(model) {
               <div style="display:flex;gap:10px;align-items:flex-end;">
                 <div style="display:flex;flex-direction:column;gap:5px;flex:1 1 50%;min-width:0;"><label for="fm2-wv-${esc(l.targetId)}" style="${LBL}">How long</label><input id="fm2-wv-${esc(l.targetId)}" type="text" inputmode="decimal" data-fm2="link-wait" data-field="value" data-target="${esc(l.targetId)}" value="${esc(l.delayValue || '')}" placeholder="Blank = no set length" style="${FIELD}"></div>
                 <div style="display:flex;flex-direction:column;gap:5px;flex:1 1 50%;min-width:0;"><span style="${LBL}">Unit</span>${sel('unit', WAIT_UNITS.map((u) => [u, u]), l.delayUnit || 'days', 'Unit')}</div></div>
-              ${anchored ? `<div style="display:flex;flex-direction:column;gap:5px;"><label for="fm2-we-${esc(l.targetId)}" style="${LBL}">Event name</label><input id="fm2-we-${esc(l.targetId)}" type="text" data-fm2="link-wait" data-field="event" data-target="${esc(l.targetId)}" value="${esc(l.delayAnchorName || '')}" placeholder="For example: intro call" style="${FIELD}"></div>` : ''}</div>` : ''}</div>`;
+              ${anchored ? `<div style="display:flex;flex-direction:column;gap:5px;"><label for="fm2-we-${esc(l.targetId)}" style="${LBL}">Event name</label><input id="fm2-we-${esc(l.targetId)}" type="text" list="fm2-events" autocomplete="off" data-fm2="link-wait" data-field="event" data-target="${esc(l.targetId)}" value="${esc(l.delayAnchorName || '')}" placeholder="Pick an event or type its name" style="${FIELD}"><datalist id="fm2-events">${eventOptions()}</datalist><span style="font-size:11px;opacity:.7;">Events on this map come first. Type to search by name, or enter any name.</span></div>` : ''}</div>` : ''}</div>`;
         })()}
         ${l.cross && l.res ? (() => {
           const live = (l.res.steps || []).filter((x) => x && !x.isArchived);
@@ -1590,6 +1590,17 @@ async function addSameLink(resId, stepId, toStepId, wfId) {
 // Stored the way the old map stores them: delayValue / delayUnit, plus delayAnchor ('before' | 'after') and delayAnchorName when the
 // time is tied to an event (for example 2 days before the intro call) instead of following the previous step.
 const WAIT_UNITS = ['minutes', 'hours', 'days', 'weeks', 'months'];
+// The events in the library (its Event cards: Calendly event types and the like), those already on the map first, then the rest by name.
+function eventOptions() {
+  const d = project();
+  const onMap = new Set((d.workflows || []).flatMap((w) => (w.resourceIds || []).map(String)));
+  const evs = (d.resources || []).filter((r) => r && String(r.type || '').toLowerCase() === 'event' && !r.isArchived && String(r.name || '').trim());
+  const seen = new Set();
+  const uniq = evs.filter((r) => { const k = String(r.name).trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  const by = (a, b) => String(a.name).localeCompare(String(b.name));
+  const first = uniq.filter((r) => onMap.has(String(r.id))).sort(by), rest = uniq.filter((r) => !onMap.has(String(r.id))).sort(by);
+  return first.map((r) => `<option value="${esc(r.name)}" label="On the map"></option>`).concat(rest.map((r) => `<option value="${esc(r.name)}" label="In the library"></option>`)).join('');
+}
 function waitText(l) {
   if (!l) return '';
   const n = Number(l.delayValue);
