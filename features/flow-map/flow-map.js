@@ -1540,7 +1540,7 @@ function crossLinks(res, st) {
 async function addLink(resId, stepId, targetResId, wfId, entryId) { return addLinks(resId, [stepId], targetResId, wfId, entryId); }
 
 // entryId: the step in the other resource where the flow picks up; the first step when not given.
-async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId) {
+async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId, opts = {}) {
   const d = project();
   const res = (d.resources || []).find((r) => String(r.id) === String(resId));
   if (!res) throw new Error('Could not add the link: that resource was not found.');
@@ -1561,9 +1561,14 @@ async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId) {
   todo.forEach((st) => {
     const existing = effOutKeep(st, res).map((l) => ({ ...l }));   // keep the next step, which is only implied until it is written out
     existing.forEach((l) => { delete l._implicit; });
-    st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '', ...(viewId ? { viewId } : {}), ...(wfsOf(res.id).length > 1 ? { onlyWf: String(wf.id) } : {}) }]) };
+    st.logic = { ...(st.logic || {}), out: existing.concat([{ targetId: ref, type: 'next', types: ['next'], rule: '', ...(viewId ? { viewId } : {}), ...(wfsOf(res.id).length > 1 ? { onlyWf: String(wf.id) } : {}),
+      // chosen when the link is made, so it does not have to be set again afterwards: point to the resource, or draw it once under every path that continues into it
+      ...(opts.tag ? { tagBy: { [String(wf.id)]: { on: true, dest: '' } } } : {}),
+      ...(opts.merge ? { mergeBy: { [String(wf.id)]: { on: true, dest: '' } }, tagBy: { [String(wf.id)]: { on: false } } } : {}) }]) };
   });
-  if (!(wf.resourceIds || []).some((id) => String(id) === String(target.id))) wf.resourceIds = (wf.resourceIds || []).concat(target.id);
+  // a tag out only points at the resource, so it is not drawn here; it is added to this workflow only when it is on no map at all
+  const addToWf = opts.tag ? wfsOf(target.id).length === 0 : true;
+  if (addToWf && !(wf.resourceIds || []).some((id) => String(id) === String(target.id))) wf.resourceIds = (wf.resourceIds || []).concat(target.id);
   try { await save(); } catch (e) { snap.forEach((x) => { x.st.logic = x.logic; x.st.noAutoNext = x.noAuto; }); wf.resourceIds = beforeIds; throw e; }
 }
 
@@ -2053,7 +2058,17 @@ function viewChoiceHtml() {
   const btn = (id, title, sub) => `<button type="button" data-fm2="pick-view" data-view="${esc(id)}" style="${BTN}width:100%;justify-content:space-between;padding:10px 12px;text-align:left;"><span style="min-width:0;overflow-wrap:anywhere;font-size:13px;">${esc(title)}</span><span style="${CHIP}flex-shrink:0;">${esc(sub)}</span></button>`;
   return `<div style="font-size:12px;opacity:.8;">Choose a view of <b>${esc(target.name || 'Untitled resource')}</b>.</div>
     <button type="button" data-fm2="pick-back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Choose a different resource</button>
+    ${linkOptsHtml()}
     <div style="display:flex;flex-direction:column;gap:6px;">${(target.views || []).map((v) => { const n = viewUsers(target, v.id).length; return btn(v.id, v.name, `${n} ${n === 1 ? 'place' : 'places'}`); }).join('')}${btn('', 'New view', 'all paths, this link only')}</div>`;
+}
+
+// The two choices for a link to another resource, made here so the link does not have to be edited afterwards.
+function linkOptsHtml() {
+  const pk = S.picker; if (!pk || pk.mode !== 'link') return '';
+  const box = (opt, title, sub) => `<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-fm2="pick-opt" data-opt="${opt}" ${pk[opt] ? 'checked' : ''} style="margin-top:2px;"> <span>${title}<span style="display:block;font-size:11px;opacity:.75;">${sub}</span></span></label>`;
+  return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;">
+    ${box('tag', 'Tag out only', 'Point to this resource without drawing its steps here. Use it for a hand-off to a resource in another stage.')}
+    ${box('merge', 'Merge branches', 'Draw this resource once, centred under every path that ends by continuing into it.')}</div>`;
 }
 
 function entryHtml() {
@@ -2071,6 +2086,7 @@ function entryHtml() {
     <div style="display:flex;flex-direction:column;gap:6px;">${live.map((x, i) => btn(x.id, esc(x.name || 'Untitled step'), (stepApp(x) ? stepApp(x) + ' &middot; ' : '') + 'step ' + (i + 1))).join('') || '<div style="font-size:12px;">This resource has no steps yet.</div>'}</div>`;
   return `<div style="font-size:12px;opacity:.8;">Choose where the flow picks up in <b>${esc(target.name || 'Untitled resource')}</b>.</div>
     <button type="button" data-fm2="pick-back" style="${BTN}align-self:flex-start;">${ICON('arrow-left', 13)} Choose a different resource</button>
+    ${linkOptsHtml()}
     ${first ? `<div style="display:flex;flex-direction:column;gap:6px;">${btn(first.id, 'The start of the resource', first.name || 'Untitled step')}</div>` : '<div style="font-size:12px;">This resource has no steps yet.</div>'}
     ${paths.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">A path</div><div style="display:flex;flex-direction:column;gap:6px;">${paths.map((p) => `<div style="padding-left:${p.depth * 18}px;">${btn(p.targetId, esc(p.name), 'starts at ' + stepName(p.targetId))}</div>`).join('')}</div>` : ''}
     <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;">Or a specific step</div>
@@ -2441,8 +2457,8 @@ function onClick(ev) {
     return run(async () => {
       const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
       const added = !wasHere.some((id) => String(id) === String(pk.target));
-      await addLinks(pk.resId, pk.stepIds || [pk.stepId], pk.target, pk.wfId, pk.entry, el.dataset.view || '');
-      S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
+      await addLinks(pk.resId, pk.stepIds || [pk.stepId], pk.target, pk.wfId, pk.entry, el.dataset.view || '', { tag: !!pk.tag, merge: !!pk.merge });
+      S.picker = null; S.notice = added && !pk.tag ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
   }
   if (kind === 'swap-start') { S.picker = { mode: 'swap', wfId: el.dataset.wf, resId: el.dataset.res, query: '' }; S.notice = ''; return draw(); }
@@ -2613,6 +2629,7 @@ function onClick(ev) {
     const nm = document.getElementById('fm2-manual-name'), nt = document.getElementById('fm2-manual-notes');
     return run(async () => { await addManualStep(pk, nm && nm.value, nt && nt.value); S.picker = null; S.notice = 'Manual step added.'; });
   }
+  if (kind === 'pick-opt') { const pk = S.picker; if (!pk) return; const on = !!el.checked; pk.tag = el.dataset.opt === 'tag' ? on : (on ? false : pk.tag); pk.merge = el.dataset.opt === 'merge' ? on : (on ? false : pk.merge); return draw(); }
   if (kind === 'pick-back') { if (S.picker) { S.picker.target = ''; S.picker.query = ''; S.picker.chooseView = false; } return draw(); }
   if (kind === 'pick-entry') {
     const pk = S.picker; if (!pk || !pk.target) return;
@@ -2624,8 +2641,8 @@ function onClick(ev) {
     return run(async () => {
       const wasHere = ((project().workflows || []).find((w) => String(w.id) === String(pk.wfId)) || {}).resourceIds || [];
       const added = !wasHere.some((id) => String(id) === String(pk.target));
-      await addLinks(pk.resId, pk.stepIds || [pk.stepId], pk.target, pk.wfId, el.dataset.step);
-      S.picker = null; S.notice = added ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
+      await addLinks(pk.resId, pk.stepIds || [pk.stepId], pk.target, pk.wfId, el.dataset.step, undefined, { tag: !!pk.tag, merge: !!pk.merge });
+      S.picker = null; S.notice = added && !pk.tag ? 'Link added. The resource was also added to this workflow.' : 'Link added.';
     });
   }
   if (kind === 'group-create') return run(async () => { const v = (document.getElementById('fm2-group-new') || {}).value; await createGroup(el.dataset.res, el.dataset.step, v); delete S.openUI[`group-new|${el.dataset.res}|${el.dataset.step}`]; });
