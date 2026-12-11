@@ -365,7 +365,9 @@ const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:cent
 .fm2t-kid:before,.fm2t-kid:after{display:none;}
 .fm2t-svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;}
 .fm2t-svg path{fill:none;stroke:${TREE_LINE};stroke-width:2;stroke-linecap:round;}
-.fm2t-roots{display:flex;flex-direction:column;gap:16px;align-items:center;}`;
+.fm2t-roots{display:flex;flex-direction:column;gap:16px;align-items:center;}
+.fm2t-kids,.fm2t-kid,.fm2t-node,.fm2t-merge,.fm2t-mt{pointer-events:none;}
+.fm2t-kid>*:not(.fm2t-kids):not(.fm2t-node):not(.fm2t-kid):not(.fm2t-merge),.fm2t-node>*:not(.fm2t-kids):not(.fm2t-node):not(.fm2t-kid):not(.fm2t-merge),.fm2t-mt>*:not(.fm2t-kids):not(.fm2t-node):not(.fm2t-kid):not(.fm2t-merge):not(.fm2t-msvg){pointer-events:auto;}`;
 const NODE_W = 200;
 // The chip for a path that has no condition yet. Clicking it opens the step the path leaves, where the condition is typed.
 const unnamed = (route, st) => `<button type="button" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" title="Open this step to name each path" style="width:${NODE_W}px;box-sizing:border-box;min-height:40px;padding:4px 8px;border-radius:6px;border:1px dashed #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:600;font-style:italic;cursor:pointer;">Branch not named yet</button><div style="width:2px;height:16px;background:${TREE_LINE};"></div>`;
