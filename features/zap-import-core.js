@@ -380,13 +380,16 @@ export function mergeIntoExisting(oldRes, newRes) {
   // A saved line that jumps over the Zap's own next step (trigger -> a later step that the Zap reaches through the steps in between) is
   // left over from an older import, not drawn by hand: the Zap is one flow there. It is dropped instead of being kept for ever.
   const tailOf = (id) => String(id).slice(String(id).lastIndexOf('-') + 1);
-  const nextOf = new Map(newRes.steps.map((n) => [n.id, ((n.logic && n.logic.out) || []).map((l) => tailOf(l.targetId))]));
+  // A card from an older import names its steps differently (step_123_2 against z456): everything is compared by the id the card keeps.
+  const canonOf = new Map(newRes.steps.map((n) => { const o = oldByZapId.get(String(n.zap.stepId)) || oldByName.get(n.name); return [n.id, o ? o.id : n.id]; }));
+  const canon = (id) => canonOf.get(id) || id;
+  const nextOf = new Map(newRes.steps.map((n) => [canon(n.id), ((n.logic && n.logic.out) || []).map((l) => canon(tailOf(l.targetId)))]));
   // A saved line that is an exact copy (same target, type and wording) of a line the import makes itself is a duplicate, not hand work.
-  const copyOfAuto = (ns, l) => (ns.logic.out || []).some((a2) => tailOf(a2.targetId) === tailOf(l.targetId) && String(a2.type) === String(l.type) && String(a2.rule || '') === String(l.rule || ''));
+  const copyOfAuto = (ns, l) => (ns.logic.out || []).some((a2) => canon(tailOf(a2.targetId)) === canon(tailOf(l.targetId)) && String(a2.type) === String(l.type) && String(a2.rule || '') === String(l.rule || ''));
   const skipsAhead = (ns, l) => {
     if (!String(l.targetId).startsWith(`${oldRes.id}-`)) return false;   // a line to another resource (a tag out, a hand-off) is never touched
-    const t = tailOf(l.targetId);
-    const direct = nextOf.get(ns.id) || [];
+    const t = canon(tailOf(l.targetId));
+    const direct = nextOf.get(canon(ns.id)) || [];
     if (!nextOf.has(t) || !direct.length || direct.includes(t)) return false;
     const seen = new Set(); const stack = [...direct];
     while (stack.length) { const x = stack.pop(); if (x === t) return true; if (seen.has(x)) continue; seen.add(x); stack.push(...(nextOf.get(x) || [])); }
