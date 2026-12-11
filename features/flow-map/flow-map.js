@@ -1225,11 +1225,25 @@ function tailEl(body, sid) {
   const chip = body.querySelector(`[data-mtail$="|${sid}"]`);
   return (chip && chip.firstElementChild) || body.querySelector(`[data-fm2="step"][data-step="${esc2}"]`);
 }
+// Saves width: a path whose own steps are narrower than what hangs below it (a wide fork further down) is not centred over that fork,
+// which left a wide empty band between it and the path beside it. It keeps to the left edge of its space instead. Only paths inside a
+// fork are moved; the first step of a workflow stays centred.
+function compactTree() {
+  const nodes = [...document.querySelectorAll('#fm2-map .fm2t-node')].filter((n) => n.parentElement && n.parentElement.classList.contains('fm2t-kid'));
+  nodes.forEach((n) => { n.style.alignItems = ''; n.parentElement.style.alignItems = ''; });
+  nodes.forEach((n) => {
+    const card = n.firstElementChild; if (!card) return;
+    if (n.getBoundingClientRect().width > card.getBoundingClientRect().width + 60) { n.style.alignItems = 'flex-start'; n.parentElement.style.alignItems = 'flex-start'; }
+  });
+}
 function drawCurves() {
+  compactTree();
   const kidsEls = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
   const plans = kidsEls.map((k) => {
     const kr = k.getBoundingClientRect(); if (!kr.width) return null;
-    const x0 = kr.width / 2;
+    // the lines leave from the middle of the step above (which is not always the middle of the row of paths under it)
+    const above = k.parentElement && k.parentElement.firstElementChild; const ar = above ? above.getBoundingClientRect() : null;
+    const x0 = ar && ar.width ? ar.left + ar.width / 2 - kr.left : kr.width / 2;
     const ends = [...k.children].filter((c) => c.classList.contains('fm2t-kid')).map((c) => { const t = (c.firstElementChild || c).getBoundingClientRect(); return { x: t.left + t.width / 2 - kr.left, y: Math.max(8, t.top - kr.top) }; });
     return { k, x0, ends };
   }).filter(Boolean);
@@ -1242,10 +1256,16 @@ function drawCurves() {
   // Pull each merged resource up so it sits just under the lowest path that joins it, as far below as the fork is above: the fork upside down
   const rowsDone = new Set();
   document.querySelectorAll('#fm2-map .fm2t-merge, #fm2-map .fm2t-wm').forEach((row) => { row.style.marginTop = ''; });
+  document.querySelectorAll('#fm2-map .fm2t-mt').forEach((mt) => { mt.style.left = ''; });
   document.querySelectorAll('#fm2-map .fm2t-mt').forEach((mt) => {
     const row = mt.parentElement; const body = mt.closest('.fm2t-wbody') || mt.closest('.fm2t-node'); const head = mt.firstElementChild; if (!row || !body || !head) return;
-    const bottoms = (mt.dataset.wtails ? mt.dataset.wtails.split(',').map((k) => k.split('|').pop()) : (mt.dataset.tails || '').split(',')).map((sid) => { const el = tailEl(body, sid); return el ? el.getBoundingClientRect().bottom : null; }).filter((x) => x != null);
+    const tails = (mt.dataset.wtails ? mt.dataset.wtails.split(',').map((k) => k.split('|').pop()) : (mt.dataset.tails || '').split(',')).map((sid) => tailEl(body, sid)).filter(Boolean);
+    const bottoms = tails.map((el) => el.getBoundingClientRect().bottom);
     if (!bottoms.length) return;
+    // centre it under, and between, the paths that join it (the row centres it in the whole map, which can be far from them)
+    const mids = tails.map((el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; });
+    const hr = head.getBoundingClientRect();
+    mt.style.left = `${Math.round((Math.min(...mids) + Math.max(...mids)) / 2 - (hr.left + hr.width / 2))}px`;
     const want = Math.max(...bottoms) + 64 - head.getBoundingClientRect().top;
     const cur = rowsDone.has(row) ? parseFloat(row.style.marginTop) || 0 : null;
     if (cur === null || want > cur) row.style.marginTop = `${Math.round(want)}px`;
