@@ -377,6 +377,18 @@ export function mergeIntoExisting(oldRes, newRes) {
   // their name (each step remembers the name Zapier last gave it).
   const seen = Array.isArray(oldRes._seenZapStepIds) ? new Set(oldRes._seenZapStepIds.map(String)) : null;
   const newIdFor = new Map();
+  // A saved line that jumps over the Zap's own next step (trigger -> a later step that the Zap reaches through the steps in between) is
+  // left over from an older import, not drawn by hand: the Zap is one flow there. It is dropped instead of being kept for ever.
+  const tailOf = (id) => String(id).slice(String(id).lastIndexOf('-') + 1);
+  const nextOf = new Map(newRes.steps.map((n) => [n.id, ((n.logic && n.logic.out) || []).map((l) => tailOf(l.targetId))]));
+  const skipsAhead = (ns, l) => {
+    const t = tailOf(l.targetId);
+    const direct = nextOf.get(ns.id) || [];
+    if (!nextOf.has(t) || !direct.length || direct.includes(t)) return false;
+    const seen = new Set(); const stack = [...direct];
+    while (stack.length) { const x = stack.pop(); if (x === t) return true; if (seen.has(x)) continue; seen.add(x); stack.push(...(nextOf.get(x) || [])); }
+    return false;
+  };
   merged.steps = newRes.steps.map((ns) => {
     const os = oldByZapId.get(String(ns.zap.stepId)) || oldByName.get(ns.name);
     if (!os) return seen && seen.has(String(ns.zap.stepId)) ? null : { ...ns, _importName: ns.name };
@@ -388,7 +400,7 @@ export function mergeIntoExisting(oldRes, newRes) {
     const oldNext = oldList[oldList.indexOf(os) + 1];
     const addedByMap = (l) => !os.noAutoNext && ns.logic.out.length === 0 && oldNext && String(l.targetId) === `${oldRes.id}-${oldNext.id}`
       && (l.types || [l.type]).join() === 'next' && !String(l.rule || '').trim();
-    const hand = (os.logic && os.logic.out ? os.logic.out : []).filter((l) => l.targetId && !l._auto && !addedByMap(l));
+    const hand = (os.logic && os.logic.out ? os.logic.out : []).filter((l) => l.targetId && !l._auto && !addedByMap(l) && !skipsAhead(ns, l));
     return {
       ...os,                                               // everything a person set on the step that the import does not own: its combined-card group, position, change stamps...
       ...ns,
