@@ -217,8 +217,9 @@ function buildTagIn(model) {
   model.stageList.forEach((sg) => sg.workflows.forEach(({ wf, routes }) => routes.forEach((r) => { const hid = hiddenOf(r); (r.res.steps || []).forEach((st) => {
     // only steps actually drawn in this copy can hand off from it
     if (!st || st.isArchived || st.hideOnMap || hid.has(String(st.id))) return;
-    // an old whole-step tag-out never applies where the target is already placed in this workflow: it is listed there, not handed off
-    outLinks(r.res, st, wf.id).filter((l) => l.cross && l.res && (l.tag ? tagDest(l) : (l.merge ? mDest(l, wf.id) : '')) && (l.tag ? tagDest(l) : mDest(l, wf.id)) !== String(wf.id)).forEach((l) => {
+    // an old whole-step tag-out never applies where the target is already placed in this workflow: it is listed there, not handed off.
+    // A tag out set on this place (tagBy) always does: the target says where it is continued from, even in the same workflow.
+    outLinks(r.res, st, wf.id).filter((l) => l.cross && l.res && (l.tag ? (tagDest(l) && (l.tagHere || tagDest(l) !== String(wf.id))) : (l.merge && mDest(l, wf.id) && mDest(l, wf.id) !== String(wf.id)))).forEach((l) => {
       const k = String(l.res.id); const list = _tagIn.get(k) || [];
       if (!list.some((x) => x.wfId === String(wf.id) && x.resId === String(r.res.id) && String(x.step.id) === String(st.id))) list.push({ wfId: String(wf.id), resId: String(r.res.id), res: r.res, step: st, destWf: l.tag ? tagDest(l) : mDest(l, wf.id) });
       _tagIn.set(k, list);
@@ -1399,7 +1400,7 @@ function outLinks(res, st, wfId) {
     const tr = String(rid) === String(res.id) ? res : (d.resources || []).find((r) => String(r.id) === rid);
     const ts = tr && (tr.steps || []).find((x) => String(x.id) === sid);
     const view = l.viewId && tr ? (tr.views || []).find((v) => String(v.id) === String(l.viewId)) : null;
-    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), mergeWf: (wfId != null && l.mergeBy && l.mergeBy[String(wfId)] && l.mergeBy[String(wfId)].dest) ? String(l.mergeBy[String(wfId)].dest) : '', tag: !(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]) && (tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId))))), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
+    return { targetId: ref, delayValue: l.delayValue, delayUnit: l.delayUnit, delayAnchor: l.delayAnchor, delayAnchorName: l.delayAnchorName, rule: l.rule || '', onlyWf: l.onlyWf ? String(l.onlyWf) : '', merge: !!(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]), mergeWf: (wfId != null && l.mergeBy && l.mergeBy[String(wfId)] && l.mergeBy[String(wfId)].dest) ? String(l.mergeBy[String(wfId)].dest) : '', tag: !(wfId != null && l.mergeBy && l.mergeBy[String(wfId)]) && (tb ? !!tb.on : (!!l.tagOut && !(wfId != null && tr && wfsOf(tr.id).includes(String(wfId))))), tagHere: !!(tb && tb.on), tagWf: tb ? (tb.dest ? String(tb.dest) : '') : (l.tagWf ? String(l.tagWf) : ''), viewId: view ? String(view.id) : '', off: view ? (view.hidden || []) : (Array.isArray(l.pathsOff) ? l.pathsOff : []), cross: String(rid) !== String(res.id), res: tr || null, step: ts || null };
   });
 }
 
