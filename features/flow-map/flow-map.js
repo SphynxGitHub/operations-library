@@ -369,7 +369,7 @@ const TREE_CSS = `.fm2t-node{display:flex;flex-direction:column;align-items:cent
 .fm2t-roots,.fm2t-kids,.fm2t-kid,.fm2t-node,.fm2t-merge,.fm2t-mt,.fm2t-node>[style*="margin-bottom:4px"],.fm2t-kid>[style*="margin-bottom:4px"]{pointer-events:none;}
 .fm2t-node>[style*="margin-bottom:4px"]>*,.fm2t-kid>[style*="margin-bottom:4px"]>*{pointer-events:auto;}
 #fm2-map [style*="flex:0 0 auto"][style*="padding:0 0 16px"],#fm2-map [style*="align-items:center;gap:6px;margin-bottom:4px"]{pointer-events:none;}
-#fm2-map [style*="flex:0 0 auto"][style*="padding:0 0 16px"]>*:not(.fm2t-roots),#fm2-map [style*="align-items:center;gap:6px;margin-bottom:4px"]>*{pointer-events:auto;}
+#fm2-map [style*="flex:0 0 auto"][style*="padding:0 0 16px"]>*:not(.fm2t-roots):not([style*="gap:6px;margin-bottom:4px"]),#fm2-map [style*="align-items:center;gap:6px;margin-bottom:4px"]>*{pointer-events:auto;}
 .fm2t-kid>*:not(.fm2t-kids):not(.fm2t-node):not(.fm2t-kid):not(.fm2t-merge),.fm2t-node>*:not(.fm2t-kids):not(.fm2t-node):not(.fm2t-kid):not(.fm2t-merge),.fm2t-mt>*:not(.fm2t-kids):not(.fm2t-node):not(.fm2t-kid):not(.fm2t-merge):not(.fm2t-msvg){pointer-events:auto;}`;
 const NODE_W = 200;
 // The chip for a path that has no condition yet. Clicking it opens the step the path leaves, where the condition is typed.
