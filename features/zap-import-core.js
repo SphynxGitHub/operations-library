@@ -224,7 +224,7 @@ export function buildFlow(zap, resId, byId) {
       const next = list[i + 1] || after || null;
       const children = kids.get(String(st.stepId)) || [];
       if (st.role === 'paths') {
-        children.forEach((p) => add(st, p, 'condition', describeCriteria(mappingValue(p, 'filter_criteria'), byId)));
+        children.forEach((p) => add(st, p, 'condition', String(p.title || '').trim() || describeCriteria(mappingValue(p, 'filter_criteria'), byId)));   // the tag on a path is the path's own name
         children.forEach((p) => walk([p], null));
       } else if (st.role === 'path') {
         if (children.length) { add(st, children[0], 'next', ''); walk(children, null); }
@@ -255,10 +255,10 @@ export function buildFlow(zap, resId, byId) {
   return out;
 }
 
-// A filter ("Only continue if ...") and the step that splits a Zap into paths are not steps of the work: they are conditions on the way
-// from one step to the next. They get no card. The step before them leads straight to what comes after, and the condition rides on
-// that line (a path's own condition rides on the line to the path's first card).
-export const isBuiltInStep = (s) => !!s && (s.role === 'filter' || s.role === 'paths');
+// A filter ("Only continue if ..."), the step that splits a Zap into paths and each path's own "Branching" step are not steps of the work:
+// they are conditions on the way from one step to the next. They get no card. The step before them leads straight to what comes after,
+// and the condition rides on that line (a path's tag is the path's name, as named in Zapier).
+export const isBuiltInStep = (s) => !!s && (s.role === 'filter' || s.role === 'paths' || s.role === 'path');
 
 export function withoutBuiltInSteps(zap, flow, resId) {
   const skipped = new Set((zap.steps || []).filter(isBuiltInStep).map((s) => String(s.stepId)));
