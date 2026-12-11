@@ -1225,25 +1225,11 @@ function tailEl(body, sid) {
   const chip = body.querySelector(`[data-mtail$="|${sid}"]`);
   return (chip && chip.firstElementChild) || body.querySelector(`[data-fm2="step"][data-step="${esc2}"]`);
 }
-// Saves width: a path whose own steps are narrower than what hangs below it (a wide fork further down) is not centred over that fork,
-// which left a wide empty band between it and the path beside it. It keeps to the left edge of its space instead. Only paths inside a
-// fork are moved; the first step of a workflow stays centred.
-function compactTree() {
-  const nodes = [...document.querySelectorAll('#fm2-map .fm2t-node')].filter((n) => n.parentElement && n.parentElement.classList.contains('fm2t-kid'));
-  nodes.forEach((n) => { n.style.alignItems = ''; n.parentElement.style.alignItems = ''; });
-  nodes.forEach((n) => {
-    const card = n.firstElementChild; if (!card) return;
-    if (n.getBoundingClientRect().width > card.getBoundingClientRect().width + 60) { n.style.alignItems = 'flex-start'; n.parentElement.style.alignItems = 'flex-start'; }
-  });
-}
 function drawCurves() {
-  compactTree();
   const kidsEls = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
   const plans = kidsEls.map((k) => {
     const kr = k.getBoundingClientRect(); if (!kr.width) return null;
-    // the lines leave from the middle of the step above (which is not always the middle of the row of paths under it)
-    const above = k.parentElement && k.parentElement.firstElementChild; const ar = above ? above.getBoundingClientRect() : null;
-    const x0 = ar && ar.width ? ar.left + ar.width / 2 - kr.left : kr.width / 2;
+    const x0 = kr.width / 2;
     const ends = [...k.children].filter((c) => c.classList.contains('fm2t-kid')).map((c) => { const t = (c.firstElementChild || c).getBoundingClientRect(); return { x: t.left + t.width / 2 - kr.left, y: Math.max(8, t.top - kr.top) }; });
     return { k, x0, ends };
   }).filter(Boolean);
