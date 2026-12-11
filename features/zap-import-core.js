@@ -382,6 +382,7 @@ export function mergeIntoExisting(oldRes, newRes) {
   const tailOf = (id) => String(id).slice(String(id).lastIndexOf('-') + 1);
   const nextOf = new Map(newRes.steps.map((n) => [n.id, ((n.logic && n.logic.out) || []).map((l) => tailOf(l.targetId))]));
   const skipsAhead = (ns, l) => {
+    if (!String(l.targetId).startsWith(`${oldRes.id}-`)) return false;   // a line to another resource (a tag out, a hand-off) is never touched
     const t = tailOf(l.targetId);
     const direct = nextOf.get(ns.id) || [];
     if (!nextOf.has(t) || !direct.length || direct.includes(t)) return false;
