@@ -53,8 +53,12 @@ function stableStringify(v) {
 
 const baseApp = (app) => String(app || '').split('@')[0];
 
+// Zapier gives some apps only a number. These are the ones known by name.
+const APP_NAMES = { App115533: 'Wealthbox' };
+
 function cleanAppName(app) {
   const b = baseApp(app).replace(/CLIAPI|API$/g, '').replace(/V\d+$/, '');
+  if (APP_NAMES[b]) return APP_NAMES[b];
   return b ? b.replace(/([A-Z])/g, ' $1').trim() : 'System';
 }
 
