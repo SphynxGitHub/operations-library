@@ -1228,7 +1228,34 @@ function tailEl(body, sid) {
   const chip = body.querySelector(`[data-mtail$="|${sid}"]`);
   return (chip && chip.firstElementChild) || body.querySelector(`[data-fm2="step"][data-step="${esc2}"]`);
 }
+// Saves width: the paths of a fork are packed like a tree. Each path moves toward the ones before it until the nearest boxes (at the same
+// height) are a gap apart, so a short path sits beside the long path next to it instead of beside the widest thing hanging under it.
+// Every pass starts from the plain layout. Paths inside a fork are packed first, so the fork above them measures the packed result.
+const PACK_BOXES = '[data-fm2="step"], [data-fm2="cond-edit"], [data-fm2="add-link"], [style*="width:200px"]';
+function packForks() {
+  const GAP = 32, CLEAR = 24;
+  const rows = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
+  rows.forEach((row) => [...row.children].forEach((k) => { if (k.classList && k.classList.contains('fm2t-kid')) k.style.marginLeft = ''; }));
+  const boxes = (k) => [...k.querySelectorAll(PACK_BOXES)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 20 && r.height > 0);
+  rows.reverse().forEach((row) => {
+    const kids = [...row.children].filter((c) => c.classList && c.classList.contains('fm2t-kid'));
+    if (kids.length < 2) return;
+    let placed = boxes(kids[0]);
+    for (let i = 1; i < kids.length; i++) {
+      let cur = boxes(kids[i]);
+      if (!cur.length || !placed.length) { placed = placed.concat(cur); continue; }
+      let shift = Infinity;
+      for (const c of cur) for (const p of placed) if (p.top < c.bottom + CLEAR && p.bottom > c.top - CLEAR) shift = Math.min(shift, c.left - p.right - GAP);
+      if (shift !== Infinity && shift > 0) {
+        kids[i].style.marginLeft = `-${Math.round(shift)}px`;
+        cur = cur.map((r) => ({ left: r.left - shift, right: r.right - shift, top: r.top, bottom: r.bottom }));
+      }
+      placed = placed.concat(cur);
+    }
+  });
+}
 function drawCurves() {
+  packForks();
   const kidsEls = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
   const plans = kidsEls.map((k) => {
     const kr = k.getBoundingClientRect(); if (!kr.width) return null;
