@@ -660,7 +660,7 @@ function placeItemPop() {
 // The head of a route in the tree: its name centred, with Collapse / Expand on a route that continues from another.
 function treeHead(r, nested, folded) {
   const on = isSel(r, null);
-  return `<div id="fm2-route-${esc(r.wf.id)}-${esc(r.res.id)}" style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:4px;">
+  return `<div id="fm2-route-${esc(r.wf.id)}-${esc(r.res.id)}" style="scroll-margin-top:110px;display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:4px;">
     <div role="button" tabindex="0" data-fm2="route" data-wf="${esc(r.wf.id)}" data-res="${esc(r.res.id)}" style="cursor:pointer;max-width:240px;text-align:center;padding:4px 10px;border-radius:8px;${on ? 'background:rgba(56,189,248,0.18);' : ''}">
       <div style="font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere;color:${nested ? '#0a4f4a' : 'var(--text-main)'};">${esc(resName(r.res))}</div>
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
@@ -677,7 +677,7 @@ function routeFrame(r, ctx, nested = false) {
 }
 
 function workflowBlock(stage, w, view) {
-  const head = `<div id="fm2-wf-${esc(w.wf.id)}" style="display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;"><div style="position:sticky;left:12px;display:flex;align-items:center;gap:12px;">
+  const head = `<div id="fm2-wf-${esc(w.wf.id)}" style="position:sticky;top:44px;z-index:6;display:flex;align-items:center;gap:12px;min-height:44px;margin:8px 0 14px;padding:0 12px;border-radius:8px;background:#e1f1ef;color:#0a4f4a;"><div style="position:sticky;left:12px;display:flex;align-items:center;gap:12px;">
       <span style="font-size:14px;font-weight:700;">${esc(w.wf.name || 'Workflow')}</span>
       <span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#ffffff;">${w.routes.length} ${w.routes.length === 1 ? 'route' : 'routes'}</span>
       <button type="button" data-fm2="add-route" data-wf="${esc(w.wf.id)}" style="min-height:32px;border:0;background:transparent;color:#0a4f4a;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;">+ Add route</button></div></div>`;
@@ -801,7 +801,8 @@ function mapHtml(model) {
   const list = S.stage === '__all' ? model.stageList : model.stageList.filter((sg) => String(sg.stage.id) === String(S.stage));
   if (S.view === 'timeline') return timelineBar(list) + views().timelineHtml(list, { wide: S.tlWide });
   if (S.view === 'lanes') return views().lanesHtml(list);
-  const html = list.map((sg) => `<div style="display:flex;align-items:center;min-height:44px;margin:18px 0 8px;padding:0 12px;border-radius:8px;background:#14212b;color:#ffffff;font-size:14px;font-weight:700;"><span style="position:sticky;left:12px;">${esc(sg.stage.name)}</span></div>` + sg.workflows.map((w) => workflowBlock(sg.stage, w, S.view)).join('')).join('');
+  // The stage header stays at the top of the map until the next stage starts, and the workflow header stays under it until the next workflow.
+  const html = list.map((sg) => `<div><div style="position:sticky;top:0;z-index:7;display:flex;align-items:center;box-sizing:border-box;height:44px;margin:18px 0 8px;padding:0 12px;border-radius:8px;background:#14212b;color:#ffffff;font-size:14px;font-weight:700;"><span style="position:sticky;left:12px;">${esc(sg.stage.name)}</span></div>` + sg.workflows.map((w) => `<div>${workflowBlock(sg.stage, w, S.view)}</div>`).join('') + `</div>`).join('');
   return html || `<div style="margin-top:24px;font-size:12px;">Nothing to show here yet.</div>`;
 }
 
