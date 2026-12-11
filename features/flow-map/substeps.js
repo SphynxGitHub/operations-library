@@ -1,10 +1,10 @@
 // Sub-steps: the flow INSIDE a step, typed by hand (for a code block: what the script does, in order). Saved on the step as plain text
-// (step.subText), one sub-step per line, two spaces to nest, "?" starts a decision and its indented lines are its branches:
+// (step.subText), one sub-step per line, two spaces to nest, "?" starts a condition (shown as a yellow tag) and its indented lines are the steps that run under it:
 //   Read the booking from the trigger
 //   Look up the contact by email
-//   ? Contact found
+//   ? If the contact is found
 //     Update the contact
-//   ? Contact not found
+//   ? If the contact is not found
 //     Create the contact
 //   Return the contact id
 // The map card shows a small arrow on its bottom edge to open and close them.
@@ -19,12 +19,8 @@ export function parseSub(text) {
     if (t[0] === '?') { q = true; t = t.slice(1).trim(); }
     rows.push({ depth, q, text: t, n: 0 });
   });
-  // a line under a decision is one of its branches (a label); everything else is numbered in order
-  rows.forEach((r, i) => {
-    const up = (() => { for (let j = i - 1; j >= 0; j--) if (rows[j].depth < r.depth) return rows[j]; return null; })();
-    r.branch = !!(up && up.q);
-    if (!r.branch && !r.q) r.n = ++n; else if (r.q) r.n = ++n;
-  });
+  // a "?" line is a condition (the filter): it is flagged in yellow and not numbered. The indented lines under it are ordinary steps.
+  rows.forEach((r) => { r.branch = false; if (!r.q) r.n = ++n; });
   return rows;
 }
 
@@ -35,8 +31,8 @@ export function subCardHtml(route, st, open, ICON) {
   const rows = parseSub(st.subText), n = rows.filter((r) => !r.branch).length;
   if (!n) return '';
   const list = rows.map((r) => `<div style="margin-left:${r.depth * 12}px;display:flex;gap:6px;align-items:flex-start;padding:2px 0;">${
-    r.branch ? `<span style="padding:0 6px;border-radius:5px;background:#fdf0d5;color:#5c3b00;font-size:10px;font-weight:700;">${esc(r.text)}</span>`
-      : `<span style="flex:0 0 auto;min-width:16px;text-align:center;border-radius:99px;background:#e0eefa;color:#1f6fb5;font-size:10px;font-weight:800;">${r.n}</span><span style="${r.q ? 'font-style:italic;' : ''}">${r.q ? '? ' : ''}${esc(r.text)}</span>`}</div>`).join('');
+    r.q ? `<span style="padding:1px 6px;border-radius:5px;background:#fdf0d5;color:#5c3b00;font-size:10px;font-weight:700;">${esc(r.text)}</span>`
+      : `<span style="flex:0 0 auto;min-width:16px;text-align:center;border-radius:99px;background:#e0eefa;color:#1f6fb5;font-size:10px;font-weight:800;">${r.n}</span><span>${esc(r.text)}</span>`}</div>`).join('');
   return `${open ? `<div style="margin-top:6px;padding:6px 4px 2px 8px;border-left:2px solid #b7c3cc;font-size:11px;line-height:14px;color:#14212b;">${list}</div>` : ''}
     <button type="button" data-fm2="sub-toggle" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the ${n} sub-steps" title="${open ? 'Hide' : 'Show'} the ${n} sub-steps"
       style="margin:6px -10px -7px;width:calc(100% + 20px);display:flex;align-items:center;justify-content:center;gap:4px;padding:2px 0;border:0;border-top:1px dashed #b7c3cc;border-radius:0 0 7px 7px;background:#f3f6f9;color:#4a5a68;font:inherit;font-size:10px;font-weight:700;cursor:pointer;">${ICON(open ? 'chevron-up' : 'chevron-down', 12)} ${n} sub-step${n === 1 ? '' : 's'}</button>`;
@@ -45,8 +41,8 @@ export function subCardHtml(route, st, open, ICON) {
 // the editor in the step panel
 export function subEditorHtml(res, st, { ICON, FIELD, SEC, LBL }) {
   return `<div style="${SEC}">Sub-steps (the flow inside this step)</div>
-    <textarea data-fm2="sub-text" data-res="${esc(res.id)}" data-step="${esc(st.id)}" rows="5" aria-label="Sub-steps" placeholder="One per line. Indent two spaces to nest.&#10;Look up the contact by email&#10;? Contact found&#10;  Update the contact&#10;? Contact not found&#10;  Create the contact" style="${FIELD}font-family:ui-monospace,Menlo,monospace;font-size:12px;resize:vertical;">${esc(st.subText || '')}</textarea>
-    <div style="${LBL}">Start a line with ? for a decision, then indent its branches. Shown on the card with an arrow on its bottom edge.</div>`;
+    <textarea data-fm2="sub-text" data-res="${esc(res.id)}" data-step="${esc(st.id)}" rows="5" aria-label="Sub-steps" placeholder="One per line. Indent two spaces to nest.&#10;Look up the contact by email&#10;? If the contact is found&#10;  Update the contact&#10;? If the contact is not found&#10;  Create the contact" style="${FIELD}font-family:ui-monospace,Menlo,monospace;font-size:12px;resize:vertical;">${esc(st.subText || '')}</textarea>
+    <div style="${LBL}">Start a line with ? for a condition (shown in yellow), then indent the steps that run under it. Shown on the card with an arrow on its bottom edge.</div>`;
 }
 
 // Tab indents the line(s) under the cursor or selection by two spaces, Shift+Tab takes two off, Enter keeps the indent (and nests
