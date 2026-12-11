@@ -1,6 +1,22 @@
 {
-  "updatedAt": "2026-12-10T16:37:16Z",
+  "updatedAt": "2026-12-11T09:30:00Z",
   "items": [
+    {
+      "app": "Zapier",
+      "kind": "pricing",
+      "date": "2026-12-01",
+      "summary": "Zapier MCP tool calls are free (0 tasks) until 12 p.m. ET on January 5, 2027; after that each successful call counts as 1 task from the shared task pool, which matters when sizing a plan for AI-assistant automations.",
+      "sourceUrl": "https://zapier.com/pricing.md",
+      "checkedAt": "2026-12-11"
+    },
+    {
+      "app": "DocuSign",
+      "kind": "feature",
+      "date": "2026-11-16",
+      "summary": "The December eSignature 26.4 release adds faster field placement for senders (alignment guides, copy to all pages), extra signer actions in the Agreement Template Builder, templates from more file types, and Quick Edit on by default for some accounts; rollout timing varies by feature.",
+      "sourceUrl": "https://community.docusign.com/product-updates/docusign-esignature-26-4-00-00-release-notes-december-2026-27998",
+      "checkedAt": "2026-12-11"
+    },
     {
       "app": "Claude",
       "kind": "feature",
