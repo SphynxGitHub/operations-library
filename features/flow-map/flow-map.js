@@ -1238,10 +1238,19 @@ function tailEl(body, sid) {
 // height) are a gap apart, so a short path sits beside the long path next to it instead of beside the widest thing hanging under it.
 // Every pass starts from the plain layout. Paths inside a fork are packed first, so the fork above them measures the packed result.
 const PACK_BOXES = '[data-fm2="step"], [data-fm2="cond-edit"], [data-fm2="add-link"], [style*="width:200px"], [data-fm2="route"], [data-fm2="fold"], [style*="margin-bottom:4px"] > *';
+// Measuring every fork takes seconds on a big map, so the result is kept: while the map has the same shape (the same forks with the same
+// text, size and frame setting) the saved shifts are applied straight away. Selecting a step, or any change that only restyles, does not remeasure.
+let _packCache = { sig: '', shifts: [] };
 function packForks() {
   const GAP = 32, CLEAR = 24;
   const rows = [...document.querySelectorAll('#fm2-map .fm2t-kids')];
-  rows.forEach((row) => [...row.children].forEach((k) => { if (k.classList && k.classList.contains('fm2t-kid')) k.style.marginLeft = ''; }));
+  const kidsOf = (row) => [...row.children].filter((c) => c.classList && c.classList.contains('fm2t-kid'));
+  const mapEl = document.getElementById('fm2-map');
+  const sig = `${rows.length}|${rows.map((r) => r.children.length).join('.')}|${mapEl ? mapEl.textContent.length : 0}|${S.shape}|${S.showFrames ? 1 : 0}|${S.showData ? 1 : 0}|${S.showNames ? 1 : 0}|${S.showWho ? 1 : 0}|${S.showAssets ? 1 : 0}|${S.stage}|${S.view}`;
+  rows.forEach((row) => kidsOf(row).forEach((k) => { if (k.style.marginLeft) k.style.marginLeft = ''; }));
+  if (_packCache.sig === sig) { _packCache.shifts.forEach(([ri, ki, px]) => { const k = kidsOf(rows[ri])[ki]; if (k) k.style.marginLeft = `-${px}px`; }); return; }
+  const shifts = [];
+  const index = new Map(rows.map((r, i) => [r, i]));
   const boxes = (k) => [...k.querySelectorAll(PACK_BOXES)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 20 && r.width <= 340 && r.height > 0);   // route headers and fold buttons count as boxes too   // cards and chips only, not the wide wrappers around a whole route
   rows.reverse().forEach((row) => {
     const kids = [...row.children].filter((c) => c.classList && c.classList.contains('fm2t-kid'));
@@ -1254,11 +1263,13 @@ function packForks() {
       for (const c of cur) for (const p of placed) if (p.top < c.bottom + CLEAR && p.bottom > c.top - CLEAR) shift = Math.min(shift, c.left - p.right - GAP);
       if (shift !== Infinity && shift > 0) {
         kids[i].style.marginLeft = `-${Math.round(shift)}px`;
+        shifts.push([index.get(row), i, Math.round(shift)]);
         cur = cur.map((r) => ({ left: r.left - shift, right: r.right - shift, top: r.top, bottom: r.bottom }));
       }
       placed = placed.concat(cur);
     }
   });
+  _packCache = { sig, shifts };
 }
 function drawCurves() {
   packForks();
@@ -1325,6 +1336,7 @@ function drawCurves() {
   });
 }
 
+let _panelKey = '';
 function draw() {
   _same = null;
   try { const dm = S.follow ? dataModel(project()) : null; const fe = dm && dm.catalog.find((x) => x.id === S.follow); _followKeys = fe ? stepKeysOf(dm, fe) : null; if (fe && _followKeys) (project().resources || []).forEach((r) => (r.steps || []).forEach((x) => { if (x && !x.isArchived && tagsWithRefs(x).has(fe.name)) _followKeys.add(`${r.id}|${x.id}`); })); _followName = fe ? fe.name : ''; } catch (e) { _followKeys = null; }
@@ -1343,6 +1355,11 @@ function draw() {
   }
   const mapScroll = root.querySelector('#fm2-map');
   const top = mapScroll ? mapScroll.scrollTop : 0;
+  // the side panel keeps its place when the same step is still open (a choice made in it must not throw it back to the top)
+  const panelOld = root.querySelector('#fm2-panel');
+  const panelKey = JSON.stringify(S.sel || null);
+  const panelTop = panelOld && _panelKey === panelKey ? panelOld.scrollTop : 0;
+  _panelKey = panelKey;
   const leftPos = mapScroll ? mapScroll.scrollLeft : 0;
   const dlgOld = root.querySelector('[data-fm2="manage-bg"] [role="dialog"], [data-fm2="tl-time-bg"] [role="dialog"]'); const dlgTop = dlgOld ? dlgOld.scrollTop : 0;   // an open editor keeps its place when it redraws
   const stageBtn = ([id, label]) => `<button type="button" data-fm2="stage" data-stage="${esc(id)}" style="${BTN}${String(S.stage) === id ? BTN_ON : ''}">${esc(label)}</button>`;
@@ -1371,6 +1388,7 @@ function draw() {
     model.problems.length && `<div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.16);font-size:12px;"><b>Some data did not line up:</b><br>${model.problems.slice(0, 5).map(esc).join('<br>')}${model.problems.length > 5 ? `<br>and ${model.problems.length - 5} more` : ''}</div>`].filter(Boolean).join('');
   root.innerHTML = shell(`<div id="fm2-mapbody"${S.view === 'steps' && S.stage !== '__overview' && S.shape !== 'auto' ? ' style="width:max-content;min-width:100%;"' : ''}>${mapHtml(model)}</div>`, panelHtml(model), `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${stageBtns}<span style="flex:1"></span>${viewBtns}</div><div role="group" aria-label="Map tools" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">${searchBox}${shapeSel.replace('margin-left:8px;', '')}${followSel}${optMenu}<span style="flex:1"></span>${printBtn.replace('margin-left:8px;', '')}${manageBtn.replace('margin-left:8px;', '')}${planBtn}</div>${banners}`);
   const m2 = root.querySelector('#fm2-map'); if (m2) { m2.scrollTop = top; m2.scrollLeft = leftPos; }
+  const p2 = root.querySelector('#fm2-panel'); if (p2 && panelTop) p2.scrollTop = panelTop;
   if (S.tlTiming && S.view === 'timeline') { root.insertAdjacentHTML('beforeend', timingHtml()); const dg = root.querySelector('[data-fm2="tl-time-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
   if (S.manage) { root.insertAdjacentHTML('beforeend', manageHtml(model)); const dg = root.querySelector('[data-fm2="manage-bg"] [role="dialog"]'); if (dg && dlgOld) dg.scrollTop = dlgTop; }
   if (S.place) {
