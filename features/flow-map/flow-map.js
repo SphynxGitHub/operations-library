@@ -1521,10 +1521,11 @@ async function ungroup(resId, stepId) {
   _same = null;
 }
 
-function crossLinks(res, st) {
+function crossLinks(res, st, wfId) {
   const d = project();
   const out = [];
   effOutKeep(st, res).forEach((l) => {
+    if (wfId !== undefined && l.onlyWf && String(l.onlyWf) !== String(wfId)) return;   // a link kept for another workflow is not a link here
     const ref = String(l.targetId);
     const k = OL()._refSplitIdx(ref);
     const rid = ref.substring(0, k), sid = ref.substring(k + 1);
@@ -1554,7 +1555,7 @@ async function addLinks(resId, stepIds, targetResId, wfId, entryId, viewId, opts
   const ref = `${target.id}-${first.id}`;
   const wf = (d.workflows || []).find((w) => String(w.id) === String(wfId));
   if (!wf) throw new Error(`Could not add the link: workflow ${wfId} was not found.`);
-  const todo = sts.filter((st) => !effOutKeep(st, res).some((l) => String(l.targetId) === ref));
+  const todo = sts.filter((st) => !effOutKeep(st, res).some((l) => String(l.targetId) === ref && (!l.onlyWf || String(l.onlyWf) === String(wf.id))));
   if (!todo.length) throw new Error(sts.length === 1 ? 'This step already continues to that resource.' : 'These steps already continue to that resource.');
   const snap = todo.map((st) => ({ st, logic: st.logic ? JSON.parse(JSON.stringify(st.logic)) : null, noAuto: st.noAutoNext }));
   const beforeIds = (wf.resourceIds || []).slice();
@@ -2029,7 +2030,7 @@ function pickerResults() {
     const ids = (S.picker.stepIds && S.picker.stepIds.length ? S.picker.stepIds : [S.picker.stepId]).map(String);
     const sts = cr ? ids.map((id) => (cr.steps || []).find((x) => String(x.id) === id)).filter(Boolean) : [];
     // a resource counts as linked only when EVERY end step of the path already continues into it; the ones that do not are added
-    const per = sts.map((x) => new Set(crossLinks(cr, x).map((c) => String(c.res && c.res.id))));
+    const per = sts.map((x) => new Set(crossLinks(cr, x, S.picker.wfId).map((c) => String(c.res && c.res.id))));
     if (per.length) linked = new Set([...per[0]].filter((id) => per.every((set) => set.has(id))));
     partial = new Map(); (d.resources || []).forEach((r) => { const n = per.filter((set) => set.has(String(r.id))).length; if (n && n < per.length) partial.set(String(r.id), n); });
     pathTotal = per.length;
