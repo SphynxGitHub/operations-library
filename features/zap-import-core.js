@@ -415,7 +415,11 @@ export function mergeIntoExisting(oldRes, newRes) {
       assignees: os.assignees && os.assignees.length ? os.assignees : ns.assignees,
       links: os.links || [],
       datapoints: os.datapoints || [],
-      logic: { in: [], out: [...ns.logic.out, ...hand] },
+      // A name you gave a path or filter on the map stays, as long as Zapier's own wording for it has not changed since.
+      logic: { in: [], out: [...ns.logic.out.map((l) => {
+        const o = (os.logic && os.logic.out ? os.logic.out : []).find((x) => x._auto && x.ruleEdited && canon(tailOf(x.targetId)) === canon(tailOf(l.targetId)) && String(x.autoRule || '') === String(l.rule || ''));
+        return o ? { ...l, rule: o.rule, type: o.type, types: o.types, ruleEdited: true, autoRule: String(l.rule || '') } : l;
+      }), ...hand] },
     };
   });
   merged.steps = merged.steps.filter(Boolean);

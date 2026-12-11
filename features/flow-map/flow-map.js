@@ -1724,6 +1724,11 @@ async function setLinkRule(resId, stepId, targetId, rule) {
   if (!link) throw new Error('Could not save the condition: that link was not found on this step.');
   const text = String(rule || '').trim();
   out.forEach((l) => { delete l._implicit; });
+  // A line the import drew keeps the wording the import gave it, so a re-import can tell a rename of yours from Zapier's own wording.
+  if (link._auto) {
+    if (link.autoRule === undefined) link.autoRule = String(link.rule || '');
+    if (text === link.autoRule) delete link.ruleEdited; else link.ruleEdited = true;
+  }
   link.rule = text;
   link.type = text ? 'condition' : 'next';
   link.types = text ? ['condition'] : ['next'];
