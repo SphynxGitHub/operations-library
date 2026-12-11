@@ -381,6 +381,8 @@ export function mergeIntoExisting(oldRes, newRes) {
   // left over from an older import, not drawn by hand: the Zap is one flow there. It is dropped instead of being kept for ever.
   const tailOf = (id) => String(id).slice(String(id).lastIndexOf('-') + 1);
   const nextOf = new Map(newRes.steps.map((n) => [n.id, ((n.logic && n.logic.out) || []).map((l) => tailOf(l.targetId))]));
+  // A saved line that is an exact copy (same target, type and wording) of a line the import makes itself is a duplicate, not hand work.
+  const copyOfAuto = (ns, l) => (ns.logic.out || []).some((a2) => tailOf(a2.targetId) === tailOf(l.targetId) && String(a2.type) === String(l.type) && String(a2.rule || '') === String(l.rule || ''));
   const skipsAhead = (ns, l) => {
     if (!String(l.targetId).startsWith(`${oldRes.id}-`)) return false;   // a line to another resource (a tag out, a hand-off) is never touched
     const t = tailOf(l.targetId);
@@ -401,7 +403,7 @@ export function mergeIntoExisting(oldRes, newRes) {
     const oldNext = oldList[oldList.indexOf(os) + 1];
     const addedByMap = (l) => !os.noAutoNext && ns.logic.out.length === 0 && oldNext && String(l.targetId) === `${oldRes.id}-${oldNext.id}`
       && (l.types || [l.type]).join() === 'next' && !String(l.rule || '').trim();
-    const hand = (os.logic && os.logic.out ? os.logic.out : []).filter((l) => l.targetId && !l._auto && !addedByMap(l) && !skipsAhead(ns, l));
+    const hand = (os.logic && os.logic.out ? os.logic.out : []).filter((l) => l.targetId && !l._auto && !addedByMap(l) && !skipsAhead(ns, l) && !copyOfAuto(ns, l));
     return {
       ...os,                                               // everything a person set on the step that the import does not own: its combined-card group, position, change stamps...
       ...ns,
