@@ -120,6 +120,8 @@ export function routeTree(res, showArchived = false, hidden = null) {
   const tree = buildListTree(rows, {
     effOut: (st, r) => effOutKeep(st, r),
     refSplit: (t) => OL()._refSplitIdx(t),
+    // the paths of a step that comes from a Zap stay in the order Zapier has them (left to right), not with the ones that hand off last
+    rank: (n, e) => (n.step && n.step.zap && n.edges.length > 1 ? n.edges.indexOf(e) : 0),
   });
   tree.alwaysRuns = (k) => !!(tree.info.get(k) && tree.info.get(k).step.alwaysRuns);
   return tree;
