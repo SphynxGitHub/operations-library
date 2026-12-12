@@ -1,6 +1,14 @@
 {
-  "updatedAt": "2026-12-11T09:30:00Z",
+  "updatedAt": "2026-12-12T09:30:00Z",
   "items": [
+    {
+      "app": "Advyzon",
+      "kind": "feature",
+      "date": "2026-12-12",
+      "summary": "Advyzon added a native financial planning module (cash-flow and goals-based approaches) inside its all-in-one platform, connected to its portfolio management and CRM data, which could reduce the need for a separate planning tool. Exact launch day not given; reported in Kitces' December 2026 AdvisorTech roundup.",
+      "sourceUrl": "https://www.kitces.com/blog/claudes-new-personal-finance-tool-is-an-ai-financial-dashboard-not-a-financial-advisor-for-now-and-more-of-the-latest-in-financial-advisortech-december-2026/",
+      "checkedAt": "2026-12-12"
+    },
     {
       "app": "Zapier",
       "kind": "pricing",
