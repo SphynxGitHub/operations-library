@@ -18,6 +18,7 @@
 
 import { getCurrentRound } from './requests.js';
 import { isTaskClosed } from './work-status.js';
+import { markSystemChange } from './task-history.js';
 import { TESTABLE_TYPES, isReadyForTesting, assigneeForRole, pickTemplates, DEFAULT_TEST_TEMPLATES, itemTestStatus, runsForItem } from './testing.js';
 import { requestResourceIds } from './request-pricing.js';
 
@@ -211,7 +212,7 @@ export function updateRoundStates(client, ctx) {
         } else if (st && st.status === 'ready_to_notify' && !complete) {
             // testing was reopened (a failed step, or a new request in the round): withdraw the notification
             const task = pd.clientTasks.find((t) => t.id === st.notifyTaskId);
-            if (task && !isTaskClosed(task, closed)) { task.status = closed[0]; task.cancelledAt = ctx.now; task.completedAt = ''; }
+            if (task && !isTaskClosed(task, closed)) { task.status = closed[0]; task.cancelledAt = ctx.now; task.completedAt = ''; markSystemChange(task, 'status', 'Testing was reopened, so the client notification was withdrawn'); }
             delete pd.roundStates[key];
             result.cancelled.push(key);
         }

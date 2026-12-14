@@ -1,5 +1,6 @@
 import { esc, uid, state, db, updateAndSync, loadFullClient, switchClient, getBusinessScopedClients } from '../../core/data.js';
 import { creatorLabel } from '../../core/task-creator.js';
+import { markSystemChange } from '../../core/task-history.js';
 import { nextAvailableDayKey, taskEstimatedHours, memberDayHours, dailyLoadHours, taskDaySlots, taskRemainingSlots, workdayGoneHours } from '../../core/scheduling.js';
 import { findRequestForTask } from '../../core/request-links.js';
 import { requestIdsForTask, taskAppliesToRequest, linksForTask, addLink, removeLink, removeResourceFromLink } from '../../core/task-links.js';
@@ -1153,6 +1154,7 @@ OL.handleTaskCompletionCascade = function(client, task, previousStatus) {
             const d = new Date(task.completedAt);
             d.setDate(d.getDate() + Number(other.dueRelativeTo.offsetDays || 0));
             other.dueDate = nextAvailableDayKey(other, d.toISOString().slice(0, 10));   // never on a day the assignee is off
+            markSystemChange(other, 'dueDate', `Set when "${task.title || task.name || 'a task'}" was completed`);
         }
     });
 };
@@ -2714,6 +2716,8 @@ OL.renderInContextTaskModal = function(client, task) {
                     </div>
 
                     ${OL.renderTaskTimeLogHTML ? OL.renderTaskTimeLogHTML(task) : ''}
+
+                    ${OL.taskHistoryHtml ? OL.taskHistoryHtml(task, (OL.getSystemStatuses() || []).filter(s => s.isClosed).map(s => s.name)) : ''}
 
                     ${task.timeAuditNote ? `
                         <div style="margin-bottom: 20px; padding:10px; background:rgba(251, 191, 36, 0.08); border:1px solid #fbbf24; border-radius:6px;" class="tiny">

@@ -9,6 +9,7 @@ import { stampChangedResources } from './change-stamps.js';
 import { BLOB_FIELDS, splitBlobs } from './resource-blobs.js';
 import { merge3 } from './merge3.js';
 import { stampNewTasks } from './task-creator.js';
+import { recordTaskChanges } from './task-history.js';
 
 const SESSION_START = new Date().toISOString();
 
@@ -447,6 +448,8 @@ function persistNow() {
                     if (base) {
                         const savedIds = new Set((JSON.parse(base).project_data?.clientTasks || []).map((t) => String(t?.id)));
                         stampNewTasks(client.projectData?.clientTasks, savedIds, getCurrentUserName(), new Date().toISOString(), SESSION_START);
+                        // Record who changed a task's status, due date, assignee or title (see core/task-history.js).
+                        recordTaskChanges(client.projectData?.clientTasks, JSON.parse(base).project_data?.clientTasks, getCurrentUserName(), new Date().toISOString());
                     }
                 } catch (creatorErr) {
                     console.error('Could not record who created a new task:', creatorErr);

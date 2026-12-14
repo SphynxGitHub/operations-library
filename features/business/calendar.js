@@ -3,6 +3,7 @@ import { meetingHoursForDay, queuedTaskHoursForDay, loadTierFor, memberDayHours,
 import { isGenericAssignee } from '../../core/task-assignees.js';
 import { loadWorkload, loadAllMeetings, loadAllTasks } from '../../core/workload.js';
 import { planRollovers } from '../../core/rebalance.js';
+import { markSystemChange } from '../../core/task-history.js';
 import { applyNewProjectRoles } from '../../core/default-roles.js';
 import { getOlSettings } from '../../core/ol-settings.js';
 import { MEETING_CATEGORIES, eventBillableFromRules, syncEventBillableFromRules } from '../../core/billable.js';
@@ -808,6 +809,7 @@ OL.rollOverFullDays = async function(opts = {}) {
                     if (!t) return;
                     t.autoRolls = [...(t.autoRolls || []), { from: m.oldDueDate, to: m.newDueDate, at: new Date().toISOString() }].slice(-5);
                     t.dueDate = m.newDueDate;
+                    markSystemChange(t, 'dueDate', 'That day reached the daily limit');
                     if (m.newSlots.length > 1) t.workSlots = m.newSlots; else delete t.workSlots;
                 });
             }, clientId);

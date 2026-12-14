@@ -24,6 +24,7 @@
 // Templates (the steps to test) live in the master registry as testTemplates.
 
 import { getCurrentRound } from './requests.js';
+import { markSystemChange } from './task-history.js';
 import { requestResourceIds } from './request-pricing.js';
 import { isMaintenanceClient } from './maintenance.js';
 import { taskAppliesToRequest } from './task-links.js';
@@ -307,10 +308,10 @@ export function updateTestRuns(client, ctx) {
         const task = pd.clientTasks.find((t) => t.id === run.testTaskId);
         if (status === 'passed') {
             if (!run.passedAt) { run.passedAt = now; result.passed.push(run.id); }
-            if (task && !isTaskClosed(task, closed)) { task.status = closedName; task.completedAt = now; }
+            if (task && !isTaskClosed(task, closed)) { task.status = closedName; task.completedAt = now; markSystemChange(task, 'status', 'Every test step passed'); }
         } else {
             if (run.passedAt) run.passedAt = '';
-            if (task && isTaskClosed(task, closed)) { task.status = 'Pending Sphynx Action'; task.completedAt = ''; result.reopened.push(run.id); }
+            if (task && isTaskClosed(task, closed)) { task.status = 'Pending Sphynx Action'; task.completedAt = ''; markSystemChange(task, 'status', 'A test step failed again'); result.reopened.push(run.id); }
         }
     });
 
