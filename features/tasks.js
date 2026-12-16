@@ -5,12 +5,37 @@ import { requestIdsForTask, addLink } from '../core/task-links.js';
 // ---- recent meetings tag (top of the project task list) ----
 // Calendar events linked to this project that happened in the last 30 days, shown as dates beside the other header tags.
 const MEETING_LOOKBACK_DAYS = 30;
+// The task list header is rebuilt every time the page redraws (every save and sync). The tags are drawn straight from
+// the last result so they never blank out and flash; the database is asked again at most once a minute per project.
+const meetingPillCache = {};   // clientId -> { recent, next, at }
+const MEETING_PILL_REFRESH_MS = 60000;
+function paintPill(host, st) {
+    if (!host || !st) return;
+    if (host.dataset.sig === st.sig) return;             // already showing exactly this
+    host.dataset.sig = st.sig;
+    host.style.display = st.show ? 'flex' : 'none';
+    host.style.color = st.color || 'var(--accent)';
+    host.title = st.title || '';
+    host.innerHTML = st.html || '';
+    if (window.lucide) lucide.createIcons();
+}
 OL.recentMeetingsPillHtml = function (client) {
     if (!client?.id) return '';
-    setTimeout(() => { OL.fillRecentMeetingsPill(client.id); OL.fillNextMeetingPill(client.id); }, 0);
+    const cached = meetingPillCache[client.id] || {};
+    const fresh = cached.at && Date.now() - cached.at < MEETING_PILL_REFRESH_MS;
+    setTimeout(() => {
+        // Put the last known result back at once, then ask again only if it is old.
+        paintPill(document.getElementById('recent-meetings-pill'), cached.recent);
+        paintPill(document.getElementById('next-meeting-pill'), cached.next);
+        if (window.lucide) lucide.createIcons();
+        if (!fresh) { OL.fillRecentMeetingsPill(client.id); OL.fillNextMeetingPill(client.id); }
+    }, 0);
     const cid = esc(String(client.id));
-    return `<div id="recent-meetings-pill" class="pill tiny soft" title="Open these meetings in the calendar" onclick="OL.openCalendarForProject('${cid}','past')" style="display:none;font-weight:bold;align-items:center;gap:6px;cursor:pointer;"></div>
-        <div id="next-meeting-pill" class="pill tiny soft" title="Open upcoming meetings in the calendar" onclick="OL.openCalendarForProject('${cid}','upcoming')" style="display:none;font-weight:bold;align-items:center;gap:6px;cursor:pointer;"></div>`;
+    const initial = (st) => st && st.show
+        ? `display:flex;color:${st.color || 'var(--accent)'};` : 'display:none;';
+    const inner = (st) => (st && st.show ? st.html : '');
+    return `<div id="recent-meetings-pill" data-sig="${cached.recent ? esc(cached.recent.sig) : ''}" class="pill tiny soft" title="${esc(cached.recent?.title || 'Open these meetings in the calendar')}" onclick="OL.openCalendarForProject('${cid}','past')" style="${initial(cached.recent)}font-weight:bold;align-items:center;gap:6px;cursor:pointer;">${inner(cached.recent)}</div>
+        <div id="next-meeting-pill" data-sig="${cached.next ? esc(cached.next.sig) : ''}" class="pill tiny soft" title="${esc(cached.next?.title || 'Open upcoming meetings in the calendar')}" onclick="OL.openCalendarForProject('${cid}','upcoming')" style="${initial(cached.next)}font-weight:bold;align-items:center;gap:6px;cursor:pointer;">${inner(cached.next)}</div>`;
 };
 // The next meeting linked to this project, as "Next meeting in 3 days". Hidden when none is on the calendar.
 OL.fillNextMeetingPill = async function (clientId) {
@@ -20,24 +45,24 @@ OL.fillNextMeetingPill = async function (clientId) {
         .eq('linked_client_id', clientId).gt('start', new Date().toISOString()).order('start', { ascending: true }).limit(1);
     const host = document.getElementById('next-meeting-pill');
     if (!host) return;
+    const slot = (meetingPillCache[clientId] = meetingPillCache[clientId] || {});
     if (error) {
-        host.style.display = 'flex'; host.style.color = '#f87171';
-        host.innerHTML = '<i data-lucide="alert-triangle" style="width:14px;height:14px;"></i> Next meeting could not be loaded';
-        host.title = error.message;
-        if (window.lucide) lucide.createIcons();
+        const st = { sig: 'err:' + error.message, show: true, color: '#f87171', title: error.message, html: '<i data-lucide="alert-triangle" style="width:14px;height:14px;"></i> Next meeting could not be loaded' };
+        slot.next = st; paintPill(host, st);
         throw new Error(`Could not load the next meeting: ${error.message}`);
     }
     const next = (data || [])[0];
-    if (!next) { host.style.display = 'none'; return; }
+    slot.at = Date.now();
+    if (!next) { slot.next = { sig: 'none', show: false }; paintPill(host, slot.next); return; }
     const start = new Date(next.start);
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const startDay = new Date(start); startDay.setHours(0, 0, 0, 0);
     const days = Math.round((startDay - today) / 86400000);
     const when = days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
-    host.style.display = 'flex'; host.style.color = 'var(--accent)';
-    host.title = `${start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${next.title || 'Meeting'}`;
-    host.innerHTML = `<i data-lucide="calendar-clock" style="width:14px;height:14px;"></i> Next meeting ${when} (${esc(start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))})`;
-    if (window.lucide) lucide.createIcons();
+    const title = `${start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${next.title || 'Meeting'}`;
+    const html = `<i data-lucide="calendar-clock" style="width:14px;height:14px;"></i> Next meeting ${when} (${esc(start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))})`;
+    slot.next = { sig: title + '|' + html, show: true, title, html };
+    paintPill(host, slot.next);
 };
 OL.fillRecentMeetingsPill = async function (clientId) {
     const el = document.getElementById('recent-meetings-pill');
@@ -48,23 +73,22 @@ OL.fillRecentMeetingsPill = async function (clientId) {
         .eq('linked_client_id', clientId).gte('start', since.toISOString()).lte('start', now.toISOString()).order('start', { ascending: false }).limit(20);
     const host = document.getElementById('recent-meetings-pill');
     if (!host) return;                                   // the page changed while this loaded
-    host.style.display = 'flex';
+    const slot = (meetingPillCache[clientId] = meetingPillCache[clientId] || {});
     if (error) {
-        host.style.color = '#f87171';
-        host.innerHTML = '<i data-lucide="alert-triangle" style="width:14px;height:14px;"></i> Meetings could not be loaded';
-        host.title = error.message;
-        if (window.lucide) lucide.createIcons();
+        const st = { sig: 'err:' + error.message, show: true, color: '#f87171', title: error.message, html: '<i data-lucide="alert-triangle" style="width:14px;height:14px;"></i> Meetings could not be loaded' };
+        slot.recent = st; paintPill(host, st);
         throw new Error(`Could not load recent meetings: ${error.message}`);
     }
     const rows = data || [];
-    if (!rows.length) { host.style.display = 'none'; return; }
+    slot.at = Date.now();
+    if (!rows.length) { slot.recent = { sig: 'none', show: false }; paintPill(host, slot.recent); return; }
     const day = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const shown = rows.slice(0, 4).map((r) => day(r.start));
     const more = rows.length > 4 ? ` +${rows.length - 4} more` : '';
-    host.style.color = 'var(--accent)';
-    host.title = `Meetings in the last ${MEETING_LOOKBACK_DAYS} days:\n` + rows.map((r) => `${day(r.start)}: ${r.title || 'Meeting'}`).join('\n');
-    host.innerHTML = `<i data-lucide="calendar-check" style="width:14px;height:14px;"></i> Met ${esc(shown.join(', '))}${more}`;
-    if (window.lucide) lucide.createIcons();
+    const title = `Meetings in the last ${MEETING_LOOKBACK_DAYS} days:\n` + rows.map((r) => `${day(r.start)}: ${r.title || 'Meeting'}`).join('\n');
+    const html = `<i data-lucide="calendar-check" style="width:14px;height:14px;"></i> Met ${esc(shown.join(', '))}${more}`;
+    slot.recent = { sig: title + '|' + html, show: true, title, html };
+    paintPill(host, slot.recent);
 };
 
 
