@@ -482,10 +482,11 @@ OL.tuckParts = function(list) {
     const idx = buildParentIndex(live);
     const isEventKind = (r) => /event|schedul|calendar|booking/i.test(String(r.type || ''));
     live.forEach(r => {
-        if (!isEmailKind(r) || tucked.has(String(r.id))) return;
+        if (!(isEmailKind(r) || isFormKind(r)) || tucked.has(String(r.id))) return;
         // the form or event first, then whatever else links to it (a Zap, a campaign): an email always sits under something that uses it
         const ps = idx.parentsOf.get(String(r.id)) || [];
-        const par = ps.find(p => isFormKind(p) || isEventKind(p)) || ps[0];
+        // a booking form belongs to an event only; any other form stays its own card
+        const par = isFormKind(r) ? ps.find(isEventKind) : (ps.find(p => isFormKind(p) || isEventKind(p)) || ps[0]);
         if (!par) return;
         // a form that is itself tucked into an event has no card of its own, so its emails go inside the event
         const host = String(tuckParent(par.id) && parents.has(tuckParent(par.id)) ? tuckParent(par.id) : par.id);
