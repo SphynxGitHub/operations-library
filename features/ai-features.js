@@ -620,7 +620,7 @@ OL.aiClientToolsHtml = function (client) {
 };
 OL.aiHistoryButtonHtml = function (clientId, taskId) {
     if (featureMode('history') !== 'suggest') return '';
-    return `<button class="btn tiny soft" onclick="OL.aiHistoryDraft('${esc(clientId)}','${esc(String(taskId))}')" style="display:inline-flex;gap:5px;align-items:center;">${icon('history', 12)}History entry</button>`;
+    return `<button class="btn tiny soft" onclick="OL.aiHistoryDraft('${esc(clientId)}','${esc(String(taskId))}', this)" style="display:inline-flex;gap:5px;align-items:center;">${icon('history', 12)}History entry</button>`;
 };
 
 const scopeText = (c) => ((c?.projectData?.scopingSheets || []).flatMap((s) => s?.lineItems || [])).slice(0, 80)
@@ -803,17 +803,28 @@ OL.aiHowToCopy = function () {
     navigator.clipboard?.writeText(text).then(() => alert('Copied.'), () => prompt('Copy this:', text));
 };
 
-OL.aiHistoryDraft = async function (clientId, taskId) {
-    const c = clientOf(clientId); const t = (c?.projectData?.clientTasks || []).find((x) => String(x.id) === String(taskId)); if (!t) return;
-    const comments = (t.comments || []).slice(-15).map((x) => stripHtml(x.text || x.html || ''));
-    const r = await runAi('history_entry', { task: { title: t.title || t.name, description: t.description || '' }, comments }, { clientId, sourceKind: 'task', sourceId: String(taskId) });
-    if (!r.ok || r.shadow) { alert(NO_AI(r)); return; }
-    const entry = String(r.result?.entry || '').slice(0, 800);
-    if (!entry) { alert('The AI did not return an entry.'); return; }
-    const final = prompt('Edit the history entry, then press OK to save it on the resource:', entry);
-    const logId = await logSuggestion({ clientId, sourceKind: 'task', sourceId: String(taskId), type: 'note', quote: entry, targetKind: 'resource', targetId: t.resourceId, confidence: r.result?.confidence, secretsRemoved: r.secretsRemoved });
-    if (final === null || !final.trim()) { if (logId) recordOutcome(logId, 'dismissed', { decidedBy: getCurrentUserName?.() }); return; }
-    const res = await saveNote({ clientId, taskId: String(taskId), resourceId: t.resourceId || null, author: getCurrentUserName?.(), type: 'system', visibility: 'team', body: final.trim(), sourceKind: 'history_draft', sourceId: String(taskId) });
-    if (logId) recordOutcome(logId, res.note ? (final.trim() === entry ? 'accepted' : 'edited') : 'dismissed', { decidedBy: getCurrentUserName?.() });
-    alert(res.note ? (t.resourceId ? 'Saved on the resource.' : 'Saved on the task (it has no linked resource).') : 'Notes could not be saved right now.');
+OL.aiHistoryDraft = async function (clientId, taskId, btnEl) {
+    const c = clientOf(clientId); const t = (c?.projectData?.clientTasks || []).find((x) => String(x.id) === String(taskId));
+    if (!t) { const m = 'Could not find this task. Reload the page and try again.'; alert(m); throw new Error(m); }
+    const btn = btnEl || null; const label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Drafting...'; }
+    try {
+        const comments = (t.comments || []).slice(-15).map((x) => stripHtml(x.text || x.html || ''));
+        const r = await runAi('history_entry', { task: { title: t.title || t.name, description: t.description || '' }, comments }, { clientId, sourceKind: 'task', sourceId: String(taskId) });
+        if (!r.ok || r.shadow) { alert(NO_AI(r)); throw new Error('History entry: AI did not return a draft.'); }
+        const entry = String(r.result?.entry || '').slice(0, 800);
+        if (!entry) { const m = 'The AI did not return an entry.'; alert(m); throw new Error(m); }
+        const final = prompt('Edit the history entry, then press OK to save it on the resource:', entry);
+        const logId = await logSuggestion({ clientId, sourceKind: 'task', sourceId: String(taskId), type: 'note', quote: entry, targetKind: 'resource', targetId: t.resourceId, confidence: r.result?.confidence, secretsRemoved: r.secretsRemoved });
+        if (final === null || !final.trim()) { if (logId) recordOutcome(logId, 'dismissed', { decidedBy: getCurrentUserName?.() }); return; }
+        const res = await saveNote({ clientId, taskId: String(taskId), resourceId: t.resourceId || null, author: getCurrentUserName?.(), type: 'system', visibility: 'team', body: final.trim(), sourceKind: 'history_draft', sourceId: String(taskId) });
+        if (logId) recordOutcome(logId, res.note ? (final.trim() === entry ? 'accepted' : 'edited') : 'dismissed', { decidedBy: getCurrentUserName?.() });
+        if (!res.note) { const m = 'The history note could not be saved.'; alert(m); throw new Error(m); }
+        alert(t.resourceId ? 'Saved on the resource.' : 'Saved on the task (it has no linked resource).');
+    } catch (e) {
+        if (!/^History entry: AI|did not return an entry|could not be saved/.test(e.message)) alert(`History entry failed: ${e.message}`);
+        throw e;
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = label; if (window.lucide) lucide.createIcons(); }
+    }
 };

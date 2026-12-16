@@ -63,7 +63,7 @@ function recentRowHtml(client, t) {
     return `
     <div style="display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);">
         <i data-lucide="circle-check" style="width:15px;height:15px;color:#299764;flex:none;"></i>
-        <div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;overflow-wrap:anywhere;">${esc(titleOf(t))}</div>
+        <div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;overflow-wrap:anywhere;cursor:pointer;" title="Open this task" onclick="OL.openTaskInContext('${esc(client.id)}','${esc(String(t.id))}')">${esc(titleOf(t))}</div>
             <div class="tiny muted">Closed ${esc(dayLabel(t.completedAt) || 'recently')}${t.assignee ? ` · ${esc(t.assignee)}` : ''}</div></div>
         ${state_}
         <button class="btn tiny soft" onclick="OL.crAddFollowUp('${esc(client.id)}','${esc(String(t.id))}')" style="display:inline-flex;gap:5px;align-items:center;"><i data-lucide="plus" style="width:12px;height:12px;"></i>Add follow-up task</button>
