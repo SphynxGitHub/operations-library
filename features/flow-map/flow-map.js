@@ -2921,11 +2921,14 @@ export function openFlowMap2() {
   ['keyup', 'mouseup', 'focusin'].forEach((t) => root.addEventListener(t, (ev) => { if (S.mode === 'plan') planUI.onCursor(ev); }));
   document.body.appendChild(root);
   placeRoot();
-  const onResize = () => { placeRoot(); try { drawCurves(); } catch (e) { /* redrawn on the next change */ } };
+  // A ResizeObserver always reports once as soon as it starts watching; that report is skipped (draw() has just drawn the lines), and a
+  // burst of resizes is drawn once per frame, since each redraw of the lines measures the whole map.
+  let rafId = 0;
+  const onResize = () => { if (rafId) return; rafId = requestAnimationFrame(() => { rafId = 0; placeRoot(); try { drawCurves(); } catch (e) { /* redrawn on the next change */ } }); };
   window.addEventListener('resize', onResize);
   let ro = null;
   const sb = document.querySelector('.sidebar');
-  if (sb && typeof window.ResizeObserver === 'function') { ro = new window.ResizeObserver(onResize); ro.observe(sb); }   // the sidebar collapses and expands
+  if (sb && typeof window.ResizeObserver === 'function') { let first = true; ro = new window.ResizeObserver(() => { if (first) { first = false; return; } onResize(); }); ro.observe(sb); }   // the sidebar collapses and expands
   _watch = { onResize, ro };
   S.open = true; S.error = ''; S.notice = ''; S.picker = null; S.mode = 'map';
   draw();
@@ -2939,6 +2942,14 @@ let _dismissed = false;
 const wantsOld = () => { try { return sessionStorage.getItem(PREF_OLD) === '1'; } catch (e) { return _oldNow; } };
 let _oldNow = false;
 function useNewMap() { _oldNow = false; _dismissed = false; try { sessionStorage.removeItem(PREF_OLD); } catch (e) { /* the map still opens this time */ } openFlowMap2(); }
+// The old map is not drawn while the new map is about to open over it: drawing it first cost several seconds (with the browser frozen) on
+// a big project, all hidden behind the new map. Its draw is kept here and run only if the new map is closed or switched off.
+let _pendingOld = null;
+const willAutoOpen = () => !wantsOld() && !_dismissed && /visualizer/.test(window.location.hash || '');
+function drawPendingOld() {
+  const run = _pendingOld; _pendingOld = null;
+  if (run) run();
+}
 function fm2AutoOpen() { if (!wantsOld() && !_dismissed && /visualizer/.test(window.location.hash || '')) openFlowMap2(); }
 // However the map page gets drawn (the sidebar link, a project tab, a refresh), drawing the old map also opens the new one on top, so
 // the default does not depend on which route handler ran. The wrappers are put on as soon as the old map's functions exist.
@@ -2947,7 +2958,15 @@ function installAutoOpen() {
   const wrap = (holder, key) => {
     const f = holder && holder[key];
     if (typeof f !== 'function' || f._fm2Auto) return typeof f === 'function';
-    const w = function (...args) { const r = f.apply(this, args); try { fm2AutoOpen(); } catch (e) { console.error('New map did not open by default:', e); } return r; };
+    const w = function (...args) {
+      if (willAutoOpen()) {
+        _pendingOld = () => f.apply(this, args);
+        if (window.OL) window.OL.currentRenderer = w;   // saves refresh this page through here, which only keeps the new map open
+        try { fm2AutoOpen(); } catch (e) { _pendingOld = null; console.error('New map did not open by default:', e); return f.apply(this, args); }
+        return undefined;
+      }
+      const r = f.apply(this, args); try { fm2AutoOpen(); } catch (e) { console.error('New map did not open by default:', e); } return r;
+    };
     w._fm2Auto = true; holder[key] = w; return true;
   };
   const timer = setInterval(() => {
@@ -2965,6 +2984,9 @@ export function closeFlowMap2() {
   window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); _drag = null;
   if (_watch) { window.removeEventListener('resize', _watch.onResize); if (_watch.ro) _watch.ro.disconnect(); _watch = null; }
   S.open = false;
+  // closed on purpose (Close map, Old map): now the old map page underneath is needed. Leaving the page needs nothing.
+  if (/visualizer/.test(window.location.hash || '')) drawPendingOld();
+  else _pendingOld = null;
 }
 
 window.OL = window.OL || {};
