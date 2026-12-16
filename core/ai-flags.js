@@ -16,7 +16,7 @@ export const AI_FEATURES = [
     { key: 'howto',         label: 'How-to guides',              help: 'Drafts the client how-to guide and onboarding / offboarding templates after testing passes.', shadow: false },
     { key: 'ask_notes',     label: 'Ask anything (notes search)', help: 'Search all notes by question, and optionally have the AI answer from the best matches with the notes cited.', shadow: false },
     { key: 'app_intel',     label: 'App update features',        help: 'Reads an app update saved to intel and suggests Features and Automation Capabilities to add to the app.', shadow: false },
-    { key: 'history',       label: 'Resource history entries',   help: 'Drafts a history entry for the resource when a task closes.', shadow: false },
+    { key: 'history',       label: 'Resource history entries',   help: 'Writes a history entry on the task's resource automatically when a task closes (a Key changes note signed AI draft); the History entry button on Recently closed tasks still works.', shadow: false },
 ];
 export const AI_FEATURE_KEYS = AI_FEATURES.map((f) => f.key);
 

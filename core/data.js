@@ -87,7 +87,7 @@ export const state = {
 // persist() previously only logged failures to console — invisible unless
 // you happened to have DevTools open. This surfaces the same failures as
 // an on-screen toast so a broken save is never silent again.
-function showSyncErrorToast(message) {
+export function showSyncErrorToast(message) {
     if (typeof document === 'undefined') return;
     let el = document.getElementById('ol-sync-error-toast');
     if (!el) {
@@ -449,7 +449,10 @@ function persistNow() {
                         const savedIds = new Set((JSON.parse(base).project_data?.clientTasks || []).map((t) => String(t?.id)));
                         stampNewTasks(client.projectData?.clientTasks, savedIds, getCurrentUserName(), new Date().toISOString(), SESSION_START);
                         // Record who changed a task's status, due date, assignee or title (see core/task-history.js).
-                        recordTaskChanges(client.projectData?.clientTasks, JSON.parse(base).project_data?.clientTasks, getCurrentUserName(), new Date().toISOString());
+                        const changeStamp = new Date().toISOString();
+                        recordTaskChanges(client.projectData?.clientTasks, JSON.parse(base).project_data?.clientTasks, getCurrentUserName(), changeStamp);
+                        // A task that just closed gets an automatic history entry on its resource (when the AI history feature is on).
+                        try { window.OL?.queueClosedTaskHistory?.(activeId, client.projectData?.clientTasks, changeStamp); } catch (histErr) { console.error('Could not queue the automatic history entry:', histErr); }
                     }
                 } catch (creatorErr) {
                     console.error('Could not record who created a new task:', creatorErr);

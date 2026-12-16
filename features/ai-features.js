@@ -8,7 +8,7 @@
 //   4 Suggested asks  before / after scoping, learning from the suggestion log (OL.openSuggestedAsks)
 //   5 How-to guides   (OL.openHowTo)           6 Resource history at task close (OL.aiHistoryDraft)
 
-import { esc, state, db, uid, updateAndSync, getCurrentUserName } from '../core/data.js';
+import { esc, state, db, uid, updateAndSync, getCurrentUserName, showSyncErrorToast } from '../core/data.js';
 import { isAdmin } from '../core/auth.js';
 import { isTaskClosed } from '../core/work-status.js';
 import { AI_FEATURES, aiModes } from '../core/ai-flags.js';
@@ -17,6 +17,7 @@ import { runAi, featureMode } from '../core/ai-client.js';
 import { parseRecapItems, checkActionItems, detectScopeNarrowing } from '../core/recap-items.js';
 import { cleanEmailBody, quoteExists } from '../core/email-clean.js';
 import { saveNote } from '../core/captures.js';
+import { linksForTask } from '../core/task-links.js';
 import { logSuggestion, logManual, recordOutcome, accuracyFor } from '../core/suggestion-log.js';
 import { scrubSecrets } from '../core/secret-scrub.js';
 import { shadowCoverage } from '../core/ai-compare.js';
@@ -803,6 +804,43 @@ OL.aiHowToCopy = function () {
     navigator.clipboard?.writeText(text).then(() => alert('Copied.'), () => prompt('Copy this:', text));
 };
 
+// The resource a task's history entry belongs on: the one set on the task, else the first resource it is linked to.
+function historyResourceId(t) {
+    if (t.resourceId) return String(t.resourceId);
+    const ids = (linksForTask(t) || []).flatMap((l) => l.resourceIds || []);
+    return ids.length ? String(ids[0]) : null;
+}
+async function draftHistoryEntry(clientId, t) {
+    const comments = (t.comments || []).slice(-15).map((x) => stripHtml(x.text || x.html || ''));
+    const r = await runAi('history_entry', { task: { title: t.title || t.name, description: t.description || '' }, comments }, { clientId, sourceKind: 'task', sourceId: String(t.id) });
+    if (!r.ok || r.shadow) throw new Error(NO_AI(r));
+    const entry = String(r.result?.entry || '').slice(0, 800).trim();
+    if (!entry) throw new Error('The AI did not return an entry.');
+    return { entry, r };
+}
+// Called after every save with the project's tasks: tasks that closed in this save get an automatic entry.
+const autoHistoryDone = new Set();
+OL.queueClosedTaskHistory = function (clientId, tasks, stamp) {
+    if (featureMode('history') !== 'suggest' || !Array.isArray(tasks)) return;
+    const names = (OL.getSystemStatuses ? OL.getSystemStatuses() : []).filter((s) => s.isClosed).map((s) => s.name);
+    tasks.forEach((t) => {
+        const closedNow = (t.history || []).some((h) => h.at === stamp && h.field === 'status' && names.includes(h.to) && !names.includes(h.from));
+        const key = `${clientId}:${t.id}:${stamp}`;
+        if (!closedNow || autoHistoryDone.has(key)) return;
+        autoHistoryDone.add(key);
+        setTimeout(() => { OL.autoHistoryEntry(clientId, t.id).catch((e) => showSyncErrorToast(e.message)); }, 1500);
+    });
+};
+OL.autoHistoryEntry = async function (clientId, taskId) {
+    const c = clientOf(clientId); const t = (c?.projectData?.clientTasks || []).find((x) => String(x.id) === String(taskId));
+    if (!t) throw new Error('Automatic history entry: the closed task could not be found.');
+    const resourceId = historyResourceId(t);
+    if (!resourceId) return;                                   // nothing to attach it to, and a task-only note is not shown anywhere
+    let drafted;
+    try { drafted = await draftHistoryEntry(clientId, t); } catch (e) { throw new Error(`Automatic history entry for "${t.title || t.name}" could not be drafted: ${e.message}`); }
+    const res = await saveNote({ clientId, taskId: String(taskId), resourceId, author: 'AI draft', type: 'system', visibility: 'team', body: drafted.entry, sourceKind: 'history_auto', sourceId: String(taskId) });
+    if (!res.note) throw new Error(`Automatic history entry for "${t.title || t.name}" could not be saved.`);
+};
 OL.aiHistoryDraft = async function (clientId, taskId, btnEl) {
     const c = clientOf(clientId); const t = (c?.projectData?.clientTasks || []).find((x) => String(x.id) === String(taskId));
     if (!t) { const m = 'Could not find this task. Reload the page and try again.'; alert(m); throw new Error(m); }
@@ -815,12 +853,12 @@ OL.aiHistoryDraft = async function (clientId, taskId, btnEl) {
         const entry = String(r.result?.entry || '').slice(0, 800);
         if (!entry) { const m = 'The AI did not return an entry.'; alert(m); throw new Error(m); }
         const final = prompt('Edit the history entry, then press OK to save it on the resource:', entry);
-        const logId = await logSuggestion({ clientId, sourceKind: 'task', sourceId: String(taskId), type: 'note', quote: entry, targetKind: 'resource', targetId: t.resourceId, confidence: r.result?.confidence, secretsRemoved: r.secretsRemoved });
+        const logId = await logSuggestion({ clientId, sourceKind: 'task', sourceId: String(taskId), type: 'note', quote: entry, targetKind: 'resource', targetId: historyResourceId(t), confidence: r.result?.confidence, secretsRemoved: r.secretsRemoved });
         if (final === null || !final.trim()) { if (logId) recordOutcome(logId, 'dismissed', { decidedBy: getCurrentUserName?.() }); return; }
-        const res = await saveNote({ clientId, taskId: String(taskId), resourceId: t.resourceId || null, author: getCurrentUserName?.(), type: 'system', visibility: 'team', body: final.trim(), sourceKind: 'history_draft', sourceId: String(taskId) });
+        const res = await saveNote({ clientId, taskId: String(taskId), resourceId: historyResourceId(t), author: getCurrentUserName?.(), type: 'system', visibility: 'team', body: final.trim(), sourceKind: 'history_draft', sourceId: String(taskId) });
         if (logId) recordOutcome(logId, res.note ? (final.trim() === entry ? 'accepted' : 'edited') : 'dismissed', { decidedBy: getCurrentUserName?.() });
         if (!res.note) { const m = 'The history note could not be saved.'; alert(m); throw new Error(m); }
-        alert(t.resourceId ? 'Saved on the resource.' : 'Saved on the task (it has no linked resource).');
+        alert(historyResourceId(t) ? 'Saved on the resource.' : 'Saved on the task (it has no linked resource).');
     } catch (e) {
         if (!/^History entry: AI|did not return an entry|could not be saved/.test(e.message)) alert(`History entry failed: ${e.message}`);
         throw e;
