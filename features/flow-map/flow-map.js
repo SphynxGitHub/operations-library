@@ -1416,7 +1416,7 @@ const SCROLL_CSS = `#fm2-map::-webkit-scrollbar{width:14px;height:14px}#fm2-map:
 function headerHtml() {
   return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);">
       ${ICON('map', 16)}<div style="font-size:14px;font-weight:800;">New map</div><span style="flex:1"></span>
-      <button type="button" data-fm2="old-map" title="Go back to the old map for this visit. The new map opens by default next time." style="${BTN}">${ICON('history', 13)} Old map</button>
+      ${oldMapOff() ? '' : `<button type="button" data-fm2="old-map" title="Go back to the old map for this visit. The new map opens by default next time." style="${BTN}">${ICON('history', 13)} Old map</button>`}
       <button type="button" data-fm2="close" style="${BTN}">${ICON('x', 13)} Close map</button></div>`;
 }
 
@@ -2438,7 +2438,10 @@ function onClick(ev) {
   const kind = el.dataset.fm2;
   if (S.optMenu && !['opt-menu', 'show-toggle', 'merge-repeats', 'group-versions'].includes(kind)) S.optMenu = false;
   if (S.printMenu && kind !== 'print-menu' && kind !== 'print-go') S.printMenu = false;   // export-map closes it too
-  if (kind === 'close') { _dismissed = true; return closeFlowMap2(); }
+  if (kind === 'close') {
+    if (oldMapOff()) { closeFlowMap2(); window.location.hash = '#/client-dashboard/' + window.state.activeClientId; return; }   // no old map to fall back to
+    _dismissed = true; return closeFlowMap2();
+  }
   if (kind === 'plan-enter') { S.mode = 'plan'; S.picker = null; S.sel = null; S.notice = ''; return draw(); }
   if (kind === 'plan-exit') { S.mode = 'map'; return draw(); }
   if (kind.startsWith('plan-') && planUI.onClick(kind, el)) return;
@@ -2939,7 +2942,10 @@ export function openFlowMap2() {
 const PREF_OLD = 'fv_use_old_map';
 try { localStorage.removeItem(PREF_OLD); } catch (e) { /* nothing was saved */ }
 let _dismissed = false;
-const wantsOld = () => { try { return sessionStorage.getItem(PREF_OLD) === '1'; } catch (e) { return _oldNow; } };
+// Projects where the old map is switched off entirely: only the new map is available there (the old one is too heavy to draw).
+const NO_OLD_MAP_CLIENTS = ['c-1767926894241'];   // Mason LLC
+const oldMapOff = () => { const id = window.state && window.state.activeClientId; return !!id && NO_OLD_MAP_CLIENTS.includes(id); };
+const wantsOld = () => { if (oldMapOff()) return false; try { return sessionStorage.getItem(PREF_OLD) === '1'; } catch (e) { return _oldNow; } };
 let _oldNow = false;
 function useNewMap() { _oldNow = false; _dismissed = false; try { sessionStorage.removeItem(PREF_OLD); } catch (e) { /* the map still opens this time */ } openFlowMap2(); }
 // The old map is not drawn while the new map is about to open over it: drawing it first cost several seconds (with the browser frozen) on
@@ -2948,6 +2954,7 @@ let _pendingOld = null;
 const willAutoOpen = () => !wantsOld() && !_dismissed && /visualizer/.test(window.location.hash || '');
 function drawPendingOld() {
   const run = _pendingOld; _pendingOld = null;
+  if (oldMapOff()) return;   // never drawn here; the new map is the only map
   if (run) run();
 }
 function fm2AutoOpen() { if (!wantsOld() && !_dismissed && /visualizer/.test(window.location.hash || '')) openFlowMap2(); }
