@@ -80,12 +80,32 @@ OL.toggleResFavorite = function (id, asTeam = false) {
         if (cur.has(key)) cur.delete(key); else cur.add(key);
         pd.resourceFavorites[me] = [...cur];
     });
-    if (typeof OL.syncResourceLibraryFilters === 'function') OL.syncResourceLibraryFilters();
+    repaintFavorite(key);
 };
+
+// Repaints only this resource's star and marker in place, which is instant, instead of redrawing the whole library (about a second on
+// a big project, longer on a slower machine). The full redraw is only needed when the list itself can change: while the Favorites
+// filter is on, or when this person is limited to favorites, an unstarred resource has to leave the list. That redraw is deferred
+// a moment so the star changes on screen first.
+function repaintFavorite(id) {
+    const q = (attr) => [...document.querySelectorAll(`[${attr}]`)].filter((el) => el.getAttribute(attr) === id);
+    const byId = (id2) => ((getActiveClient()?.projectData?.localResources) || []).find((r) => String(r.id) === id2);
+    const res = byId(id);
+    if (res) {
+        q('data-fav-btn').forEach((el) => { el.innerHTML = favButtonInner(res, Number(el.getAttribute('data-fav-size')) || 12); });
+        q('data-fav-mark').forEach((el) => { el.innerHTML = favMarkInner(res); });
+        if (window.lucide) window.lucide.createIcons();
+    }
+    const listCanChange = !!(state.libQuick && state.libQuick.favorites) || (typeof OL.favoritesOnlyForMe === 'function' && OL.favoritesOnlyForMe());
+    if (!res || listCanChange) setTimeout(() => { if (typeof OL.syncResourceLibraryFilters === 'function') OL.syncResourceLibraryFilters(); }, 30);
+}
 
 // The star button for a card or row (hover tools). Empty in the Master Vault, where favorites are not kept.
 OL.resFavButtonHtml = function (res, size = 12) {
     if (inVault() || !res) return '';
+    return `<span data-fav-btn="${esc(String(res.id))}" data-fav-size="${size}" style="display:contents;">${favButtonInner(res, size)}</span>`;
+};
+function favButtonInner(res, size) {
     const mine = OL.resFavSet().has(String(res.id));
     const team = OL.resIsTeamFav(res.id);
     const on = mine;
@@ -96,6 +116,9 @@ OL.resFavButtonHtml = function (res, size = 12) {
 // A small always-visible star beside the name of a favorited resource.
 OL.resFavMarkHtml = function (res) {
     if (inVault() || !res) return '';
+    return `<span data-fav-mark="${esc(String(res.id))}" style="display:contents;">${favMarkInner(res)}</span>`;
+};
+function favMarkInner(res) {
     const mine = OL.resFavSet().has(String(res.id));
     const team = OL.resIsTeamFav(res.id);
     return (mine ? `<i data-lucide="star" title="Your favorite" style="width:12px;height:12px;fill:#f59e0b;color:#f59e0b;vertical-align:-1px;margin-right:4px;"></i>` : '')
