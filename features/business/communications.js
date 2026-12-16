@@ -17,6 +17,8 @@ OL.commTabState = {
     loading: false,
     backfilling: false,
     showArchived: false,
+    feedLimit: GMAIL_FEED_LIMIT,   // grows by one page each time "Load older emails" is used
+    feedHasMore: false,
     feedLoadedOnce: false,
     // Per-link-type filter, each 'any' | 'has' | 'not' — lets you combine
     // conditions across project/resource/task/event (e.g. "has a project,
@@ -199,7 +201,7 @@ OL.renderCommFeedView = function(commsData, clients) {
             <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom: 18px; border-bottom: 1px solid var(--line); padding-bottom: 15px;">
                 <div style="display:flex; gap:10px; flex:2; min-width:220px;">
                     <i data-lucide="search" style="width:16px;height:16px;color:var(--muted); margin-top:6px;"></i>
-                    <input type="text" id="comm-search-input" class="modal-input tiny" style="flex:1; width:100%;" placeholder="Search communications..." value="${esc(OL.commTabState.query)}" oninput="const v=this.value; OL.reRenderPreservingFocus(() => { OL.commTabState.query = v; OL.renderBusinessCommunications(); });">
+                    <input type="text" id="comm-search-input" class="modal-input tiny" style="flex:1; width:100%;" placeholder="Search communications..." value="${esc(OL.commTabState.query)}" oninput="const v=this.value; OL.reRenderPreservingFocus(() => { OL.commTabState.query = v; OL.renderBusinessCommunications(); }); clearTimeout(OL._commSearchTimer); OL._commSearchTimer = setTimeout(() => { OL.commTabState.feedLimit = ${GMAIL_FEED_LIMIT}; OL.loadGmailFeed().then((ok) => { if (ok) OL.reRenderPreservingFocus(() => OL.renderBusinessCommunications()); }); }, 450);">
                 </div>
 
                 <div class="link-filter-group" style="display:flex; gap:4px; align-items:center; padding:3px; border:1px solid var(--line); border-radius:6px;">
@@ -267,6 +269,8 @@ OL.renderCommFeedView = function(commsData, clients) {
                     <div>${isConnected ? (OL.commTabState.showArchived ? 'No archived emails.' : 'No emails match these filters.') : 'Connect your Google account under Gmail Settings to stream real emails.'}</div>
                 </div>
             ` : (groupBy === 'none' ? OL.renderCommThreadRows(collapsedThreads) : OL.renderGroupedCommThreads(collapsedThreads, groupBy, subGroupBy))}
+            ${OL.commTabState.feedError ? `<div class="tiny" style="color:#ef4444;margin-top:10px;">Could not load emails: ${esc(OL.commTabState.feedError)}</div>` : ''}
+            ${OL.commTabState.feedHasMore ? `<div style="text-align:center;margin-top:14px;"><button class="btn small soft" onclick="OL.loadOlderEmails()">Load older emails</button></div>` : ''}
         </div>
     `;
 };
@@ -303,7 +307,9 @@ OL.cycleLinkFilter = function(type) {
 
 OL.setCommProjectFilter = function(clientId) {
     OL.commTabState.projectFilter = clientId || '';
+    OL.commTabState.feedLimit = GMAIL_FEED_LIMIT;
     OL.renderBusinessCommunications();
+    OL.loadGmailFeed().then((ok) => { if (!ok) alert(`Could not load this project's emails: ${OL.commTabState.feedError}`); OL.renderBusinessCommunications(); });
 };
 
 OL.renderCommThreadRows = function(threads) {
@@ -524,6 +530,7 @@ OL.getLinkedResourceLabel = function(m) {
 
 OL.toggleShowArchivedGmail = function() {
     OL.commTabState.showArchived = !OL.commTabState.showArchived;
+    OL.commTabState.feedLimit = GMAIL_FEED_LIMIT;
     OL.loadGmailFeed().then(() => OL.renderBusinessCommunications());
 };
 
@@ -664,23 +671,41 @@ OL.checkGoogleAuthReturn = function() {
 // durable store now — nothing Gmail-related lives in the big JSON state
 // blob anymore, so this doesn't bloat every save).
 OL.loadGmailFeed = async function() {
-    const { data, error } = await scopeQueryToBusinessClients(db
+    const st = OL.commTabState;
+    let query = db
         .from('gmail_messages')
         .select('id, thread_id, sender, subject, snippet, date, linked_client_id, linked_task_id, linked_resource_id, linked_request_id, linked_event_id, link_locked, archived, participants, piece_links')
-        .eq('archived', OL.commTabState.showArchived), 'linked_client_id')
+        .eq('archived', st.showArchived);
+    // A project filter or a search looks through the whole table, not just the newest page that is loaded.
+    if (st.projectFilter) query = query.eq('linked_client_id', st.projectFilter);
+    const term = String(st.query || '').trim().replace(/[,()%*\\]/g, ' ').trim();
+    if (term) query = query.or(`sender.ilike.%${term}%,subject.ilike.%${term}%,snippet.ilike.%${term}%`);
+    const { data: rows, error } = await scopeQueryToBusinessClients(query, 'linked_client_id')
         .order('date', { ascending: false })
-        .limit(GMAIL_FEED_LIMIT);
+        .limit(st.feedLimit + 1);
 
     if (error) {
         console.error('Failed to load Gmail feed:', error.message);
-        return;
+        st.feedError = error.message;
+        return false;
     }
+    st.feedError = '';
+    st.feedHasMore = (rows || []).length > st.feedLimit;
+    const data = (rows || []).slice(0, st.feedLimit);
 
     if (!state.master) state.master = {};
     if (!state.master.communications) state.master.communications = {};
     state.master.communications.threads = (data || []).filter(m => isInBusinessScope(m.linked_client_id));
 
     await OL.autoLinkGmailMessagesToTasks();
+    return true;
+};
+
+OL.loadOlderEmails = async function() {
+    OL.commTabState.feedLimit += GMAIL_FEED_LIMIT;
+    const ok = await OL.loadGmailFeed();
+    if (!ok) { OL.commTabState.feedLimit -= GMAIL_FEED_LIMIT; throw new Error(`Could not load older emails: ${OL.commTabState.feedError}`); }
+    OL.renderBusinessCommunications();
 };
 
 // True when an email subject is clearly about a task: the whole task title
