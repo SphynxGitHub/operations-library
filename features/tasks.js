@@ -8,8 +8,9 @@ const MEETING_LOOKBACK_DAYS = 30;
 OL.recentMeetingsPillHtml = function (client) {
     if (!client?.id) return '';
     setTimeout(() => { OL.fillRecentMeetingsPill(client.id); OL.fillNextMeetingPill(client.id); }, 0);
-    return `<div id="recent-meetings-pill" class="pill tiny soft" style="display:none;font-weight:bold;align-items:center;gap:6px;"></div>
-        <div id="next-meeting-pill" class="pill tiny soft" style="display:none;font-weight:bold;align-items:center;gap:6px;"></div>`;
+    const cid = esc(String(client.id));
+    return `<div id="recent-meetings-pill" class="pill tiny soft" title="Open these meetings in the calendar" onclick="OL.openCalendarForProject('${cid}','past')" style="display:none;font-weight:bold;align-items:center;gap:6px;cursor:pointer;"></div>
+        <div id="next-meeting-pill" class="pill tiny soft" title="Open upcoming meetings in the calendar" onclick="OL.openCalendarForProject('${cid}','upcoming')" style="display:none;font-weight:bold;align-items:center;gap:6px;cursor:pointer;"></div>`;
 };
 // The next meeting linked to this project, as "Next meeting in 3 days". Hidden when none is on the calendar.
 OL.fillNextMeetingPill = async function (clientId) {

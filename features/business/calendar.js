@@ -279,6 +279,22 @@ OL.setCalendarCallTypeFilter = function(value) {
     OL.renderBusinessCalendar();
 };
 
+// Opens the master calendar in list view, filtered to one project. which: 'past' or 'upcoming'.
+OL.openCalendarForProject = function(clientId, which) {
+    if (!clientId) throw new Error('Could not tell which project to show in the calendar.');
+    const st = OL.calendarState;
+    st.view = 'list';
+    localStorage.setItem('calendar_view', 'list');
+    st.clientFilter = String(clientId);
+    st.filter = which === 'past' ? 'past' : 'upcoming';
+    st.callTypeFilter = 'all';
+    st.query = '';
+    st.limit = CALENDAR_PAGE_SIZE;
+    st.loadedOnce = false;          // reload with this date filter when the calendar opens
+    if (window.location.hash === '#/business/calendar') OL.renderBusinessCalendar();
+    else window.location.hash = '#/business/calendar';
+};
+
 OL.setCalendarClientFilter = function(value) {
     OL.calendarState.clientFilter = value;
     OL.renderBusinessCalendar();
