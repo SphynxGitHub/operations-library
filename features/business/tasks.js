@@ -1446,6 +1446,7 @@ OL.renderTaskRowHTML = function(t, todayStr, enableBulkSelect = true) {
                 </span>
                 ${typeof OL.renderRequestTagHTML === 'function' ? OL.renderRequestTagHTML(t) : ''}
                 ${t.recurrence?.freq ? `<span class="pill tiny soft" title="Repeats: ${esc(OL.describeRecurrence ? OL.describeRecurrence(t.recurrence) : '')}" style="font-size:10px; display:inline-flex; align-items:center; gap:3px;"><i data-lucide="repeat" style="width:10px;height:10px;"></i></span>` : ''}
+                ${t.needsEstimate ? `<span class="pill tiny" title="A major adjustment was reopened as needing an estimate. Click to clear it once the estimate is agreed." style="font-size:10px; color:#f5b942; border:1px solid #f5b942; cursor:pointer;" onclick="event.stopPropagation(); OL.clearNeedsEstimate('${esc(String(t.clientId))}','${esc(String(t.id))}')">Needs estimate</span>` : ''}
                 ${(t.blockedBy || []).length && OL.isBlocked && OL.isBlocked(t.clientId, t) ? `<span class="pill tiny" title="Blocked — a dependency isn't finished yet" style="font-size:10px; color:#f59e0b; border:1px solid #f59e0b; display:inline-flex; align-items:center; gap:3px;"><i data-lucide="lock" style="width:10px;height:10px;"></i> Blocked</span>` : ''}
 
                 ${(t.clickupComments && t.clickupComments.length) ? `

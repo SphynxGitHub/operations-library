@@ -88,15 +88,22 @@ export function reopenSummary(f = {}) {
 }
 
 // Minor adjustments recorded on a task (task.reopens) and across the project.
-export function minorAdjustmentCounts(tasks, taskId) {
+// items: the list the item belongs to (tasks or resources); others: the other list, counted only toward the project total.
+export function minorAdjustmentCounts(items, itemId, others = []) {
     const isMinor = (e) => e && e.reason === 'minor_adjustment';
+    const count = (x) => (Array.isArray(x?.reopens) ? x.reopens : []).filter(isMinor).length;
     let task = 0, project = 0;
-    (tasks || []).forEach((t) => {
-        const n = (Array.isArray(t?.reopens) ? t.reopens : []).filter(isMinor).length;
-        project += n;
-        if (String(t?.id) === String(taskId)) task = n;
-    });
+    (items || []).forEach((t) => { const n = count(t); project += n; if (String(t?.id) === String(itemId)) task = n; });
+    (others || []).forEach((t) => { project += count(t); });
     return { task, project };
+}
+
+// Where time logged after a reopen should be counted (the buckets the tweak allowance meter reads). '' = leave as is.
+export function reopenTimeBucket(reason, billing) {
+    if (reason === 'fix_error') return 'rework';                        // we caused it: not billed, not taken from the allowance
+    if (reason === 'minor_adjustment') return 'allowance';
+    if (reason === 'major_adjustment') return billing === 'tweak_allowance' ? 'allowance' : billing === 'needs_estimate' ? 'billable' : '';
+    return '';
 }
 
 let tableOk = true;

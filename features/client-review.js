@@ -14,6 +14,7 @@ import {
     buildReview, markSent, decideItem, approveAll, followUpOwnerFor, daysSince, saveReview, loadReviews,
 } from '../core/reviews.js';
 import { saveNote } from '../core/captures.js';
+import { reopenTimeBucket } from '../core/status-moves.js';
 import { SCOPING_OUTCOMES, isPreClient } from '../core/lead-rules.js';
 
 const RECENT_DAYS = 7;
@@ -193,6 +194,14 @@ export function crAddFollowUp(clientId, taskId) {
     window.renderClientTaskManager?.();
 }
 
+// Clears the "Needs estimate" flag once the estimate has been agreed.
+export function clearNeedsEstimate(clientId, taskId) {
+    if (!taskOf(clientOf(clientId), taskId)) throw new Error('Could not find this task.');
+    if (!confirm('Clear the "Needs estimate" flag? Do this once the estimate has been agreed.')) return;
+    updateAndSync(() => { const t = taskOf(clientOf(clientId), taskId); if (!t) throw new Error('The task disappeared before it could be saved.'); delete t.needsEstimate; }, clientId);
+    window.renderClientTaskManager?.();
+}
+
 export function crReopen(clientId, taskId) {
     const client = clientOf(clientId);
     const t = taskOf(client, taskId);
@@ -217,6 +226,9 @@ function reopenTask(clientId, taskId, move) {
             ...(r.cause ? { cause: r.cause } : {}), ...(r.app ? { app: String(r.app).split('::').slice(1).join('::') } : {}),
             ...(r.what ? { what: r.what } : {}), ...(r.billing ? { billing: r.billing } : {}), ...(r.promoted ? { promoted: r.promoted } : {}) });
         if (r.reason === 'major_adjustment' && r.billing === 'needs_estimate') t.needsEstimate = true;
+        // Time logged from now on lands in the bucket the allowance meter reads (see core/time-billing.js).
+        const bucket = reopenTimeBucket(r.reason, r.billing);
+        if (bucket) t.timeBucket = bucket; else delete t.timeBucket;
     }, clientId);
     // Keep the reason with the task, and take it out of any review that is still waiting on the client.
     const billing = r.billing === 'tweak_allowance' ? ' Billing: tweak allowance.' : r.billing === 'needs_estimate' ? ' Billing: needs an estimate.' : '';
@@ -252,7 +264,7 @@ export function crDecide(clientId, reviewId, itemId, outcome) {
     // Change requested: ask what and why, move it back, and keep the reason on the task.
     OL.openBackwardMovePrompt({
         clientId, itemType: item.item_type, itemId: item.item_id, itemName: t ? titleOf(t) : `${item.item_type} ${item.item_id}`,
-        fromStatus: 'Pending client review', toStatus: 'Pending Sphynx Action', prefill: { whyCategory: 'asking_for_more' },
+        fromStatus: 'Pending client review', toStatus: 'Pending Sphynx Action', reopen: true,
         onSaved: (move) => {
             if (t) reopenTask(clientId, t.id, move);
             applyDecision(clientId, reviewId, itemId, 'change_requested');
@@ -360,5 +372,5 @@ export async function crSend() {
 window.OL = window.OL || {};
 Object.assign(window.OL, {
     clientReviewPanelHtml, loadClientReviewPanel,
-    crLeadTask, crIntroOutcome, crAddFollowUp, crReopen, crDecide, crApproveAll, crOpenSend, crTogglePick, crSetSummary, crSetOutside, crSend,
+    crLeadTask, crIntroOutcome, crAddFollowUp, crReopen, clearNeedsEstimate, crDecide, crApproveAll, crOpenSend, crTogglePick, crSetSummary, crSetOutside, crSend,
 });

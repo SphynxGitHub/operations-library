@@ -11,7 +11,7 @@ import { state, esc, updateAndSync, getCurrentUserName } from '../core/data.js';
 import { roundStatusOf } from '../core/requests.js';
 import { getRequestPriceBreakdown } from './scoping.js';
 import {
-    BUCKETS, totalsByBucket, tweakAllowanceHours, allowanceExpiry, allowanceStatus, editEntry, confirmEntry,
+    BUCKETS, BUCKET_KEYS, totalsByBucket, tweakAllowanceHours, allowanceExpiry, allowanceStatus, editEntry, confirmEntry,
     timerNeedsWelcomeBack, clampEnd, timerEntry,
 } from '../core/time-billing.js';
 
@@ -37,6 +37,7 @@ function wrapRecordEntry() {
         const entry = task?.timeLog?.[before];
         if (entry && Array.isArray(task.timeLog) && task.timeLog.length > before) {
             if (meta.bucket) entry.bucket = meta.bucket;
+            else if (task.timeBucket && BUCKET_KEYS.includes(task.timeBucket)) entry.bucket = task.timeBucket;   // set when the task was reopened
             if (meta.needsReview) { entry.needsReview = true; entry.bucket = 'needs_review'; }
         }
     };
@@ -170,6 +171,13 @@ function currentAllowance(client) {
     } catch (e) { console.warn('Tweak allowance unavailable:', e); return null; }
 }
 
+// Hours of the current round's tweak allowance: { totalHours, usedHours, leftHours, expired } or null when there is none.
+export function allowanceInfo(clientId) {
+    const a = currentAllowance(state.clients?.[clientId]);
+    if (!a) return null;
+    return { totalHours: a.hours, usedHours: a.usedMin / 60, leftHours: a.leftMin / 60, expired: !!a.expired };
+}
+
 export function allowancePillHtml(client) {
     const a = currentAllowance(client);
     if (!a) return '';
@@ -264,7 +272,7 @@ function init() {
 // The task modules finish loading after this one; wrap once they have.
 if (typeof window !== 'undefined') {
     window.OL = window.OL || {};
-    Object.assign(window.OL, { tbSetBucket, tbConfirm, tbOpenEdit, tbSaveEdit, tbWelcome, allowancePillHtml });
+    Object.assign(window.OL, { tbSetBucket, tbConfirm, tbOpenEdit, tbSaveEdit, tbWelcome, allowancePillHtml, allowanceInfo });
     init();                 // now if the task code is already loaded, and again once everything has finished loading
     setTimeout(init, 0);
 }

@@ -10,6 +10,7 @@
 //   })
 
 import { esc, getCurrentUserName, state, db } from '../core/data.js';
+import { saveNote } from '../core/captures.js';
 import { WHY_CATEGORIES, PATTERN_TAGS, buildMovePrefill, validateMove, saveMove, REOPEN_REASONS, REOPEN_BILLING, validateReopen, reopenSummary, minorAdjustmentCounts } from '../core/status-moves.js';
 
 let ctx = null;
@@ -61,15 +62,24 @@ function paintReopen() {
     } else if (f.reason === 'minor_adjustment' || f.reason === 'major_adjustment') {
         extra = field('What is changing', text('bm-what', 'what', f.what, 3, ''));
         if (f.reason === 'minor_adjustment') {
-            const c = minorAdjustmentCounts(state.clients?.[ctx.clientId]?.projectData?.clientTasks, ctx.itemId);
-            extra += `<div class="tiny muted">Minor adjustments so far: ${c.task} on this task, ${c.project} on this project. This one will be number ${c.task + 1} on the task and ${c.project + 1} on the project.</div>`;
+            const pd = state.clients?.[ctx.clientId]?.projectData || {};
+            const tasks = pd.clientTasks || [], resources = pd.resources || pd.localResources || [];
+            const isRes = ctx.itemType === 'resource';
+            const c = minorAdjustmentCounts(isRes ? resources : tasks, ctx.itemId, isRes ? tasks : resources);
+            const noun = isRes ? 'resource' : 'task';
+            extra += `<div class="tiny muted">Minor adjustments so far: ${c.task} on this ${noun}, ${c.project} on this project. This one will be number ${c.task + 1} on the ${noun} and ${c.project + 1} on the project.</div>`;
         } else {
             extra += field('Billing', `<select id="bm-billing" class="modal-input" style="width:100%;box-sizing:border-box;" onchange="OL._bmSet('billing', this.value, true)"><option value="">Choose how this is billed</option>${REOPEN_BILLING.map((b) => `<option value="${b.key}" ${f.billing === b.key ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select>`);
+            const al = window.OL?.allowanceInfo ? window.OL.allowanceInfo(ctx.clientId) : null;
+            if (al) {
+                const spent = al.expired || al.leftHours <= 0;
+                extra += `<div class="tiny ${spent ? '' : 'muted'}" style="${spent ? 'color:#f5b942;' : ''}">Tweak allowance: ${al.usedHours.toFixed(1)} of ${al.totalHours.toFixed(1)} h used${al.expired ? ' (expired)' : `, ${Math.max(0, al.leftHours).toFixed(1)} h left`}.${spent ? ' It is used up, so this change needs an estimate.' : ''}</div>`;
+            } else extra += `<div class="tiny muted">No approved round with a tweak allowance on this project yet.</div>`;
         }
     }
     const html = `
     <div class="modal-head">
-        <div class="modal-title-text"><i data-lucide="undo-2" style="width:16px;height:16px;vertical-align:sub;margin-right:6px;"></i>Reopen: ${esc(ctx.itemName || '')}</div>
+        <div class="modal-title-text"><i data-lucide="undo-2" style="width:16px;height:16px;vertical-align:sub;margin-right:6px;"></i>${ctx.itemType === 'task' ? 'Reopen' : 'Move back'}: ${esc(ctx.itemName || '')}</div>
         <button class="btn small soft" onclick="OL.closeModal()">✕</button>
     </div>
     <div class="modal-body" style="width:100%;box-sizing:border-box;">
@@ -82,7 +92,7 @@ function paintReopen() {
         <div id="bm-problems" class="tiny" style="color:#f87171;margin-top:12px;min-height:16px;"></div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
             <button class="btn soft" onclick="OL.closeModal()">Cancel</button>
-            <button class="btn primary" onclick="OL._bmSave()">Reopen and save note</button>
+            <button class="btn primary" onclick="OL._bmSave()">${ctx.itemType === 'task' ? 'Reopen' : 'Move back'} and save note</button>
         </div>
     </div>`;
     if (document.querySelector('.modal-box.modal-wide')) document.querySelector('.modal-box.modal-wide').innerHTML = html;
@@ -204,6 +214,13 @@ async function saveReopen() {
             what, whyCategory: f.reason, patternTag: '', askedBy: f.askedBy, movedBy: getCurrentUserName?.(),
         });
         if (!move) console.warn('The reopen was not recorded in the move history.');
+        // A resource has no task note of its own, so the reason is pinned to it (shown under Key changes on the resource).
+        if (ctx.itemType === 'resource') {
+            const billing = f.billing === 'tweak_allowance' ? ' Billing: tweak allowance.' : f.billing === 'needs_estimate' ? ' Billing: needs an estimate.' : '';
+            const res = await saveNote({ clientId: ctx.clientId, resourceId: String(ctx.itemId), author: getCurrentUserName?.(), type: 'system', visibility: 'team', sourceKind: 'manual',
+                body: `Moved back to ${ctx.toStatus} at the request of ${f.askedBy}: ${what}.${billing}${promoted ? ` Added to the Intel Library as a ${promoted}.` : ''}` });
+            if (!res.note) throw new Error('The reason could not be saved on the resource, so it was not moved back. Try again.');
+        }
         const done = ctx.onSaved;
         const saved = { what, why_category: f.reason, pattern_tag: '', asked_by: f.askedBy, reopen: { ...f, promoted } };
         ctx = null;

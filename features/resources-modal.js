@@ -60,6 +60,30 @@ OL._emailRoleChoices = function (client) {
     return base.concat(mine.filter(r => !base.some(b => b.id === r.id)));
 };
 
+// Changing a resource's status by hand. Moving it backward (for example Built back to In Process) asks who asked and why.
+OL.setResourceStatus = function(resourceId, name) {
+    const data = OL.getCurrentProjectData();
+    const res = data?.resources?.find(r => String(r.id) === String(resourceId));
+    if (!res) throw new Error('Could not find this resource. Reload the page and try again.');
+    const from = normalizeResourceStatus(res.status);
+    const rank = (s) => RESOURCE_STATUSES.indexOf(s);
+    const clientId = state.activeClientId;
+    if (rank(name) >= rank(from) || !clientId || typeof OL.openBackwardMovePrompt !== 'function') { OL.handleResourceSave(resourceId, 'status', name); return; }
+    OL.openBackwardMovePrompt({
+        clientId, itemType: 'resource', itemId: resourceId, itemName: res.name || 'Resource', fromStatus: from, toStatus: name, reopen: true,
+        onSaved: (move) => {
+            const r = move.reopen || {};
+            const live = OL.getCurrentProjectData()?.resources?.find(x => String(x.id) === String(resourceId));
+            if (!live) throw new Error('The resource disappeared before the change could be saved.');
+            if (!Array.isArray(live.reopens)) live.reopens = [];
+            live.reopens.push({ at: new Date().toISOString(), by: OL.getCurrentUserName?.() || '', askedBy: r.askedBy || '', reason: r.reason || '', summary: move.what || '',
+                ...(r.cause ? { cause: r.cause } : {}), ...(r.app ? { app: String(r.app).split('::').slice(1).join('::') } : {}),
+                ...(r.what ? { what: r.what } : {}), ...(r.billing ? { billing: r.billing } : {}), ...(r.promoted ? { promoted: r.promoted } : {}) });
+            OL.handleResourceSave(resourceId, 'status', name);
+        },
+    });
+};
+
 OL.openEditResourceStatusDropdown = function(event, resourceId) {
     const data = OL.getCurrentProjectData();
     const res = data?.resources?.find(r => String(r.id) === String(resourceId));
@@ -73,7 +97,7 @@ OL.openEditResourceStatusDropdown = function(event, resourceId) {
             ${RESOURCE_STATUSES.map(name => `
                 <button class="btn tiny soft"
                         style="display:flex; align-items:center; gap:8px; width:100%; text-align:left; justify-content:flex-start; padding:6px 8px; ${currentStatus === name ? 'border:1px solid var(--accent); background:rgba(var(--accent-rgb),0.1);' : ''}"
-                        onclick="OL.handleResourceSave('${resourceId}', 'status', '${esc(name)}'); OL.closePopoverDropdown();">
+                        onclick="OL.setResourceStatus('${resourceId}', '${esc(name)}'); OL.closePopoverDropdown();">
                     <span style="width:8px; height:8px; border-radius:50%; background:${RESOURCE_STATUS_COLORS[name]}; flex-shrink:0;"></span>
                     <span style="flex:1;">${esc(name)}</span>
                     ${currentStatus === name ? '<i data-lucide="check" style="width:12px;height:12px;color:var(--accent);"></i>' : ''}
