@@ -7,8 +7,36 @@ import { requestIdsForTask, addLink } from '../core/task-links.js';
 const MEETING_LOOKBACK_DAYS = 30;
 OL.recentMeetingsPillHtml = function (client) {
     if (!client?.id) return '';
-    setTimeout(() => OL.fillRecentMeetingsPill(client.id), 0);
-    return `<div id="recent-meetings-pill" class="pill tiny soft" style="display:none;font-weight:bold;align-items:center;gap:6px;"></div>`;
+    setTimeout(() => { OL.fillRecentMeetingsPill(client.id); OL.fillNextMeetingPill(client.id); }, 0);
+    return `<div id="recent-meetings-pill" class="pill tiny soft" style="display:none;font-weight:bold;align-items:center;gap:6px;"></div>
+        <div id="next-meeting-pill" class="pill tiny soft" style="display:none;font-weight:bold;align-items:center;gap:6px;"></div>`;
+};
+// The next meeting linked to this project, as "Next meeting in 3 days". Hidden when none is on the calendar.
+OL.fillNextMeetingPill = async function (clientId) {
+    const el = document.getElementById('next-meeting-pill');
+    if (!el) return;
+    const { data, error } = await db.from('calendar_events').select('id, title, start')
+        .eq('linked_client_id', clientId).gt('start', new Date().toISOString()).order('start', { ascending: true }).limit(1);
+    const host = document.getElementById('next-meeting-pill');
+    if (!host) return;
+    if (error) {
+        host.style.display = 'flex'; host.style.color = '#f87171';
+        host.innerHTML = '<i data-lucide="alert-triangle" style="width:14px;height:14px;"></i> Next meeting could not be loaded';
+        host.title = error.message;
+        if (window.lucide) lucide.createIcons();
+        throw new Error(`Could not load the next meeting: ${error.message}`);
+    }
+    const next = (data || [])[0];
+    if (!next) { host.style.display = 'none'; return; }
+    const start = new Date(next.start);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const startDay = new Date(start); startDay.setHours(0, 0, 0, 0);
+    const days = Math.round((startDay - today) / 86400000);
+    const when = days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+    host.style.display = 'flex'; host.style.color = 'var(--accent)';
+    host.title = `${start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${next.title || 'Meeting'}`;
+    host.innerHTML = `<i data-lucide="calendar-clock" style="width:14px;height:14px;"></i> Next meeting ${when} (${esc(start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))})`;
+    if (window.lucide) lucide.createIcons();
 };
 OL.fillRecentMeetingsPill = async function (clientId) {
     const el = document.getElementById('recent-meetings-pill');
