@@ -380,12 +380,20 @@ export function openTeamMemberModal(memberId, draftObj = null) {
                 </label>
             </div>`}
 
-            <!-- WHO MAY SET TEAM FAVORITES (staff only) -->
-            ${(member.isDraft || window.IS_GUEST || !state.adminMode) ? '' : `
-            <div class="card-section" style="margin-bottom: 20px; padding: 12px 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--panel-border); border-radius: 8px;">
+            <!-- PORTAL ACCESS (Sphynx staff and the client's own admins) -->
+            ${(member.isDraft || !OL.canManageTeamAccess?.()) ? '' : `
+            <div class="card-section" style="margin-bottom: 20px; padding: 12px 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--panel-border); border-radius: 8px; display:flex; flex-direction:column; gap:12px;">
                 <label class="tiny" style="display:flex !important; align-items:center; gap:8px; cursor:pointer; margin:0 !important;">
-                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.canSetTeamFavorites ? 'checked' : ''} onchange="OL.setMemberCanSetTeamFavorites('${member.id}', this.checked)">
-                    <span><strong>Can set team favorites</strong><br><span class="muted">Lets this person mark resources as favorites for everyone on this project. Needs a portal login to apply.</span></span>
+                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.isClientAdmin ? 'checked' : ''} onchange="OL.setMemberIsClientAdmin('${member.id}', this.checked)">
+                    <span><strong>Admin</strong><br><span class="muted">Can make other team members admins, set team favorites, and choose who sees all resources. Admins always see every resource. Needs a portal login to apply.</span></span>
+                </label>
+                <label class="tiny" style="display:flex !important; align-items:center; gap:8px; cursor:pointer; margin:0 !important;">
+                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.canSetTeamFavorites || member.isClientAdmin ? 'checked' : ''} ${member.isClientAdmin ? 'disabled' : ''} onchange="OL.setMemberCanSetTeamFavorites('${member.id}', this.checked)">
+                    <span><strong>Can set team favorites</strong><br><span class="muted">Lets this person mark resources as favorites for everyone on this project.${member.isClientAdmin ? ' Always on for admins.' : ''}</span></span>
+                </label>
+                <label class="tiny" style="display:flex !important; align-items:center; gap:8px; cursor:pointer; margin:0 !important;">
+                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.canSeeAllResources !== false || member.isClientAdmin ? 'checked' : ''} ${member.isClientAdmin ? 'disabled' : ''} onchange="OL.setMemberCanSeeAllResources('${member.id}', this.checked)">
+                    <span><strong>Can see all resources</strong><br><span class="muted">Turn off to show this person only favorites (their own and the team's).${member.isClientAdmin ? ' Always on for admins.' : ''}</span></span>
                 </label>
             </div>`}
 

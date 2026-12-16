@@ -11,20 +11,48 @@ const inVault = () => window.location.hash.startsWith('#/vault');
 // Team favorites are starred by an admin and show in the Favorites view of everyone on that project, including the client's own team members.
 const TEAM = '__team__';
 const isAdmin = () => state.adminMode === true && !window.IS_GUEST;
+// The client team member who is signed in (null for Sphynx staff and for anyone not signed in as a member).
+const loginMember = () => {
+    const memberId = state.loginMemberId;
+    if (!memberId) return null;
+    return (getActiveClient()?.projectData?.teamMembers || []).find((x) => String(x.id) === String(memberId)) || null;
+};
+// A client team member marked Admin by Sphynx staff or by another client admin.
+OL.isClientAdmin = () => !!(loginMember() && loginMember().isClientAdmin === true);
+// Who may change team access on the member cards: Sphynx staff (admin mode) and the client's own admins.
+OL.canManageTeamAccess = () => isAdmin() || OL.isClientAdmin();
 // Admins always may. A client's own team member may when an admin has switched on "Can set team favorites" on their card.
 const canSetTeam = () => {
-    if (isAdmin()) return true;
-    const memberId = state.loginMemberId;
-    if (!memberId) return false;
-    const m = (getActiveClient()?.projectData?.teamMembers || []).find((x) => String(x.id) === String(memberId));
+    if (OL.canManageTeamAccess()) return true;
+    const m = loginMember();
     return !!(m && m.canSetTeamFavorites === true);
 };
-OL.setMemberCanSetTeamFavorites = function (memberId, on) {
-    if (!isAdmin()) { alert('Only an admin can change who may set team favorites.'); return; }
-    const m = (getActiveClient()?.projectData?.teamMembers || []).find((x) => String(x.id) === String(memberId));
-    if (!m) { alert('That team member could not be found. Reload the page and try again.'); return; }
-    OL.updateAndSync(() => { m.canSetTeamFavorites = !!on; });
+// A client team member sees only favorites (their own and the team's) when "Can see all resources" is switched off on their card.
+// Not switched off (including never set) means they see everything, as before. Admins and Sphynx staff always see everything.
+OL.favoritesOnlyForMe = () => {
+    if (OL.canManageTeamAccess()) return false;
+    const m = loginMember();
+    return !!(m && m.canSeeAllResources === false);
 };
+function memberForChange(memberId, what) {
+    if (!OL.canManageTeamAccess()) throw new Error(`Only an admin can change ${what}.`);
+    const m = (getActiveClient()?.projectData?.teamMembers || []).find((x) => String(x.id) === String(memberId));
+    if (!m) throw new Error('That team member could not be found. Reload the page and try again.');
+    return m;
+}
+// These three are called from checkboxes: a refusal or failure is shown to the person (and raised), never ignored.
+function changeMember(memberId, what, apply) {
+    try { const m = memberForChange(memberId, what); OL.updateAndSync(() => apply(m)); }
+    catch (e) { alert(e.message); throw e; }
+    if (typeof OL.syncResourceLibraryFilters === 'function') OL.syncResourceLibraryFilters();
+}
+OL.setMemberCanSetTeamFavorites = (memberId, on) => changeMember(memberId, 'who may set team favorites', (m) => { m.canSetTeamFavorites = !!on; });
+OL.setMemberCanSeeAllResources = (memberId, on) => changeMember(memberId, 'who may see all resources', (m) => { m.canSeeAllResources = !!on; });
+OL.setMemberIsClientAdmin = (memberId, on) => changeMember(memberId, 'who is an admin', (m) => {
+    // An admin cannot remove their own access; another admin or Sphynx staff does that, so a project is never left with nobody who can manage it.
+    if (!on && !isAdmin() && String(m.id) === String(state.loginMemberId)) throw new Error('You cannot remove your own admin access. Ask another admin to do it.');
+    m.isClientAdmin = !!on;
+});
 const listOf = (key) => {
     const pd = getActiveClient()?.projectData;
     const list = pd && pd.resourceFavorites && pd.resourceFavorites[key];

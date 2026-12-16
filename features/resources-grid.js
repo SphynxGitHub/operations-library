@@ -252,6 +252,7 @@ function _syncResourceLibraryFiltersImpl() {
     const facts = libQuickFacts(source, client);
     const filtered = source.filter(res => {
          if (!state.showArchivedResources && res.isArchived) return false;
+        if (!isVault && typeof OL.favoritesOnlyForMe === 'function' && OL.favoritesOnlyForMe() && !facts.sets.favorites.has(String(res.id))) return false;   // this person is limited to favorites
         for (const k of Object.keys(quickOn)) { if (quickOn[k] && !(facts.sets[k] && facts.sets[k].has(String(res.id)))) return false; }
         //if (res.type === 'Workflow') return false;
 
