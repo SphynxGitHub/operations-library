@@ -1677,11 +1677,12 @@ OL.attachExcerptSelectionHandler = function(messageId, frame) {
         // logic below, which deletes the button and appends a fresh one in
         // the same spot right as the button's own click is about to fire,
         // so the click lands on a button that's already been swapped out.
-        if (e.target && e.target.id === 'gmail-excerpt-link-btn') return;
+        if (e.target && (e.target.id === 'gmail-excerpt-link-btn' || e.target.id === 'gmail-excerpt-intel-btn')) return;
 
         const sel = win.getSelection();
         const text = (sel?.toString() || '').trim();
         doc.getElementById('gmail-excerpt-link-btn')?.remove();
+        doc.getElementById('gmail-excerpt-intel-btn')?.remove();
         if (!text || sel.rangeCount === 0) return;
 
         const range = sel.getRangeAt(0);
@@ -1723,7 +1724,28 @@ OL.attachExcerptSelectionHandler = function(messageId, frame) {
         // correctly refers to the parent page's OL.
         btn.onclick = () => OL.openExcerptLinkPicker(messageId, text);
         (doc.body || doc.documentElement).appendChild(btn);
+        // Second button: the same highlighted text becomes an Intel Library entry (Sphynx team only).
+        doc.getElementById('gmail-excerpt-intel-btn')?.remove();
+        if (typeof OL.openIntelModal === 'function' && (state.adminMode === true || state.teamMemberMode === true)) {
+            const ib = doc.createElement('button');
+            ib.id = 'gmail-excerpt-intel-btn';
+            ib.textContent = 'Save as intel';
+            ib.style.cssText = btn.style.cssText.replace(/left:[^;]+;/, `left:${Math.max(0, rect.left - bodyRect.left + scrollX) + 76}px;`);
+            ib.onmousedown = (ev) => ev.preventDefault();
+            ib.onclick = () => OL.saveEmailExcerptAsIntel(messageId, text);
+            (doc.body || doc.documentElement).appendChild(ib);
+        }
     });
+};
+
+// Highlighted email text -> Intel Library entry. The email is named in the details (the intel table has no email source type).
+OL.saveEmailExcerptAsIntel = function(messageId, text) {
+    const m = (OL._gmailThread?.msgs || []).find((x) => String(x.id) === String(messageId));
+    if (!m) { alert('Could not find this email. Close it and reopen it, then try again.'); return; }
+    if (typeof OL.openIntelModal !== 'function') throw new Error('The Intel Library is not loaded. Reload the page and try again.');
+    const who = m.from_name || m.from_email || m.from || '';
+    const source = `Source: email${m.subject ? ` "${String(m.subject).slice(0, 120)}"` : ''}${who ? ` from ${who}` : ''}`;
+    OL.openIntelModal(null, { kind: 'note', title: String(text).split('\n')[0].slice(0, 120), details: `${text}\n\n${source}`, source_type: 'manual', source_id: null }, () => OL.openGmailMessageModal(messageId));
 };
 
 // ---- the picker for one excerpt (or one attachment) ----
