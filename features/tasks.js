@@ -1,6 +1,43 @@
-import { esc, uid, state, updateAndSync, getActiveClient } from '../core/data.js';
+import { esc, uid, state, updateAndSync, getActiveClient, db } from '../core/data.js';
 import { taskAssignees } from '../core/task-assignees.js';
 import { requestIdsForTask, addLink } from '../core/task-links.js';
+
+// ---- recent meetings tag (top of the project task list) ----
+// Calendar events linked to this project that happened in the last 30 days, shown as dates beside the other header tags.
+const MEETING_LOOKBACK_DAYS = 30;
+OL.recentMeetingsPillHtml = function (client) {
+    if (!client?.id) return '';
+    setTimeout(() => OL.fillRecentMeetingsPill(client.id), 0);
+    return `<div id="recent-meetings-pill" class="pill tiny soft" style="display:none;font-weight:bold;align-items:center;gap:6px;"></div>`;
+};
+OL.fillRecentMeetingsPill = async function (clientId) {
+    const el = document.getElementById('recent-meetings-pill');
+    if (!el) return;
+    const now = new Date();
+    const since = new Date(now.getTime() - MEETING_LOOKBACK_DAYS * 86400000);
+    const { data, error } = await db.from('calendar_events').select('id, title, start')
+        .eq('linked_client_id', clientId).gte('start', since.toISOString()).lte('start', now.toISOString()).order('start', { ascending: false }).limit(20);
+    const host = document.getElementById('recent-meetings-pill');
+    if (!host) return;                                   // the page changed while this loaded
+    host.style.display = 'flex';
+    if (error) {
+        host.style.color = '#f87171';
+        host.innerHTML = '<i data-lucide="alert-triangle" style="width:14px;height:14px;"></i> Meetings could not be loaded';
+        host.title = error.message;
+        if (window.lucide) lucide.createIcons();
+        throw new Error(`Could not load recent meetings: ${error.message}`);
+    }
+    const rows = data || [];
+    if (!rows.length) { host.style.display = 'none'; return; }
+    const day = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const shown = rows.slice(0, 4).map((r) => day(r.start));
+    const more = rows.length > 4 ? ` +${rows.length - 4} more` : '';
+    host.style.color = 'var(--accent)';
+    host.title = `Meetings in the last ${MEETING_LOOKBACK_DAYS} days:\n` + rows.map((r) => `${day(r.start)}: ${r.title || 'Meeting'}`).join('\n');
+    host.innerHTML = `<i data-lucide="calendar-check" style="width:14px;height:14px;"></i> Met ${esc(shown.join(', '))}${more}`;
+    if (window.lucide) lucide.createIcons();
+};
+
 
 //============= CLIENT WORKSPACE TASK MANAGER ===============//
 
@@ -53,6 +90,7 @@ export function renderClientTaskManager() {
                 ${fuWaiting ? `<div class="pill tiny soft" title="The client follow-up was marked done. It comes back on this date if the client still has items open." style="font-weight:bold; display:flex; align-items:center; gap:6px; color:#22c55e;">
                     <i data-lucide="check-circle" style="width:14px;height:14px;"></i> Followed up · next ${esc(OL.formatDayKey ? OL.formatDayKey(fuWaitUntil, { month: 'short', day: 'numeric' }) : fuWaitUntil)}
                 </div>` : ''}
+                ${typeof OL.recentMeetingsPillHtml === 'function' ? OL.recentMeetingsPillHtml(client) : ''}
                 ${typeof OL.allowancePillHtml === 'function' ? OL.allowancePillHtml(client) : ''}
                 <div class="pill tiny accent" style="font-weight: bold; display:flex; align-items:center; gap:6px;">
                     <i data-lucide="clock" style="width:14px;height:14px;"></i> Logged: ${totalLoggedHours.toFixed(2)}h
