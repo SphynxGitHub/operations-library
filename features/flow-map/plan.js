@@ -316,7 +316,7 @@ export function outlineFromSteps(steps) {
     const name = plainName(st.name || st.title) || 'Step';
     const who = (st.assignees || []).map((a) => a && a.name).filter(Boolean)[0];
     const app = plainName(st.appName);
-    return `${name}${who ? ` @${plainName(who)}${/\s/.test(plainName(who)) ? '@' : ''}` : ''}${app ? ` /${app}/` : ''}`;
+    return `${name}${who ? ` @${plainName(who)}@` : ''}${app ? ` /${app}/` : ''}`;
   }).join('\n');
 }
 // Makes the draft (saved at once, linked to the original by draftOf) and returns what the screen needs to open it.
@@ -495,13 +495,20 @@ export function createPlanUI(deps) {
   // Current and proposed side by side, full width. Steps are matched by name: green is new in the draft, red is in the current
   // process but not the draft.
   const normName = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // The plan text keeps the @who@ and /app/ words in a step's name, so "Lead books @Any Client@ /Calendly/" is named "Lead books Any Client
+  // Calendly". Those trailing words are taken off before steps are matched or shown, or every step with an owner would look changed.
+  const baseName = (r) => {
+    let n = String(r.name || '').trim();
+    [r.app, r.who].forEach((w) => { w = String(w || '').trim(); if (w && n.toLowerCase().endsWith(' ' + w.toLowerCase())) n = n.slice(0, n.length - w.length).trim(); });
+    return n;
+  };
   function compareBody() {
     const p = getPlan(); const d = project();
     const orig = (d.resources || []).find((r) => r && String(r.id) === String(p.compareOf));
     if (!orig) throw new Error('The process this draft was made from is no longer in the project, so there is nothing to compare with.');
     const cur = (orig.steps || []).filter((x) => x && !x.isArchived);
     const prop = parsePlan(p.text, p.confirmed, knownResources(d, p.draftId)).rows.filter((r) => !r.branch);
-    const curNames = new Set(cur.map((x) => normName(x.name || x.title))), propNames = new Set(prop.map((x) => normName(x.name)));
+    const curNames = new Set(cur.map((x) => normName(x.name || x.title))), propNames = new Set(prop.map((x) => normName(baseName(x))));
     const row = (nm, who, app, st, i) => {
       const bg = st === 'added' ? 'rgba(34,197,94,.16)' : st === 'removed' ? 'rgba(239,68,68,.16)' : 'rgba(127,127,127,.05)';
       const tag = st === 'added' ? `<span style="font-size:10px;font-weight:800;color:#16a34a;">NEW </span>` : st === 'removed' ? `<span style="font-size:10px;font-weight:800;color:#dc2626;">NOT IN DRAFT </span>` : '';
@@ -511,8 +518,8 @@ export function createPlanUI(deps) {
           <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(who)}</span>` : ''}${app ? `<span style="${CHIP}">${ICON('app-window', 10)} ${esc(app)}</span>` : ''}</div></div></div>`;
     };
     const left = cur.map((x, i) => row(x.name || x.title, (x.assignees || []).map((a) => a && a.name).filter(Boolean).join(', '), x.appName, propNames.has(normName(x.name || x.title)) ? 'same' : 'removed', i)).join('');
-    const right = prop.map((x, i) => row(x.name, x.who, x.app, curNames.has(normName(x.name)) ? 'added-no' : 'added', i)).join('').replace(/added-no/g, 'same');
-    const added = prop.filter((x) => !curNames.has(normName(x.name))).length, removed = cur.filter((x) => !propNames.has(normName(x.name || x.title))).length;
+    const right = prop.map((x, i) => row(baseName(x), x.who, x.app, curNames.has(normName(baseName(x))) ? 'added-no' : 'added', i)).join('').replace(/added-no/g, 'same');
+    const added = prop.filter((x) => !curNames.has(normName(baseName(x)))).length, removed = cur.filter((x) => !propNames.has(normName(x.name || x.title))).length;
     const col = (t, sub, body) => `<div style="flex:1 1 0;min-width:0;"><div style="font-size:14px;font-weight:800;overflow-wrap:anywhere;">${t}</div><div style="font-size:12px;opacity:.7;margin-bottom:6px;">${sub}</div>${body || '<div style="font-size:12px;opacity:.7;">No steps</div>'}</div>`;
     return `<div style="flex:1;min-height:0;overflow:auto;padding:16px 22px;"><div style="display:flex;gap:28px;align-items:flex-start;">
       ${col(`Current: ${esc(orig.name || 'Process')}`, `${cur.length} step${cur.length === 1 ? '' : 's'}. Not changed by the draft.`, left)}
