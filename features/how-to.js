@@ -9,6 +9,48 @@
 import { state, esc, getActiveClient, persist } from '../core/data.js';
 import { evaluateCondition, renderConditionEditor } from '../core/field-schema.js';
 
+// ---- search ------------------------------------------------------------------------------------------------------------
+// Kept while the person moves around the app; matches every word typed against the name, summary, category and the text inside
+// the guide's blocks (steps, notes, checklists), so a word from the middle of a guide finds it.
+let howToQuery = '';
+function plainText(v, out = []) {
+    if (v == null) return out;
+    if (typeof v === 'string') { out.push(v.replace(/<[^>]*>/g, ' ')); return out; }
+    if (Array.isArray(v)) { v.forEach((x) => plainText(x, out)); return out; }
+    if (typeof v === 'object') Object.keys(v).forEach((k) => { if (!/^(id|type|condition)$/i.test(k)) plainText(v[k], out); });
+    return out;
+}
+function guideHaystack(ht) {
+    return [ht.name, ht.summary, ht.category, ...plainText(ht.blocks)].filter(Boolean).join(' ').toLowerCase();
+}
+function filterGuides(guides) {
+    const words = howToQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return guides;
+    return guides.filter((ht) => { const h = guideHaystack(ht); return words.every((w) => h.includes(w)); });
+}
+function howToResultsHtml(all, client, isVaultView) {
+    if (!all.length) return '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>';
+    const shown = filterGuides(all);
+    const count = howToQuery.trim() ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} match "${esc(howToQuery.trim())}"</div>` : '';
+    if (!shown.length) return `${count}<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.6;">No guides match. Try fewer or different words.</div>`;
+    return count + renderHowToGroupedByCategory(shown, client, isVaultView);
+}
+function currentHowToGuides() {
+    const client = getActiveClient();
+    const isVaultView = window.location.hash.startsWith('#/vault');
+    const master = state.master.howToLibrary || [];
+    const local = (client && client.projectData.localHowTo) || [];
+    return { client, isVaultView, all: isVaultView ? master : [...master.filter((ht) => isGuideVisibleInProject(ht, client)), ...local] };
+}
+export function searchHowTo(value) {
+    howToQuery = String(value || '');
+    const box = document.getElementById('howto-results');
+    if (!box) throw new Error('The how-to library is not on screen, so the search could not run.');
+    const { client, isVaultView, all } = currentHowToGuides();
+    box.innerHTML = howToResultsHtml(all, client, isVaultView);
+    if (window.lucide) window.lucide.createIcons();
+}
+
 export function renderHowToLibrary() {
     OL.registerView(renderHowToLibrary);
     const container = document.getElementById("mainContent");
@@ -60,7 +102,12 @@ export function renderHowToLibrary() {
                 ` : ''}
             </div>
         </div>
-        ${visibleGuides.length === 0 ? '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>' : renderHowToGroupedByCategory(visibleGuides, client, isVaultView)}
+        <div style="margin-top:16px;position:relative;">
+            <i data-lucide="search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;opacity:.6;pointer-events:none;"></i>
+            <input id="howto-search" type="search" value="${esc(howToQuery)}" placeholder="Search guides by name, category or anything inside them" aria-label="Search guides"
+                   oninput="OL.searchHowTo(this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px 10px 36px;border-radius:8px;border:1px solid var(--panel-border);background:var(--panel-soft);color:inherit;font:inherit;">
+        </div>
+        <div id="howto-results">${howToResultsHtml(visibleGuides, client, isVaultView)}</div>
     `;
 
     // 🚀 THE REPAINT
@@ -2364,7 +2411,7 @@ export function toggleSOPToResource(sopId, resId) {
 // ---- bridge: keep OL.*/window.* calls working until callers import directly ----
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    filterResourceSOPLinker, toggleSOPToResource,
+    searchHowTo, filterResourceSOPLinker, toggleSOPToResource,
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,
