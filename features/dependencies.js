@@ -192,6 +192,11 @@ export function renderDependencySection(clientId, kind, id) {
                onkeydown="if(event.key==='Escape'){ OL.closeDependencyPickers(); this.blur(); }"
                oninput="OL.setDependencySearch('${esc(clientId)}', '${kind}', '${esc(String(id))}', this.value)">
         ${open ? `<div style="display:grid; gap:3px; margin-top:4px; max-height:200px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px;">
+            ${kind === 'task' ? `<div class="tiny" style="padding:5px 8px; border:1px dashed var(--accent); border-radius:4px; cursor:pointer; display:flex; gap:6px; align-items:center;"
+                 onmousedown="OL.createBlockingTask('${esc(clientId)}', '${esc(String(id))}')">
+                <i data-lucide="plus" style="width:11px;height:11px;"></i>
+                <span style="flex:1;">${q ? `Create new task &ldquo;${esc((OL._depSearch[key] || '').trim())}&rdquo; and wait on it` : 'Type a name above, then pick this to create a new task to wait on'}</span>
+            </div>` : ''}
             ${results.length ? results.map((p) => `
                 <div class="tiny" style="padding:5px 8px; border:1px solid var(--line); border-radius:4px; cursor:pointer; display:flex; gap:6px; align-items:center;"
                      onmousedown="OL.addBlockedBy('${esc(clientId)}', '${kind}', '${esc(String(id))}', '${p.kind}', '${esc(String(p.id))}')">
@@ -277,6 +282,39 @@ OL.addBlockingTask = function (clientId, clientTaskId, sphynxTaskId) {
         }
     }, clientId);
     refresh(clientId, 'task', clientTaskId);
+};
+
+// Make a brand-new Sphynx task from the name typed in the picker and make this task wait on it.
+OL.createBlockingTask = function (clientId, id) {
+    const key = `task-${id}`;
+    const title = (OL._depSearch[key] || '').trim();
+    if (!title) { alert('Type a name for the new task in the box first, then pick this option.'); return; }
+    const parent = findItem(clientId, 'task', id);
+    if (!parent) {
+        const msg = 'Could not create the task: the task you are working in was not found. Reload the page and try again.';
+        alert(msg);
+        throw new Error(msg);
+    }
+    const newId = 'tk-' + Date.now() + Math.random().toString(36).slice(2, 6);
+    const now = new Date().toISOString();
+    updateAndSync(() => {
+        const pd = project(clientId);
+        const target = findItem(clientId, 'task', id);
+        if (!pd || !target) throw new Error('Task disappeared before the new dependency could be saved.');
+        if (!Array.isArray(pd.clientTasks)) pd.clientTasks = [];
+        pd.clientTasks.push({
+            id: newId, title, status: 'Pending Sphynx Action', createdAt: now, phase: target.phase || 'implementation',
+            askKind: null, instructions: '', assignee: null, estimatedHours: null, dueDate: '',
+            links: Array.isArray(target.links) ? target.links.map((l) => ({ ...l })) : []
+        });
+        if (!target.blockedBy) target.blockedBy = [];
+        target.blockedBy.push({ kind: 'task', id: newId, addedDate: now });
+    }, clientId);
+    if (!findItem(clientId, 'task', newId)) throw new Error('The new task was not saved.');
+    OL._depSearch[key] = '';
+    OL._depOpen[key] = false;
+    OL._depOpenCtx = null;
+    refresh(clientId, 'task', id);
 };
 
 OL.addBlockedBy = function (clientId, kind, id, depKind, depId) {
