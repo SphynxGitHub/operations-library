@@ -1743,7 +1743,7 @@ OL.saveEmailExcerptAsIntel = function(messageId, text) {
     const m = (OL._gmailThread?.msgs || []).find((x) => String(x.id) === String(messageId));
     if (!m) { alert('Could not find this email. Close it and reopen it, then try again.'); return; }
     if (typeof OL.openIntelModal !== 'function') throw new Error('The Intel Library is not loaded. Reload the page and try again.');
-    const who = m.from_name || m.from_email || m.from || '';
+    const who = m.sender || m.from_name || m.from_email || '';
     const source = `Source: email${m.subject ? ` "${String(m.subject).slice(0, 120)}"` : ''}${who ? ` from ${who}` : ''}`;
     OL.openIntelModal(null, { kind: 'note', title: String(text).split('\n')[0].slice(0, 120), details: `${text}\n\n${source}`, source_type: 'manual', source_id: null }, () => OL.openGmailMessageModal(messageId));
 };
