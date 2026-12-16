@@ -184,7 +184,6 @@ function _renderResourceManagerImpl() {
                     ${sel('lib-group-by', 'Group by', RESOURCE_GROUP_MODES.map(m => `<option value="${m.key}" ${OL.getResourceGroupBy() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceGroupBy(this.value)')}
                     ${sel('lib-subgroup-by', 'Then by', RESOURCE_SUBGROUP_MODES.map(m => `<option value="${m.key}" ${OL.getResourceSubGroupBy() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSubGroupBy(this.value)')}
                     ${sel('lib-versions', 'Same-name versions', `<option value="stack" ${state.libStack === false ? '' : 'selected'}>Stack into one</option><option value="each" ${state.libStack === false ? 'selected' : ''}>Show each</option>`, `OL.setLibToggle('libStack', this.value !== 'each');`)}
-                    ${sel('lib-tuck', 'Form and booking emails', `<option value="own" ${state.libTuck ? '' : 'selected'}>Own cards</option><option value="tuck" ${state.libTuck ? 'selected' : ''}>Inside their event</option>`, `OL.setLibToggle('libTuck', this.value === 'tuck');`)}
                     ${sel('lib-sort', 'Sort', RESOURCE_SORTS.map(m => `<option value="${m.key}" ${OL.getResourceSort() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSort(this.value)')}
                 </div>
             </div>
@@ -448,10 +447,13 @@ OL.resourcePillsHtml = function(res, info) {
 // Option: a Calendly event's booking form and two emails sit inside the event's card instead of being listed on their own.
 // Remembered across refreshes (per browser): stacking same-name versions and tucking Calendly forms/emails into events.
 const LIB_TOGGLE_KEY = 'ol-library-toggles';
-(() => { try { const t = JSON.parse(localStorage.getItem(LIB_TOGGLE_KEY) || '{}') || {}; ['libStack', 'libTuck'].forEach(k => { if (typeof t[k] === 'boolean') state[k] = t[k]; }); } catch (e) { /* storage blocked: defaults */ } })();
+(() => { try { const t = JSON.parse(localStorage.getItem(LIB_TOGGLE_KEY) || '{}') || {}; ['libStack'].forEach(k => { if (typeof t[k] === 'boolean') state[k] = t[k]; }); } catch (e) { /* storage blocked: defaults */ } })();
 // Emails sit inside their form or event unless someone chose "Own cards" (remembered per browser).
-if (typeof state.libTuck !== 'boolean') state.libTuck = true;
+// A form's or event's own emails are part of it, never separate resources in the library, so this is always on (the old "Own cards"
+// choice, which an earlier version remembered in the browser, is ignored).
+state.libTuck = true;
 OL.setLibToggle = function(key, value) {
+    if (key === 'libTuck') return;   // not a choice any more: related emails always stay inside their form or event
     state[key] = value;
     try { const t = JSON.parse(localStorage.getItem(LIB_TOGGLE_KEY) || '{}') || {}; t[key] = value; localStorage.setItem(LIB_TOGGLE_KEY, JSON.stringify(t)); } catch (e) { /* not remembered, still applies now */ }
     OL.syncResourceLibraryFilters();
