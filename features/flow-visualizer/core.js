@@ -2278,6 +2278,12 @@ export function _fvBuildCard(res, num, isGlobal, globalStageCount) {
                         ${OL.getLucideSVG('circle-dollar-sign', 10, scopeColor)}
                     </div>
                 ` : ''}
+                ${!res.isDraft && (res.steps || []).length ? `<button onclick="event.stopPropagation(); try { OL.draftFromCard('${res.id}'); } catch (e) { alert(e.message); throw e; }"
+                            title="Draft this process in Frame-out (makes a copy; the original is not changed)"
+                            style="width:18px;height:18px;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--text-muted);"
+                            onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text-muted)'">
+                        ${OL.getLucideSVG('pencil-ruler', 10, 'currentColor')}
+                    </button>` : ''}
                 ${renderAsGlobalCard ? `<span class="fv-global-card-badge">×${globalStageCount}</span>` : ''}
                     <button onclick="event.stopPropagation();
                                      OL.handleResourceSave('${res.id}','isGlobal',${!renderAsGlobalCard});

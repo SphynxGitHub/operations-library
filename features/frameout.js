@@ -375,9 +375,47 @@ function draftStepBadges(s) {
   return d + o + q;
 }
 
+// ---- put an existing process into draft mode ---------------------------------------------------------------------
+// Makes a Frame-out draft from any card on the map and opens it. The original is never changed: a Zap, form or other
+// imported card mirrors a real system, and Frame-out keeps its steps as one line (plus Yes / No paths), which cannot hold
+// every branch a Zap can have. The draft keeps each step's name, app and who does it, in the card's own order.
+function draftFromCard(resId) {
+  const client = getActiveClient();
+  if (!client) throw new Error('Open a project first.');
+  const src = cardOf(resId);
+  if (!src) throw new Error('That process could not be found in this project, so no draft was made.');
+  if (src.isDraft) { openFrameOut(src.id); return src.id; }
+  const steps = Array.isArray(src.steps) ? src.steps.filter(Boolean) : [];
+  if (!steps.length) throw new Error(`"${src.name || 'This process'}" has no steps to draft from. Open Frame-out and start a new process instead.`);
+  const idMap = new Map();
+  const copy = steps.map((st) => {
+    const id = `id_${rand()}`; idMap.set(String(st.id), id);
+    const assignees = Array.isArray(st.assignees) ? st.assignees.map((a) => ({ ...a })) : [];
+    return {
+      id, name: String(st.name || st.title || 'Step'), appName: st.appName || '', draft: true,
+      kind: st.kind === 'decision' ? 'decision' : 'step', owner: st.owner && OWNERS[st.owner] ? st.owner : '', assignees,
+      logic: { in: [], out: [] }, links: [], datapoints: [],
+    };
+  });
+  const d = pd();
+  const card = {
+    id: `local-prj-proc-${rand()}`, type: 'Process', archetype: 'Multi-Step', name: `${src.name || 'Process'} (draft)`, source: 'frameout',
+    isDraft: true, draftOf: String(src.id), status: 'Pending', isExpanded: true, visible: true, steps: copy, createdDate: new Date().toISOString(),
+  };
+  library().push(card);
+  placeProcessCard(d, card, { makeId: rand });
+  repairBranches(card.steps);
+  deriveLinks(card.steps, card.id);
+  markClientDirty(client.id);
+  persist();
+  toast(`Draft of "${src.name || 'process'}" made. The original is unchanged.`);
+  openFrameOut(card.id);
+  return card.id;
+}
+
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-  openFrameOut, foClose: () => closeFrameOut(), foSave: saveAndShow, foSubmit: submit, foSetMode: setMode, foSelect: select, foRename: rename,
+  openFrameOut, draftFromCard, foClose: () => closeFrameOut(), foSave: saveAndShow, foSubmit: submit, foSetMode: setMode, foSelect: select, foRename: rename,
   foEdit: editStep, foMove: moveStep, foDeleteStep: deleteStep, foDeleteProcess: deleteProcess, foAnswered: markAnswered, foCopyFollowUp: copyFollowUp,
   foPrompt: setPrompt, foCommand: (c) => { const i = document.getElementById('fo-input'); if (i) i.value = c; submit(); },
   foInlineAddRow: inlineAddRowHtml, foInlineAdd: inlineAdd, foDraftStepBadges: draftStepBadges,
