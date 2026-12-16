@@ -100,7 +100,32 @@ function createsCycle(clientId, aKind, aId, bKind, bId) {
 }
 
 OL._depSearch = {};
+OL._depNewForm = {};   // sections showing the new-task form
 OL._depOpen = {};   // which section's picker list is showing
+
+function newTaskFormHtml(clientId, id, key) {
+    const statuses = (OL.getSystemStatuses ? OL.getSystemStatuses() : []).filter((st) => !st.isClosed).map((st) => st.name);
+    const team = (state.master?.sphynxTeam || []).map((m) => m.name);
+    const f = OL._depNewForm[key] || {};
+    const lbl = 'display:block;margin:6px 0 2px;';
+    return `<div style="margin-top:6px;padding:10px;border:1px solid var(--accent);border-radius:6px;">
+        <div class="tiny bold" style="margin-bottom:4px;">New task this waits on</div>
+        <label class="tiny muted" style="${lbl}">Task name</label>
+        <input id="depnew-title-${esc(key)}" class="modal-input tiny" style="width:100%;box-sizing:border-box;" value="${esc(f.title || '')}">
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;">
+            <div><label class="tiny muted" style="${lbl}">Status</label><select id="depnew-status-${esc(key)}" class="modal-input tiny" style="width:100%;">${statuses.map((n) => `<option value="${esc(n)}" ${n === (f.status || 'Pending Sphynx Action') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+            <div><label class="tiny muted" style="${lbl}">Due date</label><input id="depnew-due-${esc(key)}" type="date" class="modal-input tiny" style="width:100%;box-sizing:border-box;" value="${esc(f.due || '')}"></div>
+            <div><label class="tiny muted" style="${lbl}">Assignee</label><select id="depnew-assignee-${esc(key)}" class="modal-input tiny" style="width:100%;"><option value="">Unassigned</option>${team.map((n) => `<option value="${esc(n)}" ${n === f.assignee ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+            <div><label class="tiny muted" style="${lbl}">Est. hours</label><input id="depnew-hours-${esc(key)}" type="number" min="0" step="0.05" class="modal-input tiny" style="width:100%;box-sizing:border-box;" value="${esc(f.hours || '')}"></div>
+        </div>
+        <label class="tiny muted" style="${lbl}">Instructions (optional)</label>
+        <textarea id="depnew-notes-${esc(key)}" class="modal-input tiny" rows="2" style="width:100%;box-sizing:border-box;">${esc(f.notes || '')}</textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+            <button type="button" class="btn tiny soft" onmousedown="OL.hideNewDepForm('${esc(clientId)}', '${esc(String(id))}')">Cancel</button>
+            <button type="button" class="btn tiny primary" onmousedown="OL.createBlockingTask('${esc(clientId)}', '${esc(String(id))}')">Create and wait on it</button>
+        </div>
+    </div>`;
+}
 
 export function renderDependencySection(clientId, kind, id) {
     const item = findItem(clientId, kind, id);
@@ -191,9 +216,10 @@ export function renderDependencySection(clientId, kind, id) {
                onclick="OL.openDependencyPicker('${esc(clientId)}', '${kind}', '${esc(String(id))}')"
                onkeydown="if(event.key==='Escape'){ OL.closeDependencyPickers(); this.blur(); }"
                oninput="OL.setDependencySearch('${esc(clientId)}', '${kind}', '${esc(String(id))}', this.value)">
-        ${open ? `<div style="display:grid; gap:3px; margin-top:4px; max-height:200px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px;">
+        ${OL._depNewForm[key] ? newTaskFormHtml(clientId, id, key) : ''}
+        ${open && !OL._depNewForm[key] ? `<div style="display:grid; gap:3px; margin-top:4px; max-height:200px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px;">
             ${kind === 'task' ? `<div class="tiny" style="padding:5px 8px; border:1px dashed var(--accent); border-radius:4px; cursor:pointer; display:flex; gap:6px; align-items:center;"
-                 onmousedown="OL.createBlockingTask('${esc(clientId)}', '${esc(String(id))}')">
+                 onmousedown="OL.showNewDepForm('${esc(clientId)}', '${esc(String(id))}')">
                 <i data-lucide="plus" style="width:11px;height:11px;"></i>
                 <span style="flex:1;">${q ? `Create new task &ldquo;${esc((OL._depSearch[key] || '').trim())}&rdquo; and wait on it` : 'Type a name above, then pick this to create a new task to wait on'}</span>
             </div>` : ''}
@@ -285,10 +311,27 @@ OL.addBlockingTask = function (clientId, clientTaskId, sphynxTaskId) {
 };
 
 // Make a brand-new Sphynx task from the name typed in the picker and make this task wait on it.
-OL.createBlockingTask = function (clientId, id) {
+OL.showNewDepForm = function (clientId, id) {
     const key = `task-${id}`;
     const title = (OL._depSearch[key] || '').trim();
     if (!title) { alert('Type a name for the new task in the box first, then pick this option.'); return; }
+    OL._depNewForm[key] = { title };
+    refresh(clientId, 'task', id);
+};
+OL.hideNewDepForm = function (clientId, id) {
+    delete OL._depNewForm[`task-${id}`];
+    refresh(clientId, 'task', id);
+};
+OL.createBlockingTask = function (clientId, id) {
+    const key = `task-${id}`;
+    const g = (n) => document.getElementById(`depnew-${n}-${key}`);
+    if (!g('title')) throw new Error('The new-task form is not open.');
+    const title = g('title').value.trim();
+    if (!title) { alert('Give the new task a name.'); return; }
+    const status = g('status').value, dueDate = g('due').value, assignee = g('assignee').value || null;
+    const hrs = g('hours').value.trim();
+    if (hrs !== '' && !(Number.isFinite(Number(hrs)) && Number(hrs) >= 0)) { alert('Est. hours must be a number.'); return; }
+    const instructions = g('notes').value.trim();
     const parent = findItem(clientId, 'task', id);
     if (!parent) {
         const msg = 'Could not create the task: the task you are working in was not found. Reload the page and try again.';
@@ -303,8 +346,8 @@ OL.createBlockingTask = function (clientId, id) {
         if (!pd || !target) throw new Error('Task disappeared before the new dependency could be saved.');
         if (!Array.isArray(pd.clientTasks)) pd.clientTasks = [];
         pd.clientTasks.push({
-            id: newId, title, status: 'Pending Sphynx Action', createdAt: now, phase: target.phase || 'implementation',
-            askKind: null, instructions: '', assignee: null, estimatedHours: null, dueDate: '',
+            id: newId, title, status, createdAt: now, phase: target.phase || 'implementation',
+            askKind: null, instructions, assignee, estimatedHours: hrs === '' ? null : Number(hrs), dueDate,
             links: Array.isArray(target.links) ? target.links.map((l) => ({ ...l })) : []
         });
         if (!target.blockedBy) target.blockedBy = [];
@@ -313,6 +356,7 @@ OL.createBlockingTask = function (clientId, id) {
     if (!findItem(clientId, 'task', newId)) throw new Error('The new task was not saved.');
     OL._depSearch[key] = '';
     OL._depOpen[key] = false;
+    delete OL._depNewForm[key];
     OL._depOpenCtx = null;
     refresh(clientId, 'task', id);
 };
