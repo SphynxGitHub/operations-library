@@ -37,6 +37,8 @@ import { isClientFacing } from './request-tasks.js';
 import { isRoundApproved, isActiveItem, getCurrentRound, roundStatusOf } from './requests.js';
 import { isOngoing, hasTimeLogTab } from './maintenance.js';
 import { state, uid } from './data.js';
+import { nextAvailableDayKey } from './scheduling.js';
+import { markSystemChange } from './task-history.js';
 import { getOlSettings, fillTemplate } from './ol-settings.js';
 import { quoteTaskState, reconcileLostLead, createLeadTask } from './lead-rules.js';
 
@@ -923,8 +925,36 @@ function syncSharedProjects(client, ctx) {
     if (changed && window.OL?.persist) setTimeout(() => { window.OL.persist(); }, 0);
 }
 
+// Runs fn (a rule pass), then moves every due date the rules just set or changed onto a day the assignee works, the same
+// way recurring tasks already do (core/scheduling.js nextAvailableDayKey). Dates that were already on the tasks when the pass
+// began, including ones a person chose, are never touched. Every task is checked before a failure is thrown.
+export function placingOnWorkdays(client, ctx, fn) {
+    const tasks = () => client?.projectData?.clientTasks || [];
+    const before = new Map(tasks().filter(Boolean).map((t) => [String(t.id), String(t.dueDate || '')]));
+    const result = fn();
+    const failures = [];
+    tasks().forEach((t) => {
+        if (!t || !t.dueDate || before.get(String(t.id)) === String(t.dueDate)) return;
+        try {
+            const moved = nextAvailableDayKey(t, String(t.dueDate).slice(0, 10));
+            if (moved && moved !== String(t.dueDate).slice(0, 10)) {
+                const from = t.dueDate;
+                t.dueDate = moved;
+                markSystemChange(t, 'dueDate', 'Moved to a day the assignee works');
+                (t.dueDateLog = t.dueDateLog || []).push({ at: ctx.now, event: 'moved to a working day', dueDate: moved, from });
+            }
+        } catch (e) { failures.push(`${t.title || t.name || t.id}: ${e.message}`); }
+    });
+    if (failures.length) throw new Error(`Could not move automatic due dates to working days: ${failures.join('; ')}`);
+    return result;
+}
+
 export function runClientWorkRules(client, ctx) {
     if (!client?.projectData) return null;
+    return placingOnWorkdays(client, ctx, () => runClientWorkRulesInner(client, ctx));
+}
+
+function runClientWorkRulesInner(client, ctx) {
     if (!Array.isArray(client.projectData.clientTasks)) client.projectData.clientTasks = [];
     stampStatusChanges(client, ctx);
     const blocked = reconcileBlockedTasks(client, ctx);
@@ -974,7 +1004,9 @@ export function runClientWorkRulesFor(client) { return runClientWorkRules(client
 // Makes a lead task (Prepare quote or Offer paid scoping) for a project; null if one is already open.
 export function createLeadTaskFor(clientId, kind, opts) {
     const client = state.clients?.[clientId];
-    return client ? createLeadTask(client, kind, contextNow(), opts) : null;
+    if (!client) return null;
+    const ctx = contextNow();
+    return placingOnWorkdays(client, ctx, () => createLeadTask(client, kind, ctx, opts));
 }
 
 // The follow-up task was deleted: don't make a new one until the next follow-up would have been due.
@@ -986,20 +1018,25 @@ export function snoozeClientFollowUp(client) {
 }
 export function onClientBecameOngoing(client) {
     const ctx = contextNow({ justConverted: true });
-    reconcileQuarterlyCheckIns(client, ctx);
-    const out = reconcileMaintenance(client, ctx);
-    const zap = planZapRepull(client, [], ctx);
-    if (zap.length) out.created.push(...zap);
-    return out;
+    return placingOnWorkdays(client, ctx, () => {
+        reconcileQuarterlyCheckIns(client, ctx);
+        const out = reconcileMaintenance(client, ctx);
+        const zap = planZapRepull(client, [], ctx);
+        if (zap.length) out.created.push(...zap);
+        return out;
+    });
 }
-export function createQuarterlyCheckInFor(client) { return createQuarterlyCheckIn(client, contextNow()); }
+export function createQuarterlyCheckInFor(client) { const ctx = contextNow(); return placingOnWorkdays(client, ctx, () => createQuarterlyCheckIn(client, ctx)); }
 export function syncPeriodReminders(clientId, periods) {
     const client = state.clients?.[clientId];
     if (!client) return [];
     const ctx = contextNow();
     const before = JSON.stringify(client.projectData?.zapRepull || null);
-    const created = planPeriodReminders(client, periods, ctx);
-    created.push(...planZapRepull(client, periods, ctx));
+    const created = placingOnWorkdays(client, ctx, () => {
+        const made = planPeriodReminders(client, periods, ctx);
+        made.push(...planZapRepull(client, periods, ctx));
+        return made;
+    });
     if ((created.length || JSON.stringify(client.projectData?.zapRepull || null) !== before) && window.OL?.markClientDirty) { window.OL.markClientDirty(clientId); window.OL.persist?.(); }
     return created;
 }
