@@ -59,7 +59,7 @@ function paintReopen() {
     } else if (f.reason === 'technical_limitation') {
         extra = check('promote', 'Promote to limitation', f.promote)
             + (f.promote ? field('App', pick(sel('bm-app', 'app', apps, 'Choose an app'), f.app)) + field('The limitation', text('bm-limitation', 'limitation', f.limitation, 3, 'What can the app not do?')) : '');
-    } else if (f.reason === 'minor_adjustment' || f.reason === 'major_adjustment') {
+    } else if (f.reason === 'client_clarification' || f.reason === 'minor_adjustment' || f.reason === 'major_adjustment') {
         extra = field('What is changing', text('bm-what', 'what', f.what, 3, ''));
         if (f.reason === 'minor_adjustment') {
             const pd = state.clients?.[ctx.clientId]?.projectData || {};
@@ -68,7 +68,7 @@ function paintReopen() {
             const c = minorAdjustmentCounts(isRes ? resources : tasks, ctx.itemId, isRes ? tasks : resources);
             const noun = isRes ? 'resource' : 'task';
             extra += `<div class="tiny muted">Minor adjustments so far: ${c.task} on this ${noun}, ${c.project} on this project. This one will be number ${c.task + 1} on the ${noun} and ${c.project + 1} on the project.</div>`;
-        } else {
+        } else if (f.reason === 'major_adjustment') {
             extra += field('Billing', `<select id="bm-billing" class="modal-input" style="width:100%;box-sizing:border-box;" onchange="OL._bmSet('billing', this.value, true)"><option value="">Choose how this is billed</option>${REOPEN_BILLING.map((b) => `<option value="${b.key}" ${f.billing === b.key ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select>`);
             const al = window.OL?.allowanceInfo ? window.OL.allowanceInfo(ctx.clientId) : null;
             if (al) {
@@ -175,7 +175,7 @@ export function _bmSet(key, value, quiet) {
     if (!ctx) return;
     ctx.form[key] = value;
     if (key === 'whyCategory' && value !== 'we_caused_it') ctx.form.patternTag = '';
-    if (ctx.reopen && key === 'reason') ctx.form.promote = false;
+    if (ctx.reopen && key === 'reason') ctx.form.promote = value === 'technical_limitation';   // limitations are added by default; untick to skip
     if (!quiet) paint();
 }
 

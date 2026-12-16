@@ -18,8 +18,8 @@ export const WHY_CATEGORIES = [
 export const REOPEN_REASONS = [
     { key: 'accidentally_closed',   label: 'Accidentally closed',               hint: 'It was closed by mistake. Nothing is changing.' },
     { key: 'fix_error',             label: 'Fix an error',                       hint: 'Something we built is wrong. Record the cause and the app.' },
-    { key: 'client_clarification',  label: 'Client clarification',               hint: 'The client clarified what they wanted.' },
-    { key: 'technical_limitation',  label: 'Unexpected technical limitation',    hint: 'An app or platform cannot do what we expected.' },
+    { key: 'client_clarification',  label: 'Client clarification',               hint: 'The client clarified what they wanted. Say what is changing.' },
+    { key: 'technical_limitation',  label: 'Unexpected technical limitation',    hint: 'An app or platform cannot do what we expected. Added to the app\'s limitations unless you untick it.' },
     { key: 'minor_adjustment',      label: 'Minor adjustment',                   hint: 'A small tweak. Counted per task and per project.' },
     { key: 'major_adjustment',      label: 'Major adjustment',                   hint: 'A bigger change. Billed from the tweak allowance or estimated first.' },
 ];
@@ -72,7 +72,7 @@ export function validateReopen(f = {}) {
         if (!has(f.app)) p.push('Choose the app the limitation belongs to.');
         if (!has(f.limitation)) p.push('Describe the limitation.');
     }
-    if (f.reason === 'minor_adjustment' || f.reason === 'major_adjustment') {
+    if (f.reason === 'client_clarification' || f.reason === 'minor_adjustment' || f.reason === 'major_adjustment') {
         if (!has(f.what)) p.push('Say what is changing.');
     }
     if (f.reason === 'major_adjustment' && !REOPEN_BILLING.some((b) => b.key === f.billing)) p.push('Choose how this is billed.');
