@@ -1,12 +1,52 @@
 {
-  "updatedAt": "2026-12-16T10:24:01Z",
+  "updatedAt": "2026-12-16T14:57:01Z",
   "items": [
+    {
+      "app": "Copilot",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "The Copilot mobile app can capture conversations of up to 120 minutes (needs a Microsoft 365 Copilot license), and Outlook mobile adds a voice catch-up that summarizes unread mail and can flag or archive it.",
+      "sourceUrl": "https://learn.microsoft.com/microsoft-365/copilot/release-notes",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Copilot",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "Microsoft 365 Copilot added a Trello connector and a Zendesk Tickets connector, and its Salesforce CRM connector can now manage custom fields.",
+      "sourceUrl": "https://learn.microsoft.com/microsoft-365/copilot/release-notes",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Copilot",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "Researcher reports can be exported to PowerPoint, PDF, infographic or audio, and Planner's Project Manager agent status reports are now available to basic-plan users.",
+      "sourceUrl": "https://learn.microsoft.com/microsoft-365/copilot/release-notes",
+      "checkedAt": "2026-12-16"
+    },
     {
       "app": "Claude",
       "kind": "feature",
       "date": "2026-12-15",
       "summary": "Salesforce in Claude is now generally available on Team and Enterprise plans, with added skills for Salesforce marketing, revenue and B2B commerce work; relevant to firms whose CRM runs on Salesforce.",
-      "sourceUrl": "https://claude.com/changelog",
+      "sourceUrl": "https://claude.com/changelog/salesforce-in-claude-is-generally-available",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-14",
+      "summary": "Google Calendar on the web can temporarily show your grid in another time zone without changing your main setting, which helps when scheduling with out-of-area clients. All Workspace and personal accounts; extended rollout from Dec 11.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/easily-view-your-google-calendar-in-another-time-zone.html",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-14",
+      "summary": "Workspace Studio flows can now require your approval on individual steps (off by default), start from custom Gmail labels applied by a filter, and send custom webhook headers. Business Starter, Standard and Plus and Enterprise Standard and Plus, among others.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/more-control-over-workspace-studio-flows-with-per-step-approvals-custom-Gmail-label-triggers-and-webhook-headers.html",
       "checkedAt": "2026-12-16"
     },
     {
@@ -29,16 +69,32 @@
       "app": "Claude",
       "kind": "feature",
       "date": "2026-12-11",
-      "summary": "Dispatch in Claude Cowork has been retired. Anyone who used it should save their Dispatch data from the desktop app while that option is still available, and update any workflow that relied on it.",
-      "sourceUrl": "https://claude.com/changelog",
+      "summary": "Dispatch in Claude Cowork is retired, and scheduled tasks it created no longer run on the computer. Recreate any that are still needed, and save Dispatch data from Settings > Desktop app; that option stays for at least 30 days after the retirement notice.",
+      "sourceUrl": "https://claude.com/changelog/dispatch-is-now-retired",
       "checkedAt": "2026-12-16"
     },
     {
       "app": "Claude",
       "kind": "feature",
       "date": "2026-12-11",
-      "summary": "In apps that can save files, Claude can now request a whole Microsoft 365 file instead of only its text.",
-      "sourceUrl": "https://claude.com/changelog",
+      "summary": "In Claude apps that can save files, Claude can now request a whole Microsoft 365 file through the connector instead of only its text. Available on Pro, Max, Ultra and eligible Team and Enterprise organizations.",
+      "sourceUrl": "https://claude.com/changelog/request-full-microsoft-365-files",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-10",
+      "summary": "Shared drives now hold up to 1 million items, double the previous 500,000, counting folders, shortcuts and trashed files. Covers Business and Enterprise editions, among others.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/shared-drives-in-google-drive-now-support-up-to-1-million-items.html",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Gemini",
+      "kind": "feature",
+      "date": "2026-12-10",
+      "summary": "The Gemini app added plugins that bundle connected apps and skills, starting with productivity, travel and business sets; users turn them on and call them with an @ mention. Available to Workspace and personal accounts, 18 and older.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/get-more-out-of-gemini-app-with-new-plugins.html",
       "checkedAt": "2026-12-16"
     },
     {
