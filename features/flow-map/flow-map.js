@@ -666,6 +666,7 @@ function treeHead(r, nested, folded) {
       <div style="font-size:11px;color:${nested ? '#4a5a68' : 'inherit'};opacity:${nested ? 1 : 0.7};">${esc(r.res.type || 'Resource')}</div></div>
     ${splitsInto(r.wf, r.res.id).map(({ from }) => `<button type="button" data-fm2="jump" data-wf="${esc(from.id)}" data-splitin="${esc(`${from.id}|${r.res.id}`)}" style="padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">Continued from ${esc(wfLabel(from.id))}</button>`).join('')}
     ${nested || splitsInto(r.wf, r.res.id).length ? '' : (_tagIn.get(String(r.res.id)) || []).filter((x) => x.destWf === String(r.wf.id)).map((x, i, a) => `<button type="button" data-fm2="jump-route" data-wf="${esc(x.wfId)}" data-res="${esc(x.resId)}" data-tagin="${esc(`${x.wfId}|${x.resId}|${x.step.id}`)}" title="Jump to where this is tagged out" style="max-width:240px;padding:6px 10px;border-radius:8px;border:2px solid #8a5300;background:#fdf0d5;color:#5c3b00;font:inherit;font-size:12px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;">Continued from ${esc(wfLabel(x.wfId))}${a.filter((y) => y.wfId === x.wfId).length > 1 ? ` &rsaquo; ${esc(resName(x.res))} &rsaquo; ${esc(x.step.name || 'Untitled step')}` : ''}</button>`).join('')}
+    ${!r.res.isDraft && (r.res.steps || []).some(Boolean) ? `<button type="button" data-fm2="draft" data-res="${esc(r.res.id)}" title="Make an editable draft copy in Frame-out. The original is not changed." style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">Draft a version</button>` : ''}
     ${r.entry ? `<div style="font-size:11px;font-weight:700;color:#0b6f99;">Enters at ${esc(r.entry.name || 'Untitled step')}</div>` : ''}
     ${nested ? `<button type="button" data-fm2="fold" data-key="${esc(r.key)}" style="${BTN}padding:3px 10px;background:#ffffff;color:#14212b;border-color:#b7c3cc;">${folded ? 'Expand' : 'Collapse'}</button>` : ''}</div>`;
 }
@@ -2583,6 +2584,10 @@ function onClick(ev) {
     const pl = S.place; if (!pl || !pl.to) return;
     if (pl.mode === 'split') return run(async () => { await splitRoute(pl.wfId, pl.resId, pl.stepId, pl.to); const lab = wfLabel(pl.to); S.place = null; S.notice = `Moved from here onward to ${lab}.`; });
     return run(async () => { await placeRoute(pl.mode, pl.wfId, pl.resId, pl.to); const lab = (workflowChoices(project()).find((c) => String(c.wf.id) === String(pl.to)) || {}).label || 'the workflow'; S.place = null; S.notice = `${pl.mode === 'copy' ? 'Copied' : 'Moved'} to ${lab}.`; });
+  }
+  if (kind === 'draft') {
+    try { return void window.OL.draftFromCard(el.dataset.res); }
+    catch (e) { alert(e.message); throw e; }
   }
   if (kind === 'fold') { S.fold[el.dataset.key] = !S.fold[el.dataset.key]; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
