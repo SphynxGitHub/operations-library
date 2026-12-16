@@ -449,6 +449,8 @@ OL.resourcePillsHtml = function(res, info) {
 // Remembered across refreshes (per browser): stacking same-name versions and tucking Calendly forms/emails into events.
 const LIB_TOGGLE_KEY = 'ol-library-toggles';
 (() => { try { const t = JSON.parse(localStorage.getItem(LIB_TOGGLE_KEY) || '{}') || {}; ['libStack', 'libTuck'].forEach(k => { if (typeof t[k] === 'boolean') state[k] = t[k]; }); } catch (e) { /* storage blocked: defaults */ } })();
+// Emails sit inside their form or event unless someone chose "Own cards" (remembered per browser).
+if (typeof state.libTuck !== 'boolean') state.libTuck = true;
 OL.setLibToggle = function(key, value) {
     state[key] = value;
     try { const t = JSON.parse(localStorage.getItem(LIB_TOGGLE_KEY) || '{}') || {}; t[key] = value; localStorage.setItem(LIB_TOGGLE_KEY, JSON.stringify(t)); } catch (e) { /* not remembered, still applies now */ }
@@ -469,7 +471,24 @@ OL.tuckParts = function(list) {
         const par = r && tuckParent(r.id);
         if (par && parents.has(par) && show(r)) (OL._tuckedParts[par] = OL._tuckedParts[par] || []).push(r);
     });
-    return list.filter(r => { const par = tuckParent(r.id); return !(par && OL._tuckedParts[par]); });
+    // Beyond the id patterns above: any email the project links from a form or an event (a step link, a callout on the map, or a set
+    // parent) is kept inside that form or event too. Only a form, questionnaire or event is a parent here; an email used by a Zap
+    // or a campaign stays its own card.
+    const tucked = new Set();
+    Object.values(OL._tuckedParts).forEach(parts => parts.forEach(r => tucked.add(String(r.id))));
+    const live = all.filter(r => r && show(r));
+    const idx = buildParentIndex(live);
+    const isEventKind = (r) => /event|schedul|calendar|booking/i.test(String(r.type || ''));
+    live.forEach(r => {
+        if (!isEmailKind(r) || tucked.has(String(r.id))) return;
+        const par = (idx.parentsOf.get(String(r.id)) || []).find(p => isFormKind(p) || isEventKind(p));
+        if (!par) return;
+        // a form that is itself tucked into an event has no card of its own, so its emails go inside the event
+        const host = String(tuckParent(par.id) && parents.has(tuckParent(par.id)) ? tuckParent(par.id) : par.id);
+        (OL._tuckedParts[host] = OL._tuckedParts[host] || []).push(r);
+        tucked.add(String(r.id));
+    });
+    return list.filter(r => { const par = tuckParent(r.id); return !((par && OL._tuckedParts[par]) || tucked.has(String(r.id))); });
 };
 OL.tuckedPartsHtml = function(res, members) {
     if (!state.libTuck) return '';
