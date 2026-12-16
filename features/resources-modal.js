@@ -849,6 +849,15 @@ export function openResourceModal(targetId, draftObj = null) {
     const subLabel = (text, n) => `<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;color:var(--text-muted);margin:14px 0 8px;">${text}${n === undefined ? '' : ` <span class="pill tiny soft">${n}</span>`}</div>`;
 
     const mergeReviewHtml = typeof OL.rmReviewSectionHtml === 'function' ? OL.rmReviewSectionHtml(res.id) : '';
+    // Forms and emails kept inside this resource in the library (an event's booking form and emails, a form's autoresponders):
+    // listed first on the Collateral tab, each opening its own resource.
+    const insideParts = (OL._tuckedParts && OL._tuckedParts[String(res.id)]) || [];
+    const insideHtml = insideParts.length ? `
+        <div style="margin-bottom:16px;">
+            <div class="tiny bold uppercase muted" style="margin-bottom:6px;">Inside this resource (${insideParts.length})</div>
+            ${insideParts.map((r) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:4px;cursor:pointer;" onclick="OL.openResourceModal('${esc(r.id)}')">
+                <span style="font-size:13px;font-weight:600;flex:1;min-width:0;overflow-wrap:anywhere;">${esc(r.name || 'Untitled')}</span><span class="pill tiny soft">${esc(r.type || 'Resource')}</span></div>`).join('')}
+        </div>` : '';
     const collateralHtml = mergeReviewHtml + `
     <div class="card-section" style="margin-top:20px; border-top: 1px solid var(--line); padding-top:15px;">
         <label class="modal-section-label" style="display:flex; align-items:center; gap:6px;">
@@ -1398,7 +1407,7 @@ export function openResourceModal(targetId, draftObj = null) {
                 </div>
                 ${formLogicHtml}
                 </div>
-                ${paneOpen('collateral')}${dataTagsHtml}${pathsHtml}${collateralHtml}</div>
+                ${paneOpen('references')}${dataTagsHtml}${pathsHtml}</div>${paneOpen('collateral')}${insideHtml}${collateralHtml}</div>
             `;
     }
     else if (isHierarchy) {
@@ -1582,11 +1591,14 @@ export function openResourceModal(targetId, draftObj = null) {
             ` : ''}
             </div>
 
-            ${paneOpen('collateral')}
+            ${paneOpen('references')}
             ${dataTagsHtml}
             ${pathsHtml}
-            ${collateralHtml}
             ${containerHtml}
+            </div>
+            ${paneOpen('collateral')}
+            ${insideHtml}
+            ${collateralHtml}
             </div>
         `;
       }
@@ -1596,7 +1608,8 @@ export function openResourceModal(targetId, draftObj = null) {
     // Hierarchy, Compliance and Naming views get the same shell (Overview + Activity) as everything else
     if (!bodyContent.includes('data-res-pane=')) bodyContent = `${paneOpen('overview')}${bodyContent}</div>`;
     const tabbed = true;
-    const hasRefsPane = bodyContent.includes('data-res-pane="collateral"');
+    const hasRefsPane = bodyContent.includes('data-res-pane="references"');
+    const hasCollateralPane = bodyContent.includes('data-res-pane="collateral"');
     const attachTail = (!attachmentsHtml || bodyContent.includes(attachmentsHtml)) ? '' : `${paneOpen('overview')}${attachmentsHtml}</div>`;
     const rel = (iso) => { const t = Date.parse(iso || ''); if (Number.isNaN(t)) return ''; const d = Math.floor((Date.now() - t) / 86400000); return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 30 ? `${d}d ago` : d < 365 ? `${Math.floor(d / 30)}mo ago` : `${Math.floor(d / 365)}y ago`; };
     const ri = (typeof OL.resourceInfo === 'function') ? OL.resourceInfo(res) : null;
@@ -1750,7 +1763,7 @@ export function openResourceModal(targetId, draftObj = null) {
     
         ${tabbed ? `
         <div style="padding:0 20px;border-bottom:1px solid var(--line);display:flex;gap:20px;overflow-x:auto;">
-            ${[['overview','Overview'],...(hasRefsPane ? [['collateral','References']] : []),['activity','Activity']].map(([k, label]) => `
+            ${[['overview','Overview'],...(hasRefsPane ? [['references','References']] : []),...(hasCollateralPane ? [['collateral','Collateral']] : []),['activity','Activity']].map(([k, label]) => `
                 <div data-res-tab="${k}" onclick="OL.resTab('${esc(res.id)}','${k}')"
                      style="padding:10px 2px;font-size:13px;cursor:pointer;white-space:nowrap;border-bottom:2px solid ${resTabNow === k ? 'var(--accent)' : 'transparent'};color:${resTabNow === k ? 'var(--accent)' : 'var(--text-muted)'};font-weight:${resTabNow === k ? '600' : '400'};">${label}</div>`).join('')}
         </div>
