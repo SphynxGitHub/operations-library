@@ -552,6 +552,8 @@ export function libToggleQuick(key) {
     const b = document.getElementById(`lib-q-${key}`);
     if (b) b.style.cssText = `border-radius:20px; ${state.libQuick[key] ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}`;
     OL.syncResourceLibraryFilters();
+    // Favorites is a short list, so show it open: every group expanded as soon as the filter goes on.
+    if (key === 'favorites' && state.libQuick[key]) setAllResourceGroups(true);
 }
 export function libClearFilter(id) {
     const el = document.getElementById(id);
