@@ -2282,7 +2282,7 @@ export function _fvBuildCard(res, num, isGlobal, globalStageCount) {
                             title="Draft this process in Frame-out (makes a copy; the original is not changed)"
                             style="width:18px;height:18px;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--text-muted);"
                             onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text-muted)'">
-                        ${OL.getLucideSVG('pencil-ruler', 10, 'currentColor')}
+                        ${OL.getLucideSVG('pen-tool', 10, 'currentColor')}
                     </button>` : ''}
                 ${renderAsGlobalCard ? `<span class="fv-global-card-badge">×${globalStageCount}</span>` : ''}
                     <button onclick="event.stopPropagation();
@@ -3296,6 +3296,7 @@ export function _fvRenderSteps(resources) {
           hdrEl.insertAdjacentHTML('beforeend', `<span class="fv-col-ctl" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
             <button type="button" class="fv-col-btn" title="Move this process left" aria-label="Move this process left" onclick="OL.fvMoveColumn('${_wid}','${_rid}',-1)">${_ic('<path d="m15 18-6-6 6-6"/>')}</button>
             <button type="button" class="fv-col-btn" title="Move this process right" aria-label="Move this process right" onclick="OL.fvMoveColumn('${_wid}','${_rid}',1)">${_ic('<path d="m9 18 6-6-6-6"/>')}</button>
+            ${!res.isDraft && (res.steps || []).length ? `<button type="button" class="fv-col-btn" title="Draft this process in Frame-out (makes a copy, the original is not changed)" aria-label="Draft this process in Frame-out" onclick="try { OL.draftFromCard('${_rid}'); } catch (e) { alert(e.message); throw e; }">${_ic('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>')}</button>` : ''}
             ${workflow.lockColumnOrder ? `<button type="button" class="fv-col-btn" title="Back to automatic order" aria-label="Back to automatic order" onclick="OL.fvAutoColumns('${_wid}')">${_ic('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>')}</button>` : ''}
           </span>`);
         }
