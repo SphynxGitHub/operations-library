@@ -198,20 +198,30 @@ export function crReopen(clientId, taskId) {
     const t = taskOf(client, taskId);
     if (!t) return;
     OL.openBackwardMovePrompt({
-        clientId, itemType: 'task', itemId: taskId, itemName: titleOf(t), fromStatus: t.status, toStatus: 'Pending Sphynx Action',
+        clientId, itemType: 'task', itemId: taskId, itemName: titleOf(t), fromStatus: t.status, toStatus: 'Pending Sphynx Action', reopen: true,
         onSaved: (move) => reopenTask(clientId, taskId, move),
     });
 }
 
 function reopenTask(clientId, taskId, move) {
+    const r = move.reopen || {};
+    const at = new Date().toISOString();
     updateAndSync(() => {
         const t = taskOf(clientOf(clientId), taskId);
-        if (!t) return;
+        if (!t) throw new Error('The task being reopened could not be found.');
         t.status = 'Pending Sphynx Action'; t.completedAt = ''; delete t.approvedAt;
+        // Every reopen is kept on the task; the minor-adjustment counts are worked out from this list.
+        if (!Array.isArray(t.reopens)) t.reopens = [];
+        t.reopens.push({ at, by: getCurrentUserName(), askedBy: r.askedBy || move.asked_by || '', reason: r.reason || move.why_category || '',
+            summary: move.what || '',
+            ...(r.cause ? { cause: r.cause } : {}), ...(r.app ? { app: String(r.app).split('::').slice(1).join('::') } : {}),
+            ...(r.what ? { what: r.what } : {}), ...(r.billing ? { billing: r.billing } : {}), ...(r.promoted ? { promoted: r.promoted } : {}) });
+        if (r.reason === 'major_adjustment' && r.billing === 'needs_estimate') t.needsEstimate = true;
     }, clientId);
     // Keep the reason with the task, and take it out of any review that is still waiting on the client.
+    const billing = r.billing === 'tweak_allowance' ? ' Billing: tweak allowance.' : r.billing === 'needs_estimate' ? ' Billing: needs an estimate.' : '';
     saveNote({ clientId, taskId, author: getCurrentUserName(), type: 'system', visibility: 'team', sourceKind: 'manual',
-               body: `Moved back: ${move.what || ''} (${String(move.why_category || '').replace(/_/g, ' ')}${move.pattern_tag ? `, ${move.pattern_tag}` : ''})` });
+               body: `Reopened${r.askedBy ? ` at the request of ${r.askedBy}` : ''}: ${move.what || ''}.${billing}${r.promoted ? ` Added to the Intel Library as a ${r.promoted}.` : ''}` });
     window.renderClientTaskManager?.();
 }
 
