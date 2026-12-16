@@ -54,7 +54,7 @@ const rand = () => Math.random().toString(36).slice(2, 10);
 export const PLAN_TYPE = 'Planned process';
 
 export function emptyPlan() {
-  return { text: '', name: '', draftId: '', confirmed: {}, view: 'lanes', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], apps: [], milestones: [], cursor: null };
+  return { text: '', name: '', draftId: '', confirmed: {}, view: 'lanes', msg: null, openAsk: '', deleteAsk: '', clearAsk: false, people: [], tags: [], resources: [], apps: [], milestones: [], cursor: null, compareOf: '', compare: false };
 }
 
 // ---- parsing -------------------------------------------------------------------------------------------------------------
@@ -280,7 +280,7 @@ export async function saveDraft(d, plan, { asNew, save }) {
     Object.assign(open, { name, planText: plan.text, planConfirmed: { ...plan.confirmed }, steps });
   } else {
     list.push({ id, type: PLAN_TYPE, archetype: 'Multi-Step', name, source: 'plan', isDraft: true, status: 'Pending', isExpanded: true, visible: true,
-      planText: plan.text, planConfirmed: { ...plan.confirmed }, steps, createdDate: new Date().toISOString() });
+      planText: plan.text, planConfirmed: { ...plan.confirmed }, steps, createdDate: new Date().toISOString(), ...(plan.compareOf ? { draftOf: String(plan.compareOf) } : {}) });
   }
   try { await save(); } catch (e) {
     if (before) { const cur = list.find((r) => String(r.id) === String(id)); if (cur) { Object.keys(cur).forEach((k) => delete cur[k]); Object.assign(cur, before); } }
@@ -302,6 +302,35 @@ export async function deleteDraft(d, id, save) {
   list.splice(at, 1);
   try { await save(); } catch (e) { list.splice(at, 0, r); throw e; }
   return r.name;
+}
+
+// ---- a draft version of an existing process ---------------------------------------------------------------------------------
+// The steps of a process written out as plan text, one line per step in the order they run, with @who and /app/. Branches and
+// loops are written as plain steps in order (the plan text has no way to say where a Zap's paths join), so the draft is a
+// starting point to edit, and the current process is left exactly as it was.
+const plainName = (n) => String(n || '').replace(/[@#*!\/+]/g, ' ').replace(/^[\s?&-]+/, '').replace(/\s+/g, ' ').trim();
+export function outlineFromSteps(steps) {
+  const list = (steps || []).filter((x) => x && !x.isArchived);
+  if (!list.length) throw new Error('That process has no steps to draft from.');
+  return list.map((st) => {
+    const name = plainName(st.name || st.title) || 'Step';
+    const who = (st.assignees || []).map((a) => a && a.name).filter(Boolean)[0];
+    const app = plainName(st.appName);
+    return `${name}${who ? ` @${plainName(who)}${/\s/.test(plainName(who)) ? '@' : ''}` : ''}${app ? ` /${app}/` : ''}`;
+  }).join('\n');
+}
+// Makes the draft (saved at once, linked to the original by draftOf) and returns what the screen needs to open it.
+export async function startDraftFrom(d, src, save) {
+  if (!src) throw new Error('That process could not be found, so no draft was made.');
+  if (src.isDraft) throw new Error('That is already a draft. Open it from Saved drafts.');
+  const text = outlineFromSteps(src.steps);
+  const taken = new Set((d.resources || []).filter((r) => r && !r.isArchived).map((r) => String(r.name || '').trim().toLowerCase()));
+  const base = `${src.name || 'Process'} (draft)`;
+  let name = base, n = 2;
+  while (taken.has(name.toLowerCase())) name = `${base} ${n++}`;
+  const plan = { name, text, confirmed: {}, draftId: '', compareOf: String(src.id) };
+  const r = await saveDraft(d, plan, { asNew: true, save });
+  return { id: r.id, name: r.name, text, compareOf: String(src.id) };
 }
 
 // ---- the screen ------------------------------------------------------------------------------------------------------------
@@ -463,8 +492,42 @@ export function createPlanUI(deps) {
     return true;
   }
 
+  // Current and proposed side by side, full width. Steps are matched by name: green is new in the draft, red is in the current
+  // process but not the draft.
+  const normName = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function compareBody() {
+    const p = getPlan(); const d = project();
+    const orig = (d.resources || []).find((r) => r && String(r.id) === String(p.compareOf));
+    if (!orig) throw new Error('The process this draft was made from is no longer in the project, so there is nothing to compare with.');
+    const cur = (orig.steps || []).filter((x) => x && !x.isArchived);
+    const prop = parsePlan(p.text, p.confirmed, knownResources(d, p.draftId)).rows.filter((r) => !r.branch);
+    const curNames = new Set(cur.map((x) => normName(x.name || x.title))), propNames = new Set(prop.map((x) => normName(x.name)));
+    const row = (nm, who, app, st, i) => {
+      const bg = st === 'added' ? 'rgba(34,197,94,.16)' : st === 'removed' ? 'rgba(239,68,68,.16)' : 'rgba(127,127,127,.05)';
+      const tag = st === 'added' ? `<span style="font-size:10px;font-weight:800;color:#16a34a;">NEW </span>` : st === 'removed' ? `<span style="font-size:10px;font-weight:800;color:#dc2626;">NOT IN DRAFT </span>` : '';
+      return `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:${bg};">
+        <span style="opacity:.6;font-size:11px;min-width:18px;">${i + 1}</span>
+        <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;overflow-wrap:anywhere;">${tag}${esc(nm || '(no name yet)')}</div>
+          <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${who ? `<span style="${CHIP}">${ICON('user', 10)} ${esc(who)}</span>` : ''}${app ? `<span style="${CHIP}">${ICON('app-window', 10)} ${esc(app)}</span>` : ''}</div></div></div>`;
+    };
+    const left = cur.map((x, i) => row(x.name || x.title, (x.assignees || []).map((a) => a && a.name).filter(Boolean).join(', '), x.appName, propNames.has(normName(x.name || x.title)) ? 'same' : 'removed', i)).join('');
+    const right = prop.map((x, i) => row(x.name, x.who, x.app, curNames.has(normName(x.name)) ? 'added-no' : 'added', i)).join('').replace(/added-no/g, 'same');
+    const added = prop.filter((x) => !curNames.has(normName(x.name))).length, removed = cur.filter((x) => !propNames.has(normName(x.name || x.title))).length;
+    const col = (t, sub, body) => `<div style="flex:1 1 0;min-width:0;"><div style="font-size:14px;font-weight:800;overflow-wrap:anywhere;">${t}</div><div style="font-size:12px;opacity:.7;margin-bottom:6px;">${sub}</div>${body || '<div style="font-size:12px;opacity:.7;">No steps</div>'}</div>`;
+    return `<div style="flex:1;min-height:0;overflow:auto;padding:16px 22px;"><div style="display:flex;gap:28px;align-items:flex-start;">
+      ${col(`Current: ${esc(orig.name || 'Process')}`, `${cur.length} step${cur.length === 1 ? '' : 's'}. Not changed by the draft.`, left)}
+      ${col(`Proposed: ${esc(p.name || 'Draft')}`, `${prop.length} step${prop.length === 1 ? '' : 's'}: ${added} new, ${removed} removed.`, right)}
+    </div></div>`;
+  }
+
   function screen() {
     const p = getPlan();
+    if (p.compare && p.compareOf) {
+      let body; try { body = compareBody(); } catch (e) { p.compare = false; p.msg = { ok: false, text: e.message }; body = null; }
+      if (body) return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);">
+        <button type="button" data-fm2="plan-compare-off" style="${BTN}">${ICON('arrow-left', 13)} Back to editing</button>
+        <span style="font-size:13px;font-weight:700;">Current and proposed</span></div>${body}`;
+    }
     const open = p.draftId ? draftsOf(project()).find((r) => String(r.id) === String(p.draftId)) : null;
     const views = [['flow', 'Flow'], ['steps', 'Steps'], ['lanes', 'Swimlanes'], ['time', 'When']].map(([id, t]) => `<button type="button" data-fm2="plan-view" data-view="${id}" style="${BTN}${p.view === id ? 'background:rgba(56,189,248,0.16);border-color:var(--accent);color:var(--accent);' : ''}">${t}</button>`).join('');
     const flip = p.view === 'lanes' ? `<button type="button" data-fm2="plan-flip" aria-pressed="${!!p.flip}" title="Switch between lanes as rows and lanes as columns" style="${BTN}">${ICON('arrow-left-right', 13)} Lanes as ${p.flip ? 'columns' : 'rows'}</button>` : '';
@@ -473,6 +536,7 @@ export function createPlanUI(deps) {
         <input id="fm2-plan-name" type="text" value="${esc(p.name)}" placeholder="Name this plan" aria-label="Plan name" style="${FIELD}max-width:280px;">
         <button type="button" data-fm2="plan-save" style="${BTN}">${open ? 'Update draft' : 'Save as draft'}</button>
         ${open ? `<button type="button" data-fm2="plan-save-copy" style="${BTN}">Save as a copy</button>` : ''}
+        ${p.compareOf ? `<button type="button" data-fm2="plan-compare-on" style="${BTN}">${ICON('columns-2', 13)} Compare with current</button>` : ''}
         <span style="flex:1"></span>${flip}${views}</div>
       ${p.msg ? `<div role="alert" style="margin:10px 18px 0;padding:10px 12px;border-radius:8px;font-size:12px;background:${p.msg.ok ? 'rgba(56,189,248,0.14)' : 'rgba(239,68,68,0.14)'};${p.msg.ok ? '' : 'color:#ef4444;'}">${esc(p.msg.text)}</div>` : ''}
       <div style="flex:1;min-height:0;display:flex;gap:0;">
@@ -497,11 +561,13 @@ export function createPlanUI(deps) {
   function onClick(kind, el) {
     const p = getPlan();
     if (kind === 'plan-pick') { pickSuggestion(el.dataset.name, !!el.dataset.add); return true; }
+    if (kind === 'plan-compare-on') { p.compare = true; p.msg = null; redraw(); return true; }
+    if (kind === 'plan-compare-off') { p.compare = false; redraw(); return true; }
     if (kind === 'plan-flip') { p.flip = !p.flip; redraw(); return true; }
     if (kind === 'plan-view') { p.view = el.dataset.view; redraw(); return true; }
     if (kind === 'plan-confirm') { const k = el.dataset.key; if (!k) return true; if (p.confirmed[k]) delete p.confirmed[k]; else p.confirmed[k] = true; redraw(); return true; }
     if (kind === 'plan-example') { p.text = EXAMPLE; redraw(); return true; }
-    if (kind === 'plan-clear') { if (!p.clearAsk) { p.clearAsk = true; redraw(); return true; } Object.assign(p, { text: '', confirmed: {}, clearAsk: false, msg: null, draftId: '', name: '' }); redraw(); return true; }
+    if (kind === 'plan-clear') { if (!p.clearAsk) { p.clearAsk = true; redraw(); return true; } Object.assign(p, { text: '', confirmed: {}, clearAsk: false, msg: null, draftId: '', name: '', compareOf: '', compare: false }); redraw(); return true; }
     if (kind === 'plan-save' || kind === 'plan-save-copy') {
       run(async () => { const r = await saveDraft(project(), p, { asNew: kind === 'plan-save-copy', save }); p.draftId = r.id; p.name = r.name; p.msg = { ok: true, text: `${r.updated ? 'Draft updated' : 'Saved as a draft'}: ${r.name}. Add it to a workflow with Add route, as type ${PLAN_TYPE}.` }; });
       return true;
@@ -511,7 +577,7 @@ export function createPlanUI(deps) {
       if (!r) { say(false, 'That draft no longer exists.'); redraw(); return true; }
       const dirty = !!p.text.trim() && !(p.draftId === r.id && p.text === r.planText);
       if (dirty && p.openAsk !== r.id) { p.openAsk = r.id; p.deleteAsk = ''; redraw(); return true; }
-      Object.assign(p, { text: r.planText || '', confirmed: { ...(r.planConfirmed || {}) }, name: r.name, draftId: r.id, openAsk: '', msg: null });
+      Object.assign(p, { text: r.planText || '', confirmed: { ...(r.planConfirmed || {}) }, name: r.name, draftId: r.id, openAsk: '', msg: null, compareOf: r.draftOf || '', compare: false });
       redraw(); return true;
     }
     if (kind === 'plan-delete') {
@@ -553,7 +619,7 @@ export function createPlanUI(deps) {
     return false;
   }
 
-  return { screen, onClick, onInput, onKey, onCursor, previewHtml, suggestHtml };
+  return { screen, startDraftFrom: (src) => startDraftFrom(project(), src, save), onClick, onInput, onKey, onCursor, previewHtml, suggestHtml };
 }
 
 // Arrows from each step to the next in the swimlane view, measured from where the cards ended up on screen.

@@ -2586,8 +2586,12 @@ function onClick(ev) {
     return run(async () => { await placeRoute(pl.mode, pl.wfId, pl.resId, pl.to); const lab = (workflowChoices(project()).find((c) => String(c.wf.id) === String(pl.to)) || {}).label || 'the workflow'; S.place = null; S.notice = `${pl.mode === 'copy' ? 'Copied' : 'Moved'} to ${lab}.`; });
   }
   if (kind === 'draft') {
-    try { return void window.OL.draftFromCard(el.dataset.res); }
-    catch (e) { alert(e.message); throw e; }
+    return run(async () => {
+      const src = (project().resources || []).find((x) => x && String(x.id) === String(el.dataset.res));
+      const made = await planUI.startDraftFrom(src);
+      Object.assign(S.plan, emptyPlan(), { text: made.text, name: made.name, draftId: made.id, compareOf: made.compareOf, compare: true });
+      S.mode = 'plan'; S.picker = null; S.sel = null; S.notice = '';
+    });
   }
   if (kind === 'fold') { S.fold[el.dataset.key] = !S.fold[el.dataset.key]; return draw(); }
   if (kind === 'picker-close') { S.picker = null; return draw(); }
