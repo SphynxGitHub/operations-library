@@ -1,6 +1,22 @@
 {
-  "updatedAt": "2026-12-15T10:23:45Z",
+  "updatedAt": "2026-12-16T10:24:01Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "Salesforce in Claude is now generally available on Team and Enterprise plans, with added skills for Salesforce marketing, revenue and B2B commerce work; relevant to firms whose CRM runs on Salesforce.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-14",
+      "summary": "The Meet web homepage now lists current and upcoming meetings first and lets users email or chat with guests from a meeting's menu. Rapid Release rollout began Dec 14; Scheduled Release starts Jan 4, 2027.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/find-your-next-meeting-faster-customize-your-theme-with-dark-mode-and-connect-with-guests-from-the-Google-Meet-homepage.html",
+      "checkedAt": "2026-12-16"
+    },
     {
       "app": "Advyzon",
       "kind": "feature",
@@ -10,20 +26,20 @@
       "checkedAt": "2026-12-12"
     },
     {
-      "app": "Zapier",
-      "kind": "pricing",
-      "date": "2026-12-01",
-      "summary": "Zapier MCP tool calls are free (0 tasks) until 12 p.m. ET on January 5, 2027; after that each successful call counts as 1 task from the shared task pool, which matters when sizing a plan for AI-assistant automations.",
-      "sourceUrl": "https://zapier.com/pricing.md",
-      "checkedAt": "2026-12-11"
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-11",
+      "summary": "Dispatch in Claude Cowork has been retired. Anyone who used it should save their Dispatch data from the desktop app while that option is still available, and update any workflow that relied on it.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-16"
     },
     {
-      "app": "DocuSign",
+      "app": "Claude",
       "kind": "feature",
-      "date": "2026-11-16",
-      "summary": "The December eSignature 26.4 release adds faster field placement for senders (alignment guides, copy to all pages), extra signer actions in the Agreement Template Builder, templates from more file types, and Quick Edit on by default for some accounts; rollout timing varies by feature.",
-      "sourceUrl": "https://community.docusign.com/product-updates/docusign-esignature-26-4-00-00-release-notes-december-2026-27998",
-      "checkedAt": "2026-12-11"
+      "date": "2026-12-11",
+      "summary": "In apps that can save files, Claude can now request a whole Microsoft 365 file instead of only its text.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-16"
     },
     {
       "app": "Claude",
@@ -42,6 +58,14 @@
       "checkedAt": "2026-12-10"
     },
     {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Microsoft 365 connector write actions, previously off by default, begin turning on gradually for connectors added before Nov 9, set to ask for approval each time.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-09"
+    },
+    {
       "app": "QuickBooks",
       "kind": "feature",
       "date": "2026-12-08",
@@ -56,14 +80,6 @@
       "summary": "Claude Tag in Slack is now generally available on Team and Enterprise plans: once an owner sets it up, staff can tag Claude in a channel to hand it work, and it posts a progress checklist and the result in the thread.",
       "sourceUrl": "https://claude.com/changelog/claude-tag-in-slack-is-generally-available",
       "checkedAt": "2026-12-10"
-    },
-    {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-12-09",
-      "summary": "Microsoft 365 connector write actions, previously off by default, begin turning on gradually for connectors added before Nov 9, set to ask for approval each time.",
-      "sourceUrl": "https://claude.com/changelog",
-      "checkedAt": "2026-12-09"
     },
     {
       "app": "Claude",
@@ -98,14 +114,6 @@
       "checkedAt": "2026-12-09"
     },
     {
-      "app": "Google Workspace",
-      "kind": "feature",
-      "date": "2026-12-04",
-      "summary": "Google Forms file-upload questions now work in forms stored in shared drives, so client uploads land in the team's shared drive rather than one person's My Drive.",
-      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/use-file-upload-questions-in-google-forms-stored-in-shared-drives.html",
-      "checkedAt": "2026-12-09"
-    },
-    {
       "app": "Asana",
       "kind": "pricing",
       "date": "2026-12-08",
@@ -120,6 +128,14 @@
       "summary": "Morningstar advisory suite and workstation clients can now use its research and portfolio analysis inside Claude, ChatGPT and Microsoft Copilot through prebuilt connectors. No pricing was stated.",
       "sourceUrl": "https://wealthmanagement.com/artificial-intelligence/morningstar-opens-ai-research-to-advisors-via-mcp",
       "checkedAt": "2026-12-08"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-04",
+      "summary": "Google Forms file-upload questions now work in forms stored in shared drives, so client uploads land in the team's shared drive rather than one person's My Drive.",
+      "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/use-file-upload-questions-in-google-forms-stored-in-shared-drives.html",
+      "checkedAt": "2026-12-09"
     },
     {
       "app": "Google Workspace",
@@ -184,6 +200,14 @@
       "summary": "eMoney added a retirement-focused lead capture journey in the Premium Client Portal and made document processing, which turns client documents into planning data, available to all users.",
       "sourceUrl": "https://ffnews.com/news/emoney-advisor-delivers-faster-path-to-financial-planning-with-new-prospecting-a-a55ca032",
       "checkedAt": "2026-12-08"
+    },
+    {
+      "app": "Zapier",
+      "kind": "pricing",
+      "date": "2026-12-01",
+      "summary": "Zapier MCP tool calls are free (0 tasks) until 12 p.m. ET on January 5, 2027; after that each successful call counts as 1 task from the shared task pool, which matters when sizing a plan for AI-assistant automations.",
+      "sourceUrl": "https://zapier.com/pricing.md",
+      "checkedAt": "2026-12-11"
     },
     {
       "app": "Copilot",
@@ -458,6 +482,14 @@
       "checkedAt": "2026-11-24"
     },
     {
+      "app": "DocuSign",
+      "kind": "feature",
+      "date": "2026-11-16",
+      "summary": "The December eSignature 26.4 release adds faster field placement for senders (alignment guides, copy to all pages), extra signer actions in the Agreement Template Builder, templates from more file types, and Quick Edit on by default for some accounts; rollout timing varies by feature.",
+      "sourceUrl": "https://community.docusign.com/product-updates/docusign-esignature-26-4-00-00-release-notes-december-2026-27998",
+      "checkedAt": "2026-12-11"
+    },
+    {
       "app": "Wealthbox",
       "kind": "feature",
       "date": "2026-11-16",
@@ -551,14 +583,6 @@
       "date": "2026-10-27",
       "summary": "Holistiplan launched a Strategy Library of pre-built tax planning scenarios and expanded document collection (IRS transcripts, pay stubs) and modeling (Schedule E, scenario analysis).",
       "sourceUrl": "https://www.holistiplan.com/news/holistiplan-announces-strategy-library-with-pre-built-planning-scenarios-expands-document-collection-and-modeling-capabilities-2/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Addepar",
-      "kind": "feature",
-      "date": "2026-10-16",
-      "summary": "Addepar posted about enhanced reporting that replaces manual reporting steps with automated workflows.",
-      "sourceUrl": "https://addepar.com/blog",
       "checkedAt": "2026-11-20"
     }
   ]
