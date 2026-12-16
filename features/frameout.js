@@ -299,6 +299,36 @@ function panelHtml(card, fo) {
   </aside>`;
 }
 
+// ---- current and proposed side by side ---------------------------------------------------------------------------
+// A draft made from an existing process (draftOf) can be set next to the process it came from. Steps are matched by name:
+// green = new in the draft, red = in the current process but not the draft, plain = in both.
+const normName = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+function compareHtml(card) {
+  const orig = card.draftOf ? cardOf(card.draftOf) : null;
+  if (!orig) throw new Error('The process this draft was made from is no longer in this project, so there is nothing to compare with.');
+  const cur = (orig.steps || []).filter(Boolean), prop = (card.steps || []).filter(Boolean);
+  const curNames = new Set(cur.map((x) => normName(x.name || x.title)));
+  const propNames = new Set(prop.map((x) => normName(x.name)));
+  const row = (st, state, i) => {
+    const nm = st.name || st.title || 'Step';
+    const who = st.owner && OWNERS[st.owner] ? `<span class="fo-mini-owner" style="color:${OWNERS[st.owner].color}">${OWNERS[st.owner].short}</span>` : '';
+    const app = st.appName ? `<span style="opacity:.6;font-size:11px;"> · ${esc(st.appName)}</span>` : '';
+    const bg = state === 'added' ? 'rgba(34,197,94,.14)' : state === 'removed' ? 'rgba(239,68,68,.14)' : 'transparent';
+    const tag = state === 'added' ? '<b style="color:#16a34a;font-size:10px;">NEW</b> ' : state === 'removed' ? '<b style="color:#dc2626;font-size:10px;">NOT IN DRAFT</b> ' : '';
+    return `<div style="display:flex;gap:8px;align-items:baseline;padding:7px 10px;border-radius:6px;margin-bottom:4px;background:${bg};border:1px solid var(--line,rgba(128,128,128,.25));">
+      <span style="opacity:.5;min-width:20px;">${i + 1}</span><span style="flex:1;">${tag}${esc(nm)}${app}</span>${who}${st.kind === 'decision' ? '<span class="fo-mini-dec">DECISION</span>' : ''}</div>`;
+  };
+  const left = cur.map((st, i) => row(st, propNames.has(normName(st.name || st.title)) ? 'same' : 'removed', i)).join('');
+  const right = prop.map((st, i) => row(st, curNames.has(normName(st.name)) ? 'same' : 'added', i)).join('');
+  const added = prop.filter((x) => !curNames.has(normName(x.name))).length;
+  const removed = cur.filter((x) => !propNames.has(normName(x.name || x.title))).length;
+  const col = (title, sub, body) => `<div style="flex:1;min-width:0;"><div style="font-weight:700;margin-bottom:2px;">${title}</div><div style="opacity:.65;font-size:12px;margin-bottom:10px;">${sub}</div>${body || '<div style="opacity:.6;">No steps</div>'}</div>`;
+  return `<div style="display:flex;gap:24px;padding:20px 24px;width:100%;box-sizing:border-box;">
+    ${col(`Current: ${esc(orig.name || 'Process')}`, `${cur.length} step${cur.length === 1 ? '' : 's'} · not changed by the draft`, left)}
+    ${col(`Proposed: ${esc(card.name)}`, `${prop.length} step${prop.length === 1 ? '' : 's'} · ${added} new, ${removed} removed`, right)}
+  </div>`;
+}
+
 function render(opts = {}) {
   const el = document.getElementById(OVERLAY_ID); const fo = OL._fo;
   if (!el || !fo) return;
@@ -318,12 +348,12 @@ function render(opts = {}) {
       <div class="fo-top-l"><button type="button" class="fo-btn" onclick="OL.foClose()">Exit</button>
         <input class="fo-title" type="text" value="${esc(card.name)}" aria-label="Process name" onchange="OL.foRename(this.value)">
         <span class="fo-draft">DRAFT</span></div>
-      <div class="fo-segs" role="group" aria-label="Layout">${seg('Chain', 'chain')}${seg('By who', 'who')}</div>
+      <div class="fo-segs" role="group" aria-label="Layout">${seg('Chain', 'chain')}${seg('By who', 'who')}${card.draftOf ? seg('Compare', 'compare') : ''}</div>
       <div class="fo-top-r"><span class="fo-note">${qs.length ? `${qs.length} to confirm` : `${card.steps.length} step${card.steps.length === 1 ? '' : 's'}`}</span>
         <button type="button" class="fo-btn primary" onclick="OL.foSave()">Save to flow map</button></div>
     </div>
     <div class="fo-main">
-      <div class="fo-stage" id="fo-stage">${canvasHtml(card, fo, availW)}</div>
+      <div class="fo-stage" id="fo-stage">${fo.mode === 'compare' ? compareHtml(card) : canvasHtml(card, fo, availW)}</div>
       ${panelHtml(card, fo)}
     </div>
     <div class="fo-bottom">
