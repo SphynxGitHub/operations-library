@@ -2530,7 +2530,7 @@ function fvRenderOverview(canvas, svg, resources) {
   const data = OL.getCurrentProjectData();
   const stages = data.stages || []; const wfs = (OL.getWorkflows() || []);
   const byId = new Map((resources || []).map(r => [String(r.id), r]));
-  const TYPE_ORDER = ['Zap', 'Event', 'Form', 'Email', 'Spreadsheet', 'Workflow'];
+  const TYPE_ORDER = ['Zap', 'Event', 'Form', 'Email', 'Email Template', 'Spreadsheet', 'Workflow'];
   const counts = (wf) => {
     const c = {}; let n = 0;
     (wf.resourceIds || []).forEach(id => { const r = byId.get(String(id)); if (!r || !(r.steps || []).length) return; n++; c[r.type] = (c[r.type] || 0) + 1; });

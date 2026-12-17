@@ -1100,12 +1100,12 @@ export async function importCalendly(client, opts = {}) {
             formFields: fields,
         });
         items.push({
-            externalId: `confirm-${id}`, name: `${name}: Confirmation Email`, type: 'Email', archetype: 'Base', externalUrl: editUrl, defaults: { emailFrom: 'app', emailToType: 'Lead/Client', appName: app },
+            externalId: `confirm-${id}`, name: `${name}: Confirmation Email`, type: 'Email Template', archetype: 'Base', externalUrl: editUrl, defaults: { emailFrom: 'app', emailToType: 'Lead/Client', appName: app },
             serviceActive: active, keepSteps: true,
             steps: [{ id: `cal-confirm-${id}-s0`, name: `${app} sends confirmation email`, appName: app }],
         });
         items.push({
-            externalId: `reminder-${id}`, name: `${name}: Reminder Email`, type: 'Email', archetype: 'Base', externalUrl: editUrl, defaults: { emailFrom: 'app', emailToType: 'Lead/Client', appName: app },
+            externalId: `reminder-${id}`, name: `${name}: Reminder Email`, type: 'Email Template', archetype: 'Base', externalUrl: editUrl, defaults: { emailFrom: 'app', emailToType: 'Lead/Client', appName: app },
             serviceActive: active, keepSteps: true,
             steps: [{ id: `cal-reminder-${id}-s0`, name: `${app} sends meeting reminder email`, appName: app }],
         });
@@ -1192,7 +1192,7 @@ export async function importMailerLite(client, opts = {}) {
             const eid = String(st.email_id || st.id || i).replace(/[^A-Za-z0-9]/g, '');
             const subject = st.subject || (st.email && st.email.subject) || '';
             items.push({
-                externalId: `email-${auto.id}-${eid}`, name: `${auto.name}: ${st.name || subject || `Email ${i + 1}`}`, type: 'Email', archetype: 'Base', serviceActive: active,
+                externalId: `email-${auto.id}-${eid}`, name: `${auto.name}: ${st.name || subject || `Email ${i + 1}`}`, type: 'Email Template', archetype: 'Base', serviceActive: active,
                 description: '', keepSteps: true,
                 defaults: { emailFrom: 'app', emailToType: 'Lead/Client', appName: 'MailerLite', emailSubject: subject },
                 steps: [{ id: `ml-email-${auto.id}-${eid}-s0`, name: 'MailerLite sends email', appName: 'MailerLite' }],
@@ -1254,7 +1254,7 @@ export async function importMailchimp(client, opts = {}) {
             const eid = String(e.id || i).replace(/[^A-Za-z0-9]/g, '');
             const subject = (e.settings && (e.settings.subject_line || e.settings.title)) || `Email ${i + 1}`;
             items.push({
-                externalId: `email-${a.id}-${eid}`, name: `${autoName}: ${subject}`, type: 'Email', archetype: 'Base', serviceActive: active,
+                externalId: `email-${a.id}-${eid}`, name: `${autoName}: ${subject}`, type: 'Email Template', archetype: 'Base', serviceActive: active,
                 description: mcDelay(e.delay), keepSteps: true,
                 defaults: { emailFrom: 'app', emailToType: 'Lead/Client', appName: 'Mailchimp', emailSubject: (e.settings && e.settings.subject_line) || '' },
                 steps: [{ id: `mc-email-${a.id}-${eid}-s0`, name: 'Mailchimp sends email', appName: 'Mailchimp', description: mcDelay(e.delay) }],
@@ -1483,7 +1483,7 @@ export async function importJotform(client, opts = {}) {
             const same = emails.filter((x) => x.kind === e.kind).length > 1 ? ` ${emails.filter((x) => x.kind === e.kind).indexOf(e) + 1}` : '';
             const toAccount = e.kind !== 'Autoresponder';
             items.push({
-                externalId: `jfemail-${id}-${e.key}`, name: `${form.title}: ${e.kind} Email${same}`, type: 'Email', archetype: 'Base',
+                externalId: `jfemail-${id}-${e.key}`, name: `${form.title}: ${e.kind} Email${same}`, type: 'Email Template', archetype: 'Base',
                 externalUrl: `${editUrl}/settings/emails`, keepSteps: true,
                 description: '',   // (an earlier pull put "Subject: ..." here; the subject now lives in its own field)
                 defaults: {

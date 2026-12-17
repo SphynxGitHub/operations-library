@@ -17,6 +17,7 @@ import * as OLTeam from './features/team.js';
 import './features/offboarding.js';
 import './features/how-to-favorites.js';
 import './features/client-home.js';
+import './features/type-migrate.js';
 import * as OLCredentials from './features/credentials.js';
 import * as OLDataManager from './features/data-manager.js';
 import * as OLScoping from './features/scoping.js';

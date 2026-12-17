@@ -10,7 +10,7 @@ import { groupResources, groupsHtml, resourceSearchText, filterGroupsDom } from 
 
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US')}`;
 const isRequestLineId = (id) => String(id || '').startsWith('reqline-');
-const DEFAULT_TYPES = ['Zap', 'Form', 'Email', 'Event', 'General'];
+const DEFAULT_TYPES = ['Zap', 'Form', 'Email Template', 'Event', 'General'];
 
 function resourceIn(client, id) {
     return (client?.projectData?.localResources || []).find((r) => String(r.id) === String(id))
