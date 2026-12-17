@@ -87,7 +87,7 @@ OL.renderSphynxTeamPage = function() {
                                 <i data-lucide="key-round" style="width:11px;height:11px;"></i> Access
                             </button>
                             <label class="tiny muted" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0; white-space:nowrap;" title="No longer on the team: left out of the availability roster">
-                                <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${m.offboarded ? 'checked' : ''} onchange="OL.setSphynxOffboarded('${m.id}', this.checked).catch(e => { alert('Could not save: ' + e.message); OL.renderSphynxTeamPage(); })"> Offboarded
+                                <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${m.offboarded ? 'checked' : ''} onchange="OL.requestOffboard('sphynx', '${m.id}', this.checked).catch(e => { alert('Could not offboard: ' + e.message); OL.renderSphynxTeamPage(); })"> Offboarded
                             </label>
                             <button class="btn tiny soft icon-only" onclick="OL.openSphynxMemberModal('${m.id}')" title="Edit Member" style="padding:3px 6px;">
                                 <i data-lucide="pencil" style="width:11px;height:11px;"></i>
@@ -174,6 +174,7 @@ OL.saveSphynxTeamMember = function(memberId) {
     const phone = document.getElementById('tm-phone')?.value || '';
     const role = document.getElementById('tm-role')?.value || 'Senior Strategist';
     const rate = parseFloat(document.getElementById('tm-rate')?.value) || 150;
+    const wantsOff = !!document.getElementById('tm-offboarded')?.checked;
 
     if (!name || !email) return;
 
@@ -189,7 +190,6 @@ OL.saveSphynxTeamMember = function(memberId) {
                 m.phone = phone;
                 m.role = role;
                 m.rate = rate;
-                m.offboarded = !!document.getElementById('tm-offboarded')?.checked;
             }
         } else {
             state.master.sphynxTeam.push({
@@ -199,7 +199,6 @@ OL.saveSphynxTeamMember = function(memberId) {
                 phone: phone,
                 role: role,
                 rate: rate,
-                offboarded: !!document.getElementById('tm-offboarded')?.checked,
                 active: true,
                 createdAt: new Date().toISOString()
             });
@@ -208,6 +207,11 @@ OL.saveSphynxTeamMember = function(memberId) {
 
     OL.closeModal();
     OL.renderSphynxTeamPage();
+    // Offboarding goes through the reassign window; it is never saved silently from here.
+    const saved = memberId ? state.master.sphynxTeam.find(item => item.id === memberId) : null;
+    if (saved && wantsOff !== !!saved.offboarded) {
+        OL.requestOffboard('sphynx', memberId, wantsOff).catch(e => { alert('Could not offboard: ' + e.message); OL.renderSphynxTeamPage(); });
+    }
 };
 
 OL.removeSphynxTeamMember = function(memberId) {

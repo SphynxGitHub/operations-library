@@ -384,7 +384,7 @@ export function openTeamMemberModal(memberId, draftObj = null) {
             ${member.isDraft ? '' : `
             <div class="card-section" style="margin-bottom: 20px; padding: 12px 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--panel-border); border-radius: 8px;">
                 <label class="tiny" style="display:flex !important; align-items:center; gap:8px; cursor:pointer; margin:0 !important;">
-                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.offboarded ? 'checked' : ''} onchange="OL.setMemberOffboarded('${member.id}', this.checked)">
+                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.offboarded ? 'checked' : ''} onchange="OL.requestOffboard('client', '${member.id}', this.checked).catch(e => { alert('Could not offboard: ' + e.message); OL.renderTeamManager?.(); })">
                     <span><strong>Offboarded</strong><br><span class="muted">No longer with this client. Kept on the project for history.</span></span>
                 </label>
             </div>`}
