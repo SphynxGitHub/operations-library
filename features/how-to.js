@@ -24,7 +24,13 @@ function guideHaystack(ht) {
     return [ht.name, ht.summary, ht.category, ...plainText(ht.blocks)].filter(Boolean).join(' ').toLowerCase();
 }
 let howToFavsOnly = false;
+// Filters / View panel state (matches the resource library): kept while the person moves around the app
+let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
+const isLocalGuide = (ht) => String(ht.id).includes('local');
+const guideCategory = (ht) => ht.category || 'General';
 function filterGuides(guides) {
+    if (howToCategory) guides = guides.filter((ht) => guideCategory(ht) === howToCategory);
+    if (howToSource) guides = guides.filter((ht) => (howToSource === 'local') === isLocalGuide(ht));
     if (howToFavsOnly && typeof OL.guideFavSet === 'function') { const favs = OL.guideFavSet(true); guides = guides.filter((ht) => favs.has(String(ht.id))); }
     const words = howToQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return guides;
@@ -42,8 +48,9 @@ function howToResultsHtml(all, client, isVaultView) {
     howToTilesHtml = '';
     if (!all.length) return '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>';
     const shown = filterGuides(all);
-    const count = howToQuery.trim() ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} match "${esc(howToQuery.trim())}"</div>` : '';
-    if (!shown.length) return `${count}<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.6;">No guides match. Try fewer or different words.</div>`;
+    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly;
+    const count = filtered ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} shown${howToQuery.trim() ? ` for "${esc(howToQuery.trim())}"` : ''}</div>` : '';
+    if (!shown.length) return `${count}<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.6;">No guides match. Try fewer filters or different words.</div>`;
     return count + renderHowToGroupedByCategory(shown, client, isVaultView);
 }
 function currentHowToGuides() {
@@ -52,6 +59,40 @@ function currentHowToGuides() {
     const master = state.master.howToLibrary || [];
     const local = (client && client.projectData.localHowTo) || [];
     return { client, isVaultView, all: isVaultView ? master : [...master.filter((ht) => isGuideVisibleInProject(ht, client)), ...local] };
+}
+const rerunHowToSearch = () => searchHowTo(document.getElementById('howto-search')?.value ?? howToQuery);
+function paintHowToFilterBadge() {
+    const n = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0);
+    const b = document.getElementById('howto-filter-badge');
+    if (b) { b.textContent = String(n); b.style.display = n ? '' : 'none'; }
+}
+export function howToTogglePanel(name) {
+    howToPanel = howToPanel === name ? '' : name;
+    const f = document.getElementById('howto-filters-panel'), v = document.getElementById('howto-view-panel');
+    if (!f || !v) throw new Error('The how-to library is not on screen.');
+    f.style.display = howToPanel === 'filters' ? 'block' : 'none';
+    v.style.display = howToPanel === 'view' ? 'block' : 'none';
+}
+export function setHowToFilter(key, value) {
+    if (key === 'category') howToCategory = String(value || '');
+    else if (key === 'source') howToSource = ['master', 'local'].includes(value) ? value : '';
+    else throw new Error(`Unknown how-to filter: ${key}`);
+    paintHowToFilterBadge();
+    rerunHowToSearch();
+}
+export function clearHowToFilters() {
+    howToCategory = ''; howToSource = '';
+    renderHowToLibrary();
+}
+export function setHowToLayout(mode) {
+    if (!['cards', 'list'].includes(mode)) throw new Error(`Unknown layout: ${mode}`);
+    OL.setViewMode('howto', mode);
+    renderHowToLibrary();
+}
+export function setHowToGroup(mode) {
+    if (!['category', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
+    howToGroup = mode;
+    renderHowToLibrary();
 }
 export function setHowToFavsOnly(on) {
     howToFavsOnly = !!on;
@@ -93,6 +134,15 @@ export function renderHowToLibrary() {
         ? masterLibrary 
         : [...masterLibrary.filter(ht => isGuideVisibleInProject(ht, client)), ...localLibrary];
 
+    const favIds = (!isVaultView && typeof OL.guideFavSet === 'function') ? OL.guideFavSet(true) : new Set();
+    const favCount = visibleGuides.filter((ht) => favIds.has(String(ht.id))).length;
+    const categories = [...new Set(visibleGuides.map(guideCategory))].sort((x, y) => x === 'General' ? 1 : y === 'General' ? -1 : x.localeCompare(y));
+    const sel = (id, label, body, onchange) => `
+        <div style="display:flex; flex-direction:column; gap:4px; min-width:150px; flex:1 1 150px;">
+            <span class="tiny muted">${label}</span>
+            <select id="${id}" class="modal-input tiny" style="width:100%;" onchange="${onchange}">${body}</select>
+        </div>`;
+    const filterCount = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0);
     container.innerHTML = `
         <div class="lib-sticky-wrap">
         <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important; margin-bottom:0;">
@@ -102,13 +152,13 @@ export function renderHowToLibrary() {
                 <div class="small muted">${isVaultView ? 'Global Standards' : `Custom guides for ${esc(client?.meta?.name)}`}</div>
             </div>
             
-            <div class="header-actions" style="display: flex !important; gap: 10px !important; align-items: center;">
+            <div class="header-actions" style="display: flex !important; gap: 10px !important; align-items: center; flex: none;">
+                ${isVaultView ? '' : `<button type="button" id="howto-favs-btn" class="btn small soft" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})" style="display:flex;align-items:center;gap:6px;${howToFavsOnly ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites ${favCount ? `<span class="pill tiny">${favCount}</span>` : ''}</button>`}
                 ${isVaultView && isAdmin ? `
                     <button class="btn primary" style="background: var(--accent) !important; color: black !important; font-weight: bold; display: flex; align-items: center; gap: 6px;" 
                             onclick="OL.openHowToEditorModal()">
                         <i data-lucide="plus" style="width: 14px; height: 14px;"></i> Create Master Guide
                     </button>
-                    ${OL.viewToggleBtn('howto', 'renderHowToLibrary')}
                 ` : ''}
 
                 ${!isVaultView ? `
@@ -124,13 +174,41 @@ export function renderHowToLibrary() {
                 ` : ''}
             </div>
         </div>
-        <div style="margin:14px 0;display:flex;gap:10px;align-items:center;">
-        <div style="position:relative;flex:1;min-width:0;">
-            <i data-lucide="search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;opacity:.6;pointer-events:none;"></i>
-            <input id="howto-search" type="search" value="${esc(howToQuery)}" placeholder="Search guides by name, category or anything inside them" aria-label="Search guides"
-                   oninput="OL.searchHowTo(this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px 10px 36px;border-radius:8px;border:1px solid var(--panel-border);background:var(--panel-soft);color:inherit;font:inherit;">
-        </div>
-        ${isVaultView ? '' : `<button type="button" id="howto-favs-btn" class="btn small ${howToFavsOnly ? 'primary' : 'soft'}" style="display:inline-flex;align-items:center;gap:6px;" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites</button>`}
+        <div class="card" style="padding: 14px 16px;">
+            <style>
+                /* Search, Filters and View share one height, padding and text size (same as the resource library) */
+                #howto-toolbar .btn, #howto-toolbar #howto-search { height:32px !important; box-sizing:border-box; }
+                #howto-toolbar .btn { display:inline-flex !important; align-items:center; justify-content:center; gap:6px; padding:0 14px !important; font-size:12px !important; line-height:1 !important; border-radius:8px !important; white-space:nowrap; }
+            </style>
+            <div id="howto-toolbar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <div style="display:flex; gap:8px; flex:1 1 320px; min-width:240px; align-items:center;">
+                    <i data-lucide="search" style="width:16px;height:16px;color:var(--muted);"></i>
+                    <input id="howto-search" type="search" class="modal-input tiny" value="${esc(howToQuery)}" placeholder="Search guides by name, category or anything inside them" aria-label="Search guides"
+                           oninput="OL.searchHowTo(this.value)" style="flex:1; width:100%;">
+                </div>
+                <button type="button" class="btn soft" id="howto-filters-btn" onclick="OL.howToTogglePanel('filters')">
+                    <i data-lucide="sliders-horizontal" style="width:14px;height:14px;"></i> Filters <span id="howto-filter-badge" class="pill tiny" style="${filterCount ? '' : 'display:none;'}">${filterCount}</span>
+                </button>
+                <button type="button" class="btn soft" id="howto-view-btn" onclick="OL.howToTogglePanel('view')">
+                    <i data-lucide="layers" style="width:14px;height:14px;"></i> View <i data-lucide="chevron-down" style="width:12px;height:12px;"></i>
+                </button>
+            </div>
+            <div id="howto-filters-panel" style="display:${howToPanel === 'filters' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+                    ${sel('howto-filter-category', 'Category', `<option value="">All categories</option>${categories.map(c => `<option value="${esc(c)}" ${howToCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}`, "OL.setHowToFilter('category', this.value)")}
+                    ${isVaultView ? '' : sel('howto-filter-source', 'Source', `<option value="">Master and local</option><option value="master" ${howToSource === 'master' ? 'selected' : ''}>Master guides</option><option value="local" ${howToSource === 'local' ? 'selected' : ''}>Local guides</option>`, "OL.setHowToFilter('source', this.value)")}
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn tiny danger soft" onclick="OL.clearHowToFilters()" style="display:flex; align-items:center; gap:4px;"><i data-lucide="filter-x" style="width:12px; height:12px;"></i> Clear all</button>
+                    <button type="button" class="btn tiny primary" onclick="OL.howToTogglePanel('')">Done</button>
+                </div>
+            </div>
+            <div id="howto-view-panel" style="display:${howToPanel === 'view' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
+                <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                    ${sel('howto-layout', 'Layout', `<option value="cards" ${OL.getViewMode('howto') !== 'list' ? 'selected' : ''}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option>`, "OL.setHowToLayout(this.value)")}
+                    ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option><option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
+                </div>
+            </div>
         </div>
         <div id="howto-tiles"></div>
         </div>
@@ -149,7 +227,7 @@ export function renderHowToLibrary() {
 // named categories lead.
 function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const grouped = guides.reduce((acc, ht) => {
-        const cat = ht.category || 'General';
+        const cat = howToGroup === 'none' ? 'All guides' : (ht.category || 'General');
         if (!acc[cat]) acc[cat] = [];
         acc[cat].push(ht);
         return acc;
@@ -2451,7 +2529,7 @@ export function toggleSOPToResource(sopId, resId) {
 // ---- bridge: keep OL.*/window.* calls working until callers import directly ----
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    searchHowTo, setHowToFavsOnly, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
+    searchHowTo, setHowToFavsOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,
