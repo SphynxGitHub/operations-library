@@ -459,6 +459,7 @@ OL.setLibToggle = function(key, value) {
 const TUCK_RE = /^cal-(form|confirm|reminder)-([A-Za-z0-9-]+)$/;
 // the card a booking form / notification email belongs to: a Calendly event, a Jotform form (jf-jfemail-<form id>-<key>), or a Mailchimp/MailerLite automation (mc-email-/ml-email-<automation id>-<email id>)
 const tuckParent = (id) => { id = String(id); const c = TUCK_RE.exec(id); if (c) return `cal-${c[2]}`; const j = /^jf-jfemail-(\d+)-[^-]+$/.exec(id); if (j) return `jf-${j[1]}`; const m = /^(mc|ml)-email-([A-Za-z0-9]+)-[A-Za-z0-9]+$/.exec(id); return m ? `${m[1]}-${m[2]}` : ''; };
+OL._tuckOpen = OL._tuckOpen || new Set();
 OL._tuckedParts = {};
 OL.tuckParts = function(list) {
     OL._tuckedParts = {};
@@ -519,7 +520,7 @@ OL.tuckedPartsHtml = function(res, members) {
     };
     const groups = new Map();
     parts.forEach(r => { const t = String(r.type || (isEmailKind(r) ? 'Email' : 'Form')); if (!groups.has(t)) groups.set(t, []); groups.get(t).push(r); });
-    const panel = `<div id="tuck-exp-${evId}" data-tuck-exp style="display:none;flex-basis:calc(100% - 7px);width:calc(100% - 7px);margin:2px 0 0 7px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg);cursor:default;" onclick="event.stopPropagation()">
+    const panel = `<div id="tuck-exp-${evId}" data-tuck-exp style="display:${OL._tuckOpen.has(String(ev.id)) ? 'block' : 'none'};flex-basis:calc(100% - 7px);width:calc(100% - 7px);margin:2px 0 0 7px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg);cursor:default;" onclick="event.stopPropagation()">
         ${[...groups.entries()].map(([type, items]) => `
             <div style="margin-bottom:4px;">
                 <div style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;">${esc(type)} (${items.length})</div>
@@ -529,10 +530,14 @@ OL.tuckedPartsHtml = function(res, members) {
     const btn = `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.toggleTuckExpand('${evId}')"><i data-lucide="${icon}" style="width:10px;height:10px;"></i>${parts.length}</button>`;
     return btn + panel;
 };
+// Remembered across re-renders so a background repaint of the list doesn't snap an opened list shut.
+OL._tuckOpen = OL._tuckOpen || new Set();
 OL.toggleTuckExpand = function(id) {
     const el = document.getElementById('tuck-exp-' + id);
     if (!el) throw new Error('Expanded list not found for ' + id);
-    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+    const open = el.style.display === 'none';
+    el.style.display = open ? 'block' : 'none';
+    if (open) OL._tuckOpen.add(String(id)); else OL._tuckOpen.delete(String(id));
 };
 OL.collapseVersions = function(list) {
     list = OL.tuckParts(list);
