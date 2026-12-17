@@ -539,6 +539,33 @@ OL.toggleTuckExpand = function(id) {
     el.style.display = open ? 'block' : 'none';
     if (open) OL._tuckOpen.add(String(id)); else OL._tuckOpen.delete(String(id));
 };
+// Data tags on a resource (the fields a form collects, an email's merge fields, ...) as one icon + count that expands a list grouped by category.
+OL.dataTagsHtml = function(res) {
+    const seen = new Map();
+    (res.steps || []).forEach(st => (st.datapoints || []).forEach(d => { if (d && d.id != null && !seen.has(String(d.id))) seen.set(String(d.id), d); }));
+    if (!seen.size) return '';
+    const id = esc(String(res.id));
+    const groups = new Map();
+    [...seen.values()].forEach(d => { const c = String(d.category || 'Other'); if (!groups.has(c)) groups.set(c, []); groups.get(c).push(d); });
+    const open = OL._tuckOpen.has('tag:' + String(res.id));
+    const names = [...seen.values()].map(d => d.name || d.key || d.id).join('\n');
+    const btn = `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.toggleTagExpand('${id}')"><i data-lucide="tags" style="width:10px;height:10px;"></i>${seen.size}</button>`;
+    const panel = `<div id="tag-exp-${id}" style="display:${open ? 'block' : 'none'};flex-basis:calc(100% - 7px);width:calc(100% - 7px);margin:2px 0 0 7px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg);cursor:default;" onclick="event.stopPropagation()">
+        ${[...groups.entries()].map(([cat, items]) => `
+            <div style="margin-bottom:4px;">
+                <div style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;">${esc(cat)} (${items.length})</div>
+                ${items.map(d => `<div style="display:flex;align-items:center;gap:6px;padding:2px 0;font-size:11px;"><i data-lucide="tag" style="width:11px;height:11px;flex-shrink:0;color:#a78bfa;"></i><span style="min-width:0;word-break:break-word;">${esc(d.name || d.key || String(d.id))}</span></div>`).join('')}
+            </div>`).join('')}
+    </div>`;
+    return btn + panel;
+};
+OL.toggleTagExpand = function(id) {
+    const el = document.getElementById('tag-exp-' + id);
+    if (!el) throw new Error('Data tag list not found for ' + id);
+    const open = el.style.display === 'none';
+    el.style.display = open ? 'block' : 'none';
+    if (open) OL._tuckOpen.add('tag:' + String(id)); else OL._tuckOpen.delete('tag:' + String(id));
+};
 OL.collapseVersions = function(list) {
     list = OL.tuckParts(list);
     if (state.libStack === false || !list.length) return list.map(res => ({ res, members: null }));
@@ -1165,6 +1192,7 @@ export function _renderResourceListRow(res, members) {
 
     const tagsHtml = `
                 ${OL.tuckedPartsHtml(res, members)}
+                ${OL.dataTagsHtml((members && members[0]) || res)}
                 ${OL.resourcePillsHtml(res, members ? { ...info, flags: info.flags.filter(f => f.icon !== 'user') } : info)}
                 ${isArchived ? rpill('Archived') : ''}
                 ${scopeData ? `<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:${statusColor}22;color:${statusColor};border:1px solid ${statusColor}44;">${esc(scopeData.status)}</span>` : ''}
