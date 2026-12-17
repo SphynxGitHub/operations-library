@@ -506,8 +506,10 @@ OL.tuckedPartsHtml = function(res, members) {
     const ev = (members && members[0]) || res; const parts = OL._tuckedParts[String(ev.id)];
     if (!parts || !parts.length) return '';
     const word = (r) => (/^cal-form-/.test(r.id) ? 'Booking form' : /^cal-confirm-/.test(r.id) ? 'Confirmation email' : /^cal-reminder-/.test(r.id) ? 'Reminder email' : (r.name || 'Email'));
-    const chips = parts.map(r => `<button type="button" class="btn tiny soft" style="border-radius:20px;padding:1px 10px;font-size:11px;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(r.id)}')">${word(r)}</button>`).join('');
-    return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;"><span style="font-size:11px;color:var(--text-muted);">Inside${members && members.length > 1 ? ' (first version)' : ''}</span>${chips}</div>`;
+    // One small icon with a count, not a tag per part. Hover lists them; clicking opens the resource on its Collateral tab.
+    const names = parts.map(word).join('\n');
+    const icon = parts.some(r => isEmailKind(r)) ? 'mail' : 'file-text';
+    return `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:1px 8px;font-size:11px;margin-top:6px;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(ev.id))}');OL.resTab('${esc(String(ev.id))}','collateral')"><i data-lucide="${icon}" style="width:12px;height:12px;"></i>${parts.length}</button>`;
 };
 OL.collapseVersions = function(list) {
     list = OL.tuckParts(list);
