@@ -1147,12 +1147,12 @@ export function _renderResourceListRow(res, members) {
             <input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="flex-shrink:0;"
                    onclick="event.stopPropagation()" onchange="${members ? `OL.toggleResourceGroupSelect('${esc(members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${members ? 'Select all versions' : 'Select for bulk update'}">
             ${OL.resourceTypeTile(res, 30)}
-            <div style="flex:1;min-width:0;">
-                <div style="font-weight:600;font-size:13px;line-height:1.3;word-break:break-word;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name)}</div>
-                ${sub ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${sub}</div>` : ''}
+            <div style="flex:0 0 33%;max-width:33%;min-width:0;">
+                <div style="font-weight:600;font-size:11px;line-height:1.3;word-break:break-word;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name)}</div>
+                ${sub ? `<div style="font-size:10px;color:var(--text-muted);margin-top:2px;">${sub}</div>` : ''}
                 ${OL.versionChipsHtml(members)}
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:46%;min-width:34%;margin-left:auto;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex:1 1 0;min-width:0;">
                 ${OL.tuckedPartsHtml(res, members)}
                 ${OL.resourcePillsHtml(res, members ? { ...info, flags: info.flags.filter(f => f.icon !== 'user') } : info)}
                 ${isArchived ? rpill('Archived') : ''}
