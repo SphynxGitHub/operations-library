@@ -72,7 +72,7 @@ function _renderResourceManagerImpl() {
     const team = [...(state.master.teamMembers || []), ...(client?.projectData?.teamMembers || []), { name: 'Client 1' }, { name: 'Client 2' }];
 
     container.innerHTML = `
-        <div class="section-header" style="display:flex; align-items:center; gap:12px;">
+        <div class="section-header lib-sticky-header" style="display:flex; align-items:center; gap:12px;">
             <i data-lucide="database" style="width:28px; height:24px; color:var(--accent);"></i>
             <div style="flex:1;">
                 <h2 style="margin:0;">${isVaultView ? 'Master Vault' : 'Project Library'}</h2>

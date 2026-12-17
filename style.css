@@ -308,6 +308,15 @@ body:has(.sidebar.collapsed) #mainContent { margin-left: 65px; }
     display: flex; flex-wrap: wrap; gap: 10px;
     flex: 1 1 100%;
 }
+/* Resource library: title + actions stay pinned while the list scrolls.
+   #mainContent scrolls and has 40px padding, so the bar bleeds out to its
+   edges (negative margin) and sticks 26px above the top, hiding most of the
+   padding and leaving 14px of breathing room. Below modals (z 1000). */
+.section-header.lib-sticky-header {
+    position: sticky; top: -26px; z-index: 200;
+    margin: -40px -40px 20px; padding: 40px 40px 14px;
+    background: var(--bg); border-bottom: 1px solid var(--line);
+}
 .header-actions .btn.primary {
     background: var(--accent-glow); border: 1px solid var(--accent);
     color: var(--accent); transition: all 0.2s;
