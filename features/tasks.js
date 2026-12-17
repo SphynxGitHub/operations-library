@@ -151,6 +151,8 @@ export function renderClientTaskManager() {
             </div>
         </div>
 
+        <div id="task-availability" style="margin-bottom:14px;">${typeof OL.taskPageAvailabilityHtml === 'function' ? OL.taskPageAvailabilityHtml() : ''}</div>
+
         ${typeof OL.renderBulkTaskToolbar === 'function' ? OL.renderBulkTaskToolbar() : ''}
 
         <!-- QUICK TASK CREATOR BAR (PRE-SET TO CURRENT CLIENT) -->
@@ -279,6 +281,7 @@ export function renderClientTaskManager() {
     requestAnimationFrame(() => {
         if (window.lucide) lucide.createIcons();
         if (OL.clientTaskFilterState.status === 'Open') OL.loadClientReviewPanel?.(client.id);
+        if (typeof OL.loadTaskPageAvailability === 'function') OL.loadTaskPageAvailability().catch(e => console.error(e));
     });
 }
 

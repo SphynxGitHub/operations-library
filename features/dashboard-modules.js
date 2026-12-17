@@ -300,10 +300,38 @@ export function dashboardModulesHtml() {
 }
 
 function paint() {
+    paintTaskPageAvailability();
     const el = document.getElementById('dashboard-modules');
     if (!el) return;
     el.innerHTML = dashboardModulesHtml();
     if (window.lucide) window.lucide.createIcons();
+}
+
+// The availability table also sits at the top of a project's task list, for the team only: it is never drawn for a client
+// (a guest session, or anyone who is not signed in as the team / an admin), so there is nothing to see even in the page source.
+const teamOnly = () => !window.IS_GUEST && (window.FORCE_ADMIN === true || state.teamMemberMode === true || state.adminMode === true);
+export function taskPageAvailabilityHtml() {
+    if (!teamOnly()) return '';
+    const m = MODULES.find((x) => x.key === 'availability');
+    const b = availabilityBody();
+    return card(m, b.count, b.body, b.extra);
+}
+function paintTaskPageAvailability() {
+    const el = document.getElementById('task-availability');
+    if (!el) return;
+    if (!teamOnly()) { el.innerHTML = ''; return; }
+    el.innerHTML = taskPageAvailabilityHtml();
+    if (window.lucide) window.lucide.createIcons();
+}
+// Called by the task list after it draws: paints the table, and reads the calendar first if nothing has loaded it yet.
+export async function loadTaskPageAvailability() {
+    if (!teamOnly()) return;
+    paintTaskPageAvailability();
+    if (OL._dashboardEventsCache === null || OL._dashboardEventsCache === undefined) {
+        OL._dashboardEventsCache = [];
+        try { await OL.loadDashboardEvents(); } catch (e) { OL._dashboardEventsCache = null; console.error('Availability could not load the calendar:', e); throw e; }
+        paintTaskPageAvailability();
+    }
 }
 
 // Loads the sent reviews (and which tasks are in any review) for every project, then repaints the modules.
@@ -551,4 +579,4 @@ OL.onIntelSaved = async (entry, source) => {
 };
 
 window.OL = window.OL || {};
-Object.assign(window.OL, { dashRepaintModules: () => paint(), dashSetStats, dashTile, dashboardModulesHtml, loadDashboardModules, dashAvail, dashModulesPreset, dashOnlyMePreset, dashModuleToggle, dashModulesOpen });
+Object.assign(window.OL, { taskPageAvailabilityHtml, loadTaskPageAvailability, dashRepaintModules: () => paint(), dashSetStats, dashTile, dashboardModulesHtml, loadDashboardModules, dashAvail, dashModulesPreset, dashOnlyMePreset, dashModuleToggle, dashModulesOpen });
