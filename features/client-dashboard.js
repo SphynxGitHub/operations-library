@@ -1138,7 +1138,7 @@ export function clientHomeOptions(client) {
 // Their home page: the one chosen for them if it is still switched on, otherwise Tasks, otherwise the first page they have.
 export function clientHomeHref(client) {
     const opts = clientHomeOptions(client);
-    const chosen = opts.find((t) => t.key === client?.homePage);
+    const chosen = opts.find((t) => t.key === client?.modules?.home);
     if (chosen) return chosen.href;
     const tasks = opts.find((t) => t.key === 'checklist');
     if (tasks) return tasks.href;
@@ -1147,7 +1147,7 @@ export function clientHomeHref(client) {
 
 export function clientHomeSelectHtml(client) {
     const opts = clientHomeOptions(client);
-    const current = (opts.find((t) => t.key === client.homePage) || {}).key || '';
+    const current = (opts.find((t) => t.key === client.modules?.home) || {}).key || '';
     const auto = opts.find((t) => t.key === 'checklist') || opts[0];
     return `<select id="client-home-select" class="modal-input tiny" style="width:260px;" onchange="OL.setClientHomePage('${client.id}', this.value).catch(e => alert('Could not save: ' + e.message))">
         <option value="" ${current === '' ? 'selected' : ''}>Automatic${auto ? ' (' + auto.label + ')' : ''}</option>
@@ -1159,7 +1159,8 @@ export async function setClientHomePage(clientId, key) {
     const client = state.clients[clientId];
     if (!client) throw new Error('Project not found');
     if (key && !clientHomeOptions(client).some((t) => t.key === key)) throw new Error('That page is not switched on for this project');
-    await OL.updateAndSync(() => { if (key) client.homePage = key; else delete client.homePage; }, clientId);
+    // Kept inside the project's modules record (that is what is saved), under the name "home".
+    await OL.updateAndSync(() => { if (!client.modules) client.modules = {}; if (key) client.modules.home = key; else delete client.modules.home; }, clientId);
 }
 
 export function toggleClientModule(clientId, moduleId) {

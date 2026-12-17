@@ -883,6 +883,14 @@ window.handleRoute = function () {
             // replaceState so Back doesn't bounce them straight into the redirect again
             history.replaceState(null, '', `${window.location.pathname}${window.location.search}${OL.clientHomeHref(own)}`);
         }
+        // First page of a login: a link straight to Tasks (the usual share link) still lands on their chosen home page.
+        if (own && !window.__clientLanded) {
+            window.__clientLanded = true;
+            const home = OL.clientHomeHref(own);
+            if ((h === "#/client-tasks" || h === "#/client-tasks/") && home !== '#/client-tasks') {
+                history.replaceState(null, '', `${window.location.pathname}${window.location.search}${home}`);
+            }
+        }
     }
 
     // The open project's heavy resource fields (edit history, email bodies, form details) are stored in their own table and
