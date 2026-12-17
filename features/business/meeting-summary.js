@@ -65,6 +65,14 @@ function dueTwoDaysAfter(startIso) {
     return d.toISOString().slice(0, 10);
 }
 
+// The after-action task is due the day the meeting happened (the meeting's own local date).
+function dueOnMeetingDay(startIso) {
+    const d = new Date(startIso);
+    if (Number.isNaN(d.getTime())) throw new Error('Meeting has no valid start time, so the after-action due date cannot be set');
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 function makeSummaryTask(client, evt) {
     const title = `Meeting after-action: ${evt.title || 'Meeting'}`;
     return {
@@ -74,7 +82,8 @@ function makeSummaryTask(client, evt) {
         description: 'Go through this meeting: create tasks from its Zoom action items (or skip them, or add them as notes on existing tasks), log any requests, then edit the follow-up email and send it to the attendees.',
         status: 'Pending Sphynx Action',
         assignee: summaryAssignee(client, evt),
-        dueDate: dueTwoDaysAfter(evt.start),
+        dueDate: dueOnMeetingDay(evt.start),
+        estimatedHours: 0.25,
         isClientTask: false,
         loggedHours: 0,
         parentTaskId: null,
