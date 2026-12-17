@@ -1135,6 +1135,13 @@ export function _renderResourceListRow(res, members) {
     const info = OL.resourceInfo(res);
     const sub = [res.appName, res.type && !res.appName ? res.type : '', info.steps ? `${info.steps} step${info.steps === 1 ? '' : 's'}` : '', info.usedBy ? `Used by ${info.usedBy} step${info.usedBy === 1 ? '' : 's'}` : '', info.updatedText ? (info.editor ? `${info.updatedText} by ${info.editor}` : info.updatedText) : ''].filter(Boolean).map(esc).join(' \u00b7 ');   // who last edited it sits right after the updated date
 
+    const tagsHtml = `
+                ${OL.tuckedPartsHtml(res, members)}
+                ${OL.resourcePillsHtml(res, members ? { ...info, flags: info.flags.filter(f => f.icon !== 'user') } : info)}
+                ${isArchived ? rpill('Archived') : ''}
+                ${scopeData ? `<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:${statusColor}22;color:${statusColor};border:1px solid ${statusColor}44;">${esc(scopeData.status)}</span>` : ''}
+`;
+
     return `
         <div class="res-hoverable" style="display:flex;align-items:center;gap:12px;padding:10px 14px;
                     background:var(--panel-soft);border:1px solid var(--panel-border);
@@ -1147,17 +1154,14 @@ export function _renderResourceListRow(res, members) {
             <input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="flex-shrink:0;"
                    onclick="event.stopPropagation()" onchange="${members ? `OL.toggleResourceGroupSelect('${esc(members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${members ? 'Select all versions' : 'Select for bulk update'}">
             ${OL.resourceTypeTile(res, 30)}
-            <div style="flex:0 0 33%;max-width:33%;min-width:0;">
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;align-items:center;gap:12px;">
+            <div style="flex:1;min-width:0;">
                 <div style="font-weight:600;font-size:11px;line-height:1.3;word-break:break-word;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name)}</div>
                 ${sub ? `<div style="font-size:10px;color:var(--text-muted);margin-top:2px;">${sub}</div>` : ''}
                 ${OL.versionChipsHtml(members)}
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex:1 1 0;min-width:0;">
-                ${OL.tuckedPartsHtml(res, members)}
-                ${OL.resourcePillsHtml(res, members ? { ...info, flags: info.flags.filter(f => f.icon !== 'user') } : info)}
-                ${isArchived ? rpill('Archived') : ''}
-                ${scopeData ? `<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:${statusColor}22;color:${statusColor};border:1px solid ${statusColor}44;">${esc(scopeData.status)}</span>` : ''}
-            </div>
+
             ${OL.resourceStatusDot(res)}
             ${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(res, 14) : ''}
             <span class="res-hover-acts" style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;">
@@ -1173,6 +1177,9 @@ export function _renderResourceListRow(res, members) {
                         <i data-lucide="x" style="width:13px;height:13px;"></i>
                     </button>` : ''}
             </span>
+                </div>
+                ${tagsHtml.trim() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${tagsHtml}</div>` : ''}
+            </div>
         </div>
     `;
 };
