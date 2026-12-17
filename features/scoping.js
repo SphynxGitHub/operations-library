@@ -6,6 +6,7 @@
 // discounts), the pricing-rate "folder" modal, and scoping-item
 // dependency management.
 
+import { baseRateFor, currentBaseRate, lockRateOnStatus } from '../core/base-rate.js';
 import { state, esc, uid, getActiveClient, persist, loadFullClient, updateAndSync, db } from '../core/data.js';
 import { addLink, taskAppliesToRequest } from '../core/task-links.js';
 import { applyDecisionAndRound, moveOutOfBacklog, decisionAndRoundOf, getRequestTypes, getCurrentRound, isActiveItem, isRoundApproved, nextOpenRound, SHEET_STATUSES, CONSOLIDATED_REQUEST_TYPES, CONSOLIDATED_SHEET_STATUSES } from '../core/requests.js';
@@ -745,7 +746,7 @@ export function getRequestPriceBreakdown(item, primary) {
     const resources = requestResourceIds(item).map((id, i) => (i === 0 ? (primary || OL.getResourceById(id)) : resolveResourceForItem(item, id)));
     return priceRequest(item, resources, {
         vars: rates.variables || {},
-        baseRate: client?.projectData?.customBaseRate || rates.baseHourlyRate || 300,
+        baseRate: baseRateFor(client, state.master, item),
         multiplier: teamMultiplier(item, { rate: rates.teamMultiplier, teamCount: (client?.projectData?.teamMembers || []).length || 1 }),
     });
 }
@@ -771,7 +772,7 @@ export function calculateBaseFeeWithMultiplier(item, resource) {
 
     if (!hasTechnicalData) {
         const client = getActiveClient();
-        const baseRate = client?.projectData?.customBaseRate || state.master.rates.baseHourlyRate || 300;
+        const baseRate = baseRateFor(client, state.master, item);
         baseAmount = (parseFloat(item.manualHours) || 0) * baseRate;
     }
 
@@ -2359,6 +2360,7 @@ export async function setSheetStatus(newStatus) {
         sheet.status = next;
         sheet.statusChangedAt = now;
         if (next === 'Approved') sheet.approvedAt = now;
+        lockRateOnStatus(client, state.master, sheet, previous, next);
 
         if (typeof OL.runAutomationRules === 'function') {
             OL.runAutomationRules('scoping_sheet_status_change', {
@@ -2511,11 +2513,14 @@ export async function setRoundApprovalStatus(round, newStatus) {
     await OL.updateAndSync(() => {
         const now = new Date().toISOString();
         if (!sheet.roundApprovals) sheet.roundApprovals = {};
+        const priorEntry = sheet.roundApprovals[key] || {};
         sheet.roundApprovals[key] = {
+            lockedRate: priorEntry.lockedRate ?? null,
             status: next,
             statusChangedAt: now,
             approvedAt: next === 'Approved' ? now : (sheet.roundApprovals[key]?.approvedAt || null),
         };
+        lockRateOnStatus(client, state.master, sheet.roundApprovals[key], previous, next);
 
         if (typeof OL.runAutomationRules === 'function') {
             OL.runAutomationRules('scoping_round_status_change', {

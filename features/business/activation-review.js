@@ -12,6 +12,7 @@
 // click — everything before that only edits OL._activationReviewState.plan
 // in memory, so backing out of the modal with no changes made is a no-op.
 
+import { baseRateFor } from '../../core/base-rate.js';
 import { esc, uid, state, updateAndSync, loadFullClient } from '../../core/data.js';
 import { taskAppliesToRequest } from '../../core/task-links.js';
 import { requestResourceIds, priceRequest, teamMultiplier } from '../../core/request-pricing.js';
@@ -59,7 +60,7 @@ OL.openActivationReview = async function(clientId, itemId, opts = {}) {
     const rates = state.master?.rates || {};
     const breakdown = priceRequest(item, resources, {
         vars: rates.variables || {},
-        baseRate: client.projectData?.customBaseRate || rates.baseHourlyRate || 300,
+        baseRate: baseRateFor(client, state.master, item),
         multiplier: teamMultiplier(item, { rate: rates.teamMultiplier, teamCount: (client.projectData?.teamMembers || []).length || 1 }),
     });
     const feeByResourceId = {};

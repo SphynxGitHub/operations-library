@@ -25,6 +25,11 @@ OL.renderSphynxTeamPage = function() {
                 <div class="small muted">Internal agency roster, signatures, role permissions, and system access</div>
             </div>
             <div class="header-actions">
+                <label class="tiny muted" style="display:inline-flex; align-items:center; gap:6px; margin-right:12px;" title="Hourly rate used to price scoping work that is not yet Approved or Complete. Approved and Complete rounds keep the rate they were approved at.">
+                    Master hourly rate $
+                    <input type="number" min="1" step="1" class="modal-input tiny" style="width:80px;" value="${esc(String(state.master?.rates?.baseHourlyRate || 300))}"
+                        onchange="OL.setMasterHourlyRate(this.value).catch(e => { alert('Could not save the rate: ' + e.message); OL.renderSphynxTeamPage(); })">
+                </label>
                 <button class="btn small primary" onclick="OL.openSphynxMemberModal()" style="display:flex; align-items:center; gap:6px; font-weight:bold;">
                     <i data-lucide="user-plus" style="width:14px;height:14px;"></i> Add Team Member
                 </button>
@@ -446,5 +451,16 @@ OL.setSphynxOffboarded = async function(memberId, on) {
     const m = state.master?.sphynxTeam?.find(x => x.id === memberId);
     if (!m) throw new Error('Team member not found');
     await updateAndSync(() => { m.offboarded = !!on; });
+    OL.renderSphynxTeamPage();
+};
+
+// Changing the master rate only reprices work that is not yet Approved or Complete (see core/base-rate.js).
+OL.setMasterHourlyRate = async function(value) {
+    const n = parseFloat(value);
+    if (!(n > 0)) throw new Error('Enter an hourly rate greater than 0');
+    await updateAndSync(() => {
+        if (!state.master.rates) state.master.rates = { teamMultiplier: 1.1, variables: {} };
+        state.master.rates.baseHourlyRate = n;
+    });
     OL.renderSphynxTeamPage();
 };
