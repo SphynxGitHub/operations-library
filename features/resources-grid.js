@@ -1106,8 +1106,10 @@ function _renderResourceGroupsImpl(container, items) {
     const startOpen = groups.length <= 1 || standardItems.length <= 24;
 
     // Count tiles: one per section (follows the current grouping and filters); a click opens that section and scrolls to it.
+    // The References section wears the icon the master list gives the Reference type (gem only if the master has none)
+    const refIcon = ((state.master.resourceTypes || []).find(t => String(t.type).toLowerCase() === 'reference') || {}).lucideIcon || 'gem';
     const tileList = [
-        ...(references.length ? [{ id: 'res-grp-refs', label: 'References', icon: 'gem', n: references.length }] : []),
+        ...(references.length ? [{ id: 'res-grp-refs', label: 'References', icon: refIcon, n: references.length }] : []),
         ...groups.map((g, i) => ({ id: `res-grp-${i}`, label: g.label, icon: g.icon, n: g.items.length }))
     ];
     const tilesHtml = tileList.length > 1 ? `
@@ -1128,7 +1130,7 @@ function _renderResourceGroupsImpl(container, items) {
             ${references.length ? `
             <div id="res-grp-refs" class="resource-group" style="margin-bottom: 30px; scroll-margin-top: 90px;">
                 <div style="border-bottom: 2px solid var(--accent); padding: 8px; background: rgba(var(--accent-rgb), 0.05); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
-                    <i data-lucide="gem" style="width:16px; height:16px; color: var(--accent);"></i>
+                    <i data-lucide="${esc(refIcon)}" style="width:16px; height:16px; color: var(--accent);"></i>
                     <h3 style="margin:0; font-size:12px; color: var(--accent); letter-spacing:0.05em;">REFERENCES</h3>
                 </div>
                 ${listMode ? `
