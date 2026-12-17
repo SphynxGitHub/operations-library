@@ -38,7 +38,7 @@ const SKEYS = SECTIONS.map((x) => x.key);
 const CKEYS = COUNTERS.map((x) => x.key);
 const KEYS = [...SKEYS, ...CKEYS];
 // Everything starts open and always open until a person changes it.
-const DEFAULTS = { hidden: [], order: SKEYS.slice(), corder: CKEYS.slice(), start: SKEYS.slice(), display: 'open', layout: 'stacked' };
+const DEFAULTS = { hidden: [], order: SKEYS.slice(), corder: CKEYS.slice(), start: SKEYS.slice(), display: 'open', layout: 'stacked', favGroup: 'type' };
 
 // What is on screen right now. open === undefined means "not chosen yet this visit": the sections saved as starting open are open.
 const ui = { clientId: '', prefs: null, loading: false, loadError: '', saveError: '', open: undefined, panel: false };
@@ -55,6 +55,7 @@ function normalize(raw) {
             : p.start === '' ? [] : SKEYS.slice(),
         display: p.display === 'tiles' ? 'tiles' : 'open',
         layout: p.layout === 'side' ? 'side' : 'stacked',
+        favGroup: ['type', 'app', 'none'].includes(p.favGroup) ? p.favGroup : 'type',   // how Favorite resources are grouped
     };
 }
 
@@ -200,14 +201,33 @@ function sectionData(key, client) {
             `<i data-lucide="star" style="width:13px;height:13px;color:#fbbf24;flex-shrink:0;"></i>${nameBlock(g.name || 'Untitled guide', g.category || '')}`, `window.location.hash='#/how-to'; setTimeout(() => OL.openGuideEditor('${esc(String(g.id))}'), 150)`)).join('') || none('No favorite guides yet. Star a guide in the How-To Library and it shows up here.'), more: Math.max(0, list.length - 8) };
     }
     const list = favoriteResources();
-    return { count: list.length, rows: list.slice(0, 8).map((r) => rowShell(
-        `<i data-lucide="star" style="width:13px;height:13px;color:#fbbf24;flex-shrink:0;"></i>${nameBlock(r.name || 'Untitled', [r.appName, r.type].filter(Boolean).join(' - '))}<span onclick="event.stopPropagation()" style="flex-shrink:0;margin-left:auto;display:inline-flex;">${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(r, 14) : ''}</span>`, `OL.openResourceModal('${esc(String(r.id))}')`)).join('') || none('No favorites yet. Star a resource in the library and it shows up here.'), more: Math.max(0, list.length - 8) };
+    // grouped the way this person chose (type by default), every favorite shown
+    const mode = ui.prefs?.favGroup || 'type';
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
+    const row = (r) => rowShell(
+        `<i data-lucide="star" style="width:13px;height:13px;color:#fbbf24;flex-shrink:0;"></i>${nameBlock(r.name || 'Untitled', mode === 'type' ? (r.appName || '') : mode === 'app' ? (r.type || '') : [r.appName, r.type].filter(Boolean).join(' - '))}<span onclick="event.stopPropagation()" style="flex-shrink:0;margin-left:auto;display:inline-flex;">${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(r, 14) : ''}</span>`, `OL.openResourceModal('${esc(String(r.id))}')`);
+    let groupsHtml;
+    if (mode === 'none') {
+        groupsHtml = list.slice().sort(byName).map(row).join('');
+    } else {
+        const groups = new Map();
+        list.forEach((r) => { const k = mode === 'app' ? (r.appName || 'No app') : (r.type || 'Other'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+        groupsHtml = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, items]) => `
+        <div style="margin-top:10px;">
+            <div style="display:flex;align-items:center;gap:6px;padding-bottom:2px;"><i data-lucide="${esc(mode === 'app' ? 'plug-2' : OL.getRegistryIcon(label))}" style="width:13px;height:13px;color:var(--accent);"></i><span class="tiny bold uppercase muted" style="letter-spacing:.04em;">${esc(label)}</span><span class="pill tiny soft">${items.length}</span></div>
+            ${items.sort(byName).map(row).join('')}
+        </div>`).join('');
+    }
+    return { count: list.length, rows: groupsHtml|| none('No favorites yet. Star a resource in the library and it shows up here.'), more: 0 };
 }
 
 function sectionCard(def, data) {
     return `<div class="card" style="padding:16px;min-width:0;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-            <i data-lucide="${def.icon}" style="width:15px;height:15px;color:var(--accent);"></i><b style="font-size:14px;">${esc(def.label)}</b><span class="pill tiny soft">${data.count}</span>
+            <i data-lucide="${def.icon}" style="width:15px;height:15px;color:var(--accent);"></i><b style="font-size:14px;">${esc(def.label)}</b><span class="pill tiny soft">${data.count}</span>${def.key === 'favs' ? `
+            <select class="modal-input tiny" title="Group favorites by" style="width:auto;height:24px;padding:0 6px;font-size:11px;" onchange="OL.homeSet('favGroup', this.value)">
+                ${[['type', 'Group by type'], ['app', 'Group by app'], ['none', 'No grouping']].map(([v, l]) => `<option value="${v}" ${(ui.prefs?.favGroup || 'type') === v ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>` : ''}
             <a href="${def.href}" style="margin-left:auto;font-size:12px;">View all</a></div>
         ${data.rows}${data.more ? `<div class="tiny muted" style="padding-top:8px;border-top:1px solid var(--line);">and ${data.more} more</div>` : ''}</div>`;
 }
@@ -327,9 +347,9 @@ export function homeTile(key) {
 export function homeCustomize() { ui.panel = !ui.panel; ui.saveError = ''; repaint(); }
 export async function homeSet(field, value) {
     const p = need();
-    if (!['display', 'layout'].includes(field)) throw new Error(`Unknown dashboard setting: ${field}`);
+    if (!['display', 'layout', 'favGroup'].includes(field)) throw new Error(`Unknown dashboard setting: ${field}`);
     await savePrefs(normalize({ ...p, [field]: value }));
-    ui.open = undefined;
+    if (field !== 'favGroup') ui.open = undefined;   // grouping the favorites should not collapse the other sections
 }
 export async function homeToggle(key) {
     const p = need();
