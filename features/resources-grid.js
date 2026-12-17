@@ -467,7 +467,8 @@ OL.tuckParts = function(list) {
     if (!state.libTuck) return list;
     // Looking for forms or emails (type picked) or searching: show every one as its own card, not folded inside its event.
     // Their events still list them as chips when the filter is off.
-    if (/form|email/i.test(String(state.libTypeFilter || '')) || String(state.libSearch || '').trim()) return list;
+    const pickedType = String((document.getElementById('lib-filter-type') || {}).value || state.libTypeFilter || '');
+    if (/form|email/i.test(pickedType) || String(state.libSearch || '').trim()) return list;
     // the parent and its parts usually sit in different groups (grouped by type, say), so look at the whole project
     const all = (OL.getCurrentProjectData() || {}).resources || [];
     const show = (r) => state.showArchivedResources || !r.isArchived;
