@@ -1133,7 +1133,7 @@ export function _renderResourceListRow(res, members) {
     const statusColor = scopeData ? (statusColors[scopeData.status]||'var(--accent)') : 'transparent';
     const isArchived = res.isArchived || res.archived || false;
     const info = OL.resourceInfo(res);
-    const sub = [res.appName, res.type && !res.appName ? res.type : '', info.steps ? `${info.steps} step${info.steps === 1 ? '' : 's'}` : '', info.usedBy ? `Used by ${info.usedBy} step${info.usedBy === 1 ? '' : 's'}` : '', info.updatedText].filter(Boolean).map(esc).join(' \u00b7 ');
+    const sub = [res.appName, res.type && !res.appName ? res.type : '', info.steps ? `${info.steps} step${info.steps === 1 ? '' : 's'}` : '', info.usedBy ? `Used by ${info.usedBy} step${info.usedBy === 1 ? '' : 's'}` : '', info.updatedText ? (info.editor ? `${info.updatedText} by ${info.editor}` : info.updatedText) : ''].filter(Boolean).map(esc).join(' \u00b7 ');   // who last edited it sits right after the updated date
 
     return `
         <div class="res-hoverable" style="display:flex;align-items:center;gap:12px;padding:10px 14px;
@@ -1160,7 +1160,6 @@ export function _renderResourceListRow(res, members) {
             </div>
             ${OL.resourceStatusDot(res)}
             ${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(res, 14) : ''}
-            ${info.initials ? `<span title="Last edited by ${esc(info.editor)}" style="width:24px;height:24px;border-radius:50%;background:var(--panel-border);color:var(--text-dim);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${esc(info.initials)}</span>` : ''}
             <span class="res-hover-acts" style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;">
                 ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 13) : ''}
                 <button class="card-action-btn" style="position:static;background:none;border:none;cursor:pointer;padding:4px;color:var(--text-muted);"
