@@ -199,7 +199,7 @@ function bodyFor(key) {
     }
     if (key === 'reviews_ending') {
         const list = reviewsEnding(base);
-        return { count: list.length, extra: '', body: list.map((r) => row(r.client, r.clientId, `Round ${r.round} · ends ${r.ends}`, chip(r.daysLeft < 0 ? 'Ended' : `${r.daysLeft}d left`, r.daysLeft <= 2 ? '#f87171' : '#f5b942'))).join('') || empty('No review period ends in the next 7 days.') };
+        return { count: list.length, extra: '', body: list.map((r) => row(r.client, r.clientId, `Round ${r.round} · ends ${r.ends}`, chip(r.daysLeft < 0 ? 'Ended' : `${r.daysLeft}d left`, r.daysLeft <= 2 ? '#f87171' : '#f5b942'))).join('') || empty('No review is currently in progress.') };
     }
     if (key === 'plans_expiring') {
         if (!planPeriods) return { count: '', body: empty('Loading...'), extra: '' };

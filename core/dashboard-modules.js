@@ -14,7 +14,7 @@ export const MODULES = [
     { key: 'follow_ups',     label: 'Client follow-ups due',    icon: 'bell',          team: false },
     { key: 'waiting_age',    label: 'Waiting on client by age', icon: 'hourglass',     team: true  },
     { key: 'hours_blocks',   label: 'Hours blocks nearing limits', icon: 'timer',      team: false },
-    { key: 'reviews_ending', label: 'Reviews ending soon',      icon: 'calendar-clock', team: true },
+    { key: 'reviews_ending', label: 'Currently in Review',       icon: 'calendar-clock', team: true },
     { key: 'plans_expiring', label: 'Maintenance plans expiring', icon: 'calendar-x',   team: false },
     { key: 'app_updates',    label: 'App updates',              icon: 'radar',         team: false },
 ];
@@ -172,14 +172,14 @@ export function hoursBlocksNearing({ clients, closedNames }) {
     return out.sort((a, b) => b.pct - a.pct);
 }
 
-// ---- reviews ending soon -----------------------------------------------------------------------------------------
-export function reviewsEnding({ clients, today, withinDays = 7 }) {
+// ---- currently in review (soonest to end first) -----------------------------------------------------------------------------------------
+export function reviewsEnding({ clients, today }) {
     const out = [];
     loaded(clients).forEach((c) => {
         Object.values(c.projectData.roundStates || {}).forEach((st) => {
             if (!st || st.status !== 'in_review' || !st.reviewEnd) return;
             const left = daysBetween(today, dayOf(st.reviewEnd));
-            if (left > withinDays || left < 0) return;   // still shown on the end date itself, gone the day after
+            if (left < 0) return;   // every round in review is listed; it is gone the day after its end date
             out.push({ clientId: c.id, client: nameOf(c), round: st.round, ends: dayOf(st.reviewEnd), daysLeft: left });
         });
     });
