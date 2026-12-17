@@ -1393,7 +1393,7 @@ export function promptBulkReclassify(oldType) {
 export function openResourceTypeManager() {
     const registry = state.master.resourceTypes || [];
     const masterFunctions = state.master.functions || [];
-    const quickIcons = ["zap", "file-text", "mail", "calendar", "plug-2", "book-open", "home", "message-square", "wrench", "target", "bot", "trending-up", "folder", "table-2", "pen-tool", "clipboard-list", "database", "users", "star", "flag"];
+    // (the choices live in TYPE_ICON_CHOICES; the dropdown picker reads them)
 
     let html = `
         <div class="modal-head" style="display:flex; align-items:center; gap:12px;">
@@ -1402,7 +1402,7 @@ export function openResourceTypeManager() {
         </div>
         <div class="modal-body">
             <p class="tiny muted" style="margin-bottom:20px;">
-                Click an icon in the quick grid to assign it. Changes pull through to all resource cards immediately.
+                Click a type\'s icon to pick a new one from the dropdown. Changes pull through to all resource cards immediately.
             </p>
             
             <div class="dp-manager-list" style="max-height:400px; overflow-y:auto;">
@@ -1415,11 +1415,12 @@ export function openResourceTypeManager() {
                          style="display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line);">
                         
                         <div id="type-icon-preview-${t.typeKey}"
-                             style="width:32px; height:32px; display:flex; align-items:center; justify-content:center;
+                             title="Change icon"
+                             style="height:32px; padding:0 8px; display:flex; align-items:center; justify-content:center; gap:4px;
                                     background:rgba(var(--accent-rgb),0.1); border:1px solid var(--accent);
                                     border-radius:6px; flex-shrink:0; cursor:pointer;"
-                             onclick="OL._openIconPicker('${t.typeKey}')">
-                            <i data-lucide="${currentIcon}" style="width:16px; height:16px; color:var(--accent);"></i>
+                             onclick="OL.openTypeIconDropdown(this, '${t.typeKey}')">
+                            <i data-lucide="${currentIcon}" style="width:16px; height:16px; color:var(--accent);"></i><i data-lucide="chevron-down" style="width:12px; height:12px; color:var(--accent);"></i>
                         </div>
 
                         <span contenteditable="true" 
@@ -1455,34 +1456,71 @@ export function openResourceTypeManager() {
             <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--line);">
                 <label class="modal-section-label">Add New Type</label>
                 <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <button type="button" id="new-type-icon-btn" class="btn soft" title="Pick an icon" style="height:34px; padding:0 10px; display:flex; align-items:center; gap:4px;" onclick="OL.openTypeIconDropdown(this, '__new__')"><i data-lucide="settings" style="width:16px;height:16px;color:var(--accent);"></i><i data-lucide="chevron-down" style="width:12px;height:12px;"></i></button>
                     <input type="text" id="new-type-icon" class="modal-input tiny" style="width:100px;" placeholder="Icon (e.g. zap)">
                     <input type="text" id="new-type-input" class="modal-input" style="flex:1;" placeholder="New Type Name...">
                     <button class="btn primary" onclick="OL.addNewResourceTypeFlat()">Add Type</button>
                 </div>
                 
-                <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                    ${quickIcons.map(icon => `
-                        <div style="cursor:pointer; padding:8px; background:var(--bg-card); border:1px solid var(--line); 
-                                    border-radius:6px; display:flex; align-items:center; justify-content:center;
-                                    transition:all 0.15s;"
-                             title="${icon}"
-                             onmouseover="this.style.borderColor='var(--accent)'; this.style.background='rgba(var(--accent-rgb),0.1)';"
-                             onmouseout="this.style.borderColor='var(--line)'; this.style.background='var(--bg-card)';"
-                             onclick="document.getElementById('new-type-icon').value='${icon}'; 
-                                      const active = document.querySelector('.type-editor-row.icon-picker-active');
-                                      if (active) {
-                                          const key = active.id.replace('type-row-','');
-                                          OL.updateResourceTypeProp(key, 'lucideIcon', '${icon}');
-                                      }">
-                            <i data-lucide="${icon}" style="width:14px; height:14px;"></i>
-                        </div>
-                    `).join('')}
-                </div>
             </div>
         </div>`;
     openModal(html);
     if (window.lucide) window.lucide.createIcons();
 };
+
+// Icon choices for resource types (lucide names). Any other lucide name can be typed in the picker.
+const TYPE_ICON_CHOICES = ["zap", "file-text", "mail", "calendar", "plug-2", "book-open", "home", "message-square", "wrench", "target", "bot", "trending-up", "folder", "table-2", "pen-tool", "clipboard-list", "database", "users", "star", "flag",
+    "check", "check-circle", "check-square", "badge-check", "list-checks", "clipboard-check", "file-check", "shield-check"];
+
+export function closeTypeIconDropdown() {
+    document.getElementById('type-icon-pop')?.remove();
+    document.removeEventListener('mousedown', closeTypeIconDropdown._outside, true);
+}
+
+// Dropdown picker for a type's icon. typeKey '__new__' fills the Add New Type row instead of saving a type.
+export function openTypeIconDropdown(anchor, typeKey) {
+    const reopen = document.getElementById('type-icon-pop')?.getAttribute('data-for') === typeKey;
+    closeTypeIconDropdown();
+    if (reopen) return;
+    const r = anchor.getBoundingClientRect();
+    const pop = document.createElement('div');
+    pop.id = 'type-icon-pop';
+    pop.setAttribute('data-for', typeKey);
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const placeBelow = below >= 220 || below >= above;
+    const maxH = Math.max(160, Math.min(380, placeBelow ? below : above));
+    pop.style.cssText = `position:fixed; z-index:100000; left:${Math.max(8, Math.min(r.left, window.innerWidth - 308))}px; ${placeBelow ? `top:${r.bottom + 4}px` : `bottom:${window.innerHeight - r.top + 4}px`}; width:300px; max-height:${maxH}px; overflow-y:auto; padding:10px; background:var(--panel); border:1px solid var(--accent); border-radius:10px; box-shadow:0 12px 32px rgba(0,0,0,.5);`;
+    pop.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            ${TYPE_ICON_CHOICES.map(icon => `<button type="button" title="${icon}" onclick="OL.pickTypeIcon('${typeKey}','${icon}')"
+                style="cursor:pointer; padding:8px; background:var(--bg-card); border:1px solid var(--line); border-radius:6px; display:flex; align-items:center; justify-content:center; color:inherit;"
+                onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--line)'"><i data-lucide="${icon}" style="width:14px;height:14px;"></i></button>`).join('')}
+        </div>
+        <div style="display:flex; gap:6px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line);">
+            <input type="text" id="type-icon-pop-input" class="modal-input tiny" style="flex:1;" placeholder="Other icon name (e.g. rocket)"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();OL.pickTypeIcon('${typeKey}', this.value);}">
+            <button type="button" class="btn tiny primary" onclick="OL.pickTypeIcon('${typeKey}', document.getElementById('type-icon-pop-input').value)">Use</button>
+        </div>`;
+    document.body.appendChild(pop);
+    if (window.lucide) window.lucide.createIcons();
+    closeTypeIconDropdown._outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closeTypeIconDropdown(); };
+    document.addEventListener('mousedown', closeTypeIconDropdown._outside, true);
+}
+
+export function pickTypeIcon(typeKey, icon) {
+    const name = String(icon || '').trim().toLowerCase();
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) throw new Error(`"${icon}" is not a valid icon name (use lucide names like "check-circle").`);
+    if (typeKey === '__new__') {
+        const input = document.getElementById('new-type-icon');
+        if (!input) throw new Error('The Add New Type row is not on screen.');
+        input.value = name;
+        const btn = document.getElementById('new-type-icon-btn');
+        if (btn) { btn.innerHTML = `<i data-lucide="${name}" style="width:16px;height:16px;color:var(--accent);"></i><i data-lucide="chevron-down" style="width:12px;height:12px;"></i>`; if (window.lucide) window.lucide.createIcons(); }
+    } else {
+        OL.updateResourceTypeProp(typeKey, 'lucideIcon', name);
+    }
+    closeTypeIconDropdown();
+}
 
 export function _openIconPicker(typeKey) {
     // Deactivate all rows
@@ -2071,7 +2109,7 @@ export function updateResourceTypeProp(typeKey, prop, value) {
         if (prop === 'lucideIcon') {
             const preview = document.getElementById(`type-icon-preview-${typeKey}`);
             if (preview) {
-                preview.innerHTML = `<i data-lucide="${value}" style="width:16px; height:16px; color:var(--accent);"></i>`;
+                preview.innerHTML = `<i data-lucide="${value}" style="width:16px; height:16px; color:var(--accent);"></i><i data-lucide="chevron-down" style="width:12px; height:12px; color:var(--accent);"></i>`;
                 if (window.lucide) lucide.createIcons();
             }
             // Deactivate picker state
@@ -2193,7 +2231,7 @@ Object.assign(window.OL, {
     updateAppMetadataInline, addInlineAssignee, removeInlineAssignee,
     addInlineStepLogic, deleteStep, goToStepFromLibrary,
     bulkMarkUnscopedResourcesDone,
-    addNewResourceTypeFlat, renameResourceTypeFlat, updateResourceTypeProp,
+    addNewResourceTypeFlat, renameResourceTypeFlat, updateResourceTypeProp, openTypeIconDropdown, closeTypeIconDropdown, pickTypeIcon,
     removeRegistryTypeByKey, closeResourceTypeManager
 });
 // Called bare from sections still living in app.js (and from
