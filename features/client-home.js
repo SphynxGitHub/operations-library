@@ -1,0 +1,275 @@
+//======================= FEATURES / CLIENT HOME (the project dashboard) =======================//
+// Every client login lands here. Top: the Maintenance & Hours card (maintenance clients only). Below it: the sections
+// "Your open tasks", "Open requests", "Open scoping sheets" and "Favorite resources", either as square tiles that open
+// below (like the global dashboard) or always open, stacked or side by side.
+//
+// Each person's own choices (which sections, their order, tiles or always open, stacked or side by side, which tile starts
+// open) are saved per login in client_home_prefs (see supabase/migrations/2026_12a_client_home_prefs.sql). A save that fails
+// is shown on screen and thrown; nothing is reported as saved unless the database accepted it.
+
+import { state, esc, db, getActiveClient } from '../core/data.js';
+import { taskAssignees } from '../core/task-assignees.js';
+import { isTaskClosed } from '../core/work-status.js';
+import { roundStatusOf } from '../core/requests.js';
+
+window.OL = window.OL || {};
+const OL = window.OL;
+
+const SECTIONS = [
+    { key: 'tasks', label: 'Your open tasks', icon: 'clipboard-list', module: 'checklist', href: '#/client-tasks', always: true },
+    { key: 'requests', label: 'Open requests', icon: 'inbox', module: 'client-requests', href: '#/client-requests', always: false },
+    { key: 'scoping', label: 'Open scoping sheets', icon: 'ruler', module: 'scoping', href: '#/scoping-sheet', always: false },
+    { key: 'favs', label: 'Favorite resources', icon: 'star', module: 'resources', href: '#/resources', always: true },
+];
+const KEYS = SECTIONS.map((s) => s.key);
+const DEFAULTS = { hidden: [], order: KEYS.slice(), start: 'tasks', display: 'tiles', layout: 'stacked' };
+
+// What is on screen right now. open === undefined means "not chosen yet this visit": the saved starting tile opens.
+const ui = { clientId: '', prefs: null, loading: false, loadError: '', saveError: '', open: undefined, panel: false };
+
+function normalize(raw) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const order = (Array.isArray(p.order) ? p.order : []).filter((k) => KEYS.includes(k));
+    KEYS.forEach((k) => { if (!order.includes(k)) order.push(k); });
+    return {
+        hidden: (Array.isArray(p.hidden) ? p.hidden : []).filter((k) => KEYS.includes(k)),
+        order,
+        start: KEYS.includes(p.start) || p.start === '' ? p.start : DEFAULTS.start,
+        display: p.display === 'open' ? 'open' : 'tiles',
+        layout: p.layout === 'side' ? 'side' : 'stacked',
+    };
+}
+
+async function userId() {
+    const { data, error } = await db.auth.getSession();
+    if (error) throw error;
+    const id = data?.session?.user?.id;
+    if (!id) throw new Error('You are not signed in');
+    return id;
+}
+
+async function loadPrefs(clientId) {
+    ui.loading = true; ui.clientId = clientId;
+    try {
+        const uid = await userId();
+        const { data, error } = await db.from('client_home_prefs').select('prefs').eq('client_id', clientId).eq('user_id', uid).maybeSingle();
+        if (error) throw error;
+        ui.prefs = normalize(data?.prefs);
+        ui.loadError = '';
+    } catch (e) {
+        console.error('Dashboard layout could not be loaded:', e);
+        ui.prefs = normalize(null);
+        ui.loadError = e.message || String(e);
+    } finally {
+        ui.loading = false;
+    }
+    repaint();
+}
+
+// Save the whole layout. On failure the screen keeps the last saved layout, says why, and the error is thrown.
+async function savePrefs(next) {
+    const clientId = ui.clientId;
+    try {
+        const uid = await userId();
+        const { error } = await db.from('client_home_prefs').upsert({ user_id: uid, client_id: clientId, prefs: next }, { onConflict: 'user_id,client_id' });
+        if (error) throw error;
+        ui.prefs = next; ui.saveError = '';
+    } catch (e) {
+        console.error('Dashboard layout was not saved:', e);
+        ui.saveError = `Could not save your layout: ${e.message || e}`;
+        repaint();
+        throw e;
+    }
+    repaint();
+}
+
+const onThisPage = () => String(window.location.hash || '').includes('client-home');
+function repaint() { if (onThisPage()) renderClientHome(); }
+
+// ---------------- what each section lists ----------------
+const today = () => (OL.localDateStr ? OL.localDateStr() : new Date().toISOString().slice(0, 10));
+const niceDay = (iso) => { const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`); return isNaN(d) ? String(iso) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+
+function myOpenTasks(client) {
+    const closed = (OL.getSystemStatuses ? OL.getSystemStatuses() : []).filter((x) => x.isClosed).map((x) => x.name);
+    const me = String(state.currentUser?.name || '').trim();
+    return (client.projectData?.clientTasks || []).filter((t) => {
+        if (!t || isTaskClosed(t, closed)) return false;
+        const names = taskAssignees(t);
+        return (me && names.includes(me)) || names.some((n) => /^client/i.test(String(n).trim()));
+    }).sort((a, b) => (a.dueDate ? 0 : 1) - (b.dueDate ? 0 : 1) || String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+}
+
+function openScopingRounds(client) {
+    const out = [];
+    (client.projectData?.scopingSheets || []).forEach((sheet) => {
+        if (!sheet || sheet.kind === 'maintenance' || sheet.id === 'maintenance') return;
+        const rounds = new Map();
+        (sheet.lineItems || []).forEach((i) => { const r = String(i.round || 1); rounds.set(r, (rounds.get(r) || 0) + 1); });
+        rounds.forEach((count, round) => {
+            if (roundStatusOf(sheet, round) === 'Drafting') out.push({ name: sheet.name || sheet.title || 'Scoping sheet', round, count });
+        });
+    });
+    return out;
+}
+
+function favoriteResources() {
+    const ids = typeof OL.resFavSet === 'function' ? OL.resFavSet(true) : new Set();
+    const all = (OL.getCurrentProjectData && OL.getCurrentProjectData() || {}).resources || [];
+    return all.filter((r) => r && ids.has(String(r.id)) && !r.isArchived).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+}
+
+const rowShell = (inner, click) => `<div ${click ? `onclick="${click}" style="cursor:pointer;` : 'style="'}display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);">${inner}</div>`;
+const pill = (text, color) => `<span class="pill tiny" style="background:${color}22;color:${color};border:1px solid ${color}55;white-space:nowrap;">${esc(text)}</span>`;
+const nameBlock = (name, sub) => `<div style="flex:1;min-width:0;"><div style="font-size:13px;overflow-wrap:anywhere;">${esc(name)}</div>${sub ? `<div class="tiny muted">${esc(sub)}</div>` : ''}</div>`;
+const none = (text) => `<div class="tiny muted" style="padding:6px 0;">${esc(text)}</div>`;
+
+function sectionData(key, client) {
+    if (key === 'tasks') {
+        const list = myOpenTasks(client), t = today();
+        return { count: list.length, rows: list.slice(0, 8).map((x) => rowShell(
+            `<span style="width:14px;height:14px;border:1.5px solid var(--text-muted);border-radius:4px;flex-shrink:0;"></span>${nameBlock(x.title || x.name || 'Untitled task', x.resourceName || x.category || '')}${x.dueDate ? pill(x.dueDate < t ? `Overdue ${niceDay(x.dueDate)}` : `Due ${niceDay(x.dueDate)}`, x.dueDate < t ? '#ef4444' : '#38bdf8') : ''}`)).join('') || none('Nothing is waiting on you.'), more: Math.max(0, list.length - 8) };
+    }
+    if (key === 'requests') {
+        const list = typeof OL.clientOpenRequests === 'function' ? OL.clientOpenRequests(client) : [];
+        return { count: list.length, rows: list.slice(0, 8).map((x) => rowShell(`${nameBlock(x.name || x.title || 'Request', x.requestType || '')}${x.status ? pill(x.status, '#94a3b8') : ''}`)).join('') || none('No open requests.'), more: Math.max(0, list.length - 8) };
+    }
+    if (key === 'scoping') {
+        const list = openScopingRounds(client);
+        return { count: list.length, rows: list.map((x) => rowShell(`${nameBlock(`${x.name} - Round ${x.round}`, `${x.count} item${x.count === 1 ? '' : 's'}`)}${pill('Drafting', '#fbbf24')}`)).join('') || none('No scoping sheets are open.'), more: 0 };
+    }
+    const list = favoriteResources();
+    return { count: list.length, rows: list.slice(0, 8).map((r) => rowShell(
+        `<i data-lucide="star" style="width:13px;height:13px;color:#fbbf24;flex-shrink:0;"></i>${nameBlock(r.name || 'Untitled', [r.appName, r.type].filter(Boolean).join(' - '))}`, `OL.openResourceModal('${esc(String(r.id))}')`)).join('') || none('No favorites yet. Star a resource in the library and it shows up here.'), more: Math.max(0, list.length - 8) };
+}
+
+function sectionCard(def, data) {
+    return `<div class="card" style="padding:16px;min-width:0;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <i data-lucide="${def.icon}" style="width:15px;height:15px;color:var(--accent);"></i><b style="font-size:14px;">${esc(def.label)}</b><span class="pill tiny soft">${data.count}</span>
+            <a href="${def.href}" style="margin-left:auto;font-size:12px;">View all</a></div>
+        ${data.rows}${data.more ? `<div class="tiny muted" style="padding-top:8px;border-top:1px solid var(--line);">and ${data.more} more</div>` : ''}</div>`;
+}
+
+function tile(def, data, open) {
+    const hot = data.count > 0 && def.key !== 'favs';
+    return `<button type="button" onclick="OL.homeTile('${def.key}')" title="${esc(def.label)}" aria-expanded="${open}"
+        style="width:128px;height:112px;flex:none;padding:10px 10px 8px;border-radius:12px;cursor:pointer;text-align:left;display:flex;flex-direction:column;justify-content:space-between;background:var(--panel);color:inherit;font:inherit;border:1px solid ${open ? 'var(--accent)' : 'var(--line)'};${open ? 'box-shadow:0 0 0 1px var(--accent);' : ''}">
+        <span style="display:flex;align-items:center;justify-content:space-between;"><i data-lucide="${def.icon}" style="width:16px;height:16px;color:var(--accent);"></i><i data-lucide="${open ? 'chevron-up' : 'chevron-down'}" style="width:13px;height:13px;opacity:.6;"></i></span>
+        <span style="font-size:30px;font-weight:700;line-height:1;color:${hot ? '#f5b942' : 'inherit'};">${data.count}</span>
+        <span style="font-size:11px;line-height:1.2;opacity:.8;">${esc(def.label)}</span></button>`;
+}
+
+// ---------------- the Customize panel ----------------
+function panelHtml(prefs, defs) {
+    const orderOf = (k) => prefs.order.indexOf(k);
+    const sorted = defs.slice().sort((a, b) => orderOf(a.key) - orderOf(b.key));
+    const always = prefs.display === 'open';
+    const btn = 'class="btn tiny soft" style="padding:2px 8px;"';
+    const rows = sorted.map((d, i) => `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:180px;font-size:13px;cursor:pointer;"><input type="checkbox" ${prefs.hidden.includes(d.key) ? '' : 'checked'} onchange="OL.homeToggle('${d.key}')"> ${esc(d.label)}${d.always ? '' : ' <span class="tiny muted">(only when something is open)</span>'}</label>
+            <label class="tiny muted" style="display:flex;align-items:center;gap:6px;${always ? 'opacity:.4;' : 'cursor:pointer;'}"><input type="radio" name="home-start" ${prefs.start === d.key ? 'checked' : ''} ${always ? 'disabled' : ''} onchange="OL.homeStart('${d.key}')"> Starts open</label>
+            <span style="display:flex;gap:4px;"><button type="button" ${btn} aria-label="Move ${esc(d.label)} up" ${i === 0 ? 'disabled' : ''} onclick="OL.homeMove('${d.key}', -1)"><i data-lucide="arrow-up" style="width:12px;height:12px;"></i></button>
+            <button type="button" ${btn} aria-label="Move ${esc(d.label)} down" ${i === sorted.length - 1 ? 'disabled' : ''} onclick="OL.homeMove('${d.key}', 1)"><i data-lucide="arrow-down" style="width:12px;height:12px;"></i></button></span></div>`).join('');
+    return `<div class="card" style="padding:16px;border:1px solid var(--accent);">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><b style="font-size:14px;">Customize your dashboard</b><span class="tiny muted">Only you see these choices, on any device you sign in from.</span></div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;">
+            <label class="tiny" style="display:flex;flex-direction:column;gap:4px;">Show sections as
+                <select class="modal-input tiny" style="width:220px;" onchange="OL.homeSet('display', this.value)">
+                    <option value="tiles" ${always ? '' : 'selected'}>Square tiles that open below</option><option value="open" ${always ? 'selected' : ''}>Always open</option></select></label>
+            <label class="tiny" style="display:flex;flex-direction:column;gap:4px;${always ? '' : 'opacity:.5;'}">Layout when open
+                <select class="modal-input tiny" style="width:220px;" ${always ? '' : 'disabled'} onchange="OL.homeSet('layout', this.value)">
+                    <option value="stacked" ${prefs.layout === 'side' ? '' : 'selected'}>Stacked</option><option value="side" ${prefs.layout === 'side' ? 'selected' : ''}>Side by side</option></select></label></div>
+        ${rows}
+        <div style="display:flex;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;">
+            <button type="button" class="btn tiny soft" onclick="OL.homeReset()">Reset to default</button>
+            ${ui.saveError ? `<span class="tiny" style="color:#ef4444;">${esc(ui.saveError)}</span>` : ''}
+            ${ui.loadError ? `<span class="tiny" style="color:#f59e0b;">Your saved layout could not be loaded (${esc(ui.loadError)}). Showing the default.</span>` : ''}
+            <button type="button" class="btn tiny primary" style="margin-left:auto;" onclick="OL.homeCustomize()">Done</button></div></div>`;
+}
+
+// ---------------- the page ----------------
+export function renderClientHome() {
+    const main = document.getElementById('mainContent');
+    const client = getActiveClient();
+    if (!main || !client) return;
+    if (ui.clientId !== client.id) { ui.prefs = null; ui.open = undefined; ui.panel = false; ui.saveError = ''; ui.loadError = ''; ui.clientId = client.id; ui.loading = false; }
+    if (!ui.prefs && !ui.loading) loadPrefs(client.id);
+
+    const header = `<div class="section-header"><div><h2><i data-lucide="layout-dashboard" style="width:24px;height:24px;vertical-align:sub;margin-right:8px;color:var(--accent);"></i>Dashboard</h2>
+        <div class="small muted">${esc(client.meta?.name || '')}</div></div></div>`;
+    if (!ui.prefs) { main.innerHTML = `${header}<div class="tiny muted">Loading...</div>`; if (window.lucide) window.lucide.createIcons(); return; }
+
+    const prefs = ui.prefs;
+    // sections this project has switched on; requests and scoping only when something is open
+    const defs = SECTIONS.filter((d) => OL.isClientModuleOn(client, d.module)).sort((a, b) => prefs.order.indexOf(a.key) - prefs.order.indexOf(b.key));
+    const data = {}; defs.forEach((d) => { data[d.key] = sectionData(d.key, client); });
+    const shown = defs.filter((d) => !prefs.hidden.includes(d.key) && (d.always || data[d.key].count > 0));
+
+    const maint = typeof OL.maintenanceSummaryHtml === 'function' ? OL.maintenanceSummaryHtml(client, repaint) : null;
+    const custom = `<button type="button" class="btn tiny soft" style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;" onclick="OL.homeCustomize()"><i data-lucide="layout-grid" style="width:12px;height:12px;"></i>Customize</button>`;
+
+    let body = '';
+    if (prefs.display === 'open') {
+        const wrap = prefs.layout === 'side' ? 'display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start;' : 'display:flex;flex-direction:column;gap:16px;';
+        body = shown.length ? `<div style="${wrap}">${shown.map((d) => sectionCard(d, data[d.key])).join('')}</div>` : '<div class="tiny muted">Nothing to show. Use Customize to bring a section back.</div>';
+    } else {
+        const startKey = prefs.start && shown.some((d) => d.key === prefs.start) ? prefs.start : '';
+        const openKey = ui.open === undefined ? startKey : (shown.some((d) => d.key === ui.open) ? ui.open : '');
+        const opened = shown.find((d) => d.key === openKey);
+        body = `<div style="display:flex;flex-wrap:wrap;gap:10px;">${shown.map((d) => tile(d, data[d.key], d.key === openKey)).join('')}</div>
+            ${opened ? sectionCard(opened, data[opened.key]) : ''}`;
+    }
+
+    main.innerHTML = `${header}
+        <div style="display:flex;flex-direction:column;gap:16px;">
+            ${maint || ''}
+            <div style="display:flex;align-items:center;gap:8px;"><b style="font-size:14px;">Your project</b>${prefs.display === 'open' ? '' : '<span class="tiny muted">Click a square to open it.</span>'}${custom}</div>
+            ${ui.panel ? panelHtml(prefs, defs) : ''}
+            ${body}
+        </div>`;
+    if (window.lucide) window.lucide.createIcons();
+}
+
+// ---------------- handlers ----------------
+const need = () => { if (!ui.prefs) throw new Error('Your dashboard layout has not loaded yet'); return ui.prefs; };
+export function homeTile(key) { ui.open = ui.open === key ? '' : key; repaint(); }
+export function homeCustomize() { ui.panel = !ui.panel; ui.saveError = ''; repaint(); }
+export async function homeSet(field, value) {
+    const p = need();
+    if (!['display', 'layout'].includes(field)) throw new Error(`Unknown dashboard setting: ${field}`);
+    await savePrefs(normalize({ ...p, [field]: value }));
+    ui.open = undefined;
+}
+export async function homeToggle(key) {
+    const p = need();
+    if (!KEYS.includes(key)) throw new Error(`Unknown dashboard section: ${key}`);
+    const hidden = p.hidden.includes(key) ? p.hidden.filter((k) => k !== key) : [...p.hidden, key];
+    await savePrefs(normalize({ ...p, hidden }));
+}
+export async function homeStart(key) {
+    const p = need();
+    if (!KEYS.includes(key)) throw new Error(`Unknown dashboard section: ${key}`);
+    await savePrefs(normalize({ ...p, start: key, hidden: p.hidden.filter((k) => k !== key) }));
+    ui.open = undefined;
+    repaint();
+}
+export async function homeMove(key, dir) {
+    const p = need();
+    const client = getActiveClient();
+    const keys = p.order.filter((k) => OL.isClientModuleOn(client, SECTIONS.find((s) => s.key === k).module));   // the rows the person sees
+    const i = keys.indexOf(key), j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= keys.length) return;
+    const order = p.order.slice();
+    const a = order.indexOf(keys[i]), b = order.indexOf(keys[j]);
+    [order[a], order[b]] = [order[b], order[a]];
+    await savePrefs(normalize({ ...p, order }));
+}
+export async function homeReset() {
+    need();
+    await savePrefs(normalize(null));
+    ui.open = undefined;
+    repaint();
+}
+
+Object.assign(OL, { renderClientHome, homeTile, homeCustomize, homeSet, homeToggle, homeStart, homeMove, homeReset });

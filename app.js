@@ -15,6 +15,7 @@ import * as OLFieldTypeManager from './features/field-type-manager.js';
 import * as OLWorkflows from './features/flow-visualizer/workflows.js';
 import * as OLTeam from './features/team.js';
 import './features/offboarding.js';
+import './features/client-home.js';
 import * as OLCredentials from './features/credentials.js';
 import * as OLDataManager from './features/data-manager.js';
 import * as OLScoping from './features/scoping.js';
@@ -777,6 +778,10 @@ window.buildLayout = function () {
 
                        ${!isPartnerProject ? `
                         <nav class="menu" style="margin-top:10px;">
+                            <a href="#/client-home" class="${hash.startsWith('#/client-home') ? 'active' : ''}">
+                                <i data-lucide="layout-dashboard" style="width:16px;height:16px;flex-shrink:0;"></i>
+                                <span class="menu-item">Dashboard</span>
+                            </a>
                             ${clientTabs.map(item => {
                                 // 0. Maintenance & Hours and Error Tracking only show for clients in maintenance
                                 if (item.key !== 'client-requests' && typeof OL.maintenanceTabAllowed === 'function' && !OL.maintenanceTabAllowed(client, item.key)) return '';
@@ -878,7 +883,7 @@ window.handleRoute = function () {
         const own = state.clients[state.loginClientId];
         const hiddenRequests = h.includes("client-requests") && !OL.isClientModuleOn(own, 'client-requests');
         // Tasks switched off: a link to it lands on their home page instead.
-        const tasksOff = h.includes("client-tasks") && !OL.isClientModuleOn(own, 'checklist') && OL.clientHomeHref(own) !== '#/client-tasks';
+        const tasksOff = h.includes("client-tasks") && !OL.isClientModuleOn(own, 'checklist');
         if (staffOnly || hiddenRequests || tasksOff) {
             // replaceState so Back doesn't bounce them straight into the redirect again
             history.replaceState(null, '', `${window.location.pathname}${window.location.search}${OL.clientHomeHref(own)}`);
@@ -887,7 +892,7 @@ window.handleRoute = function () {
         if (own && !window.__clientLanded) {
             window.__clientLanded = true;
             const home = OL.clientHomeHref(own);
-            if ((h === "#/client-tasks" || h === "#/client-tasks/") && home !== '#/client-tasks') {
+            if (h === "#/client-tasks" || h === "#/client-tasks/") {
                 history.replaceState(null, '', `${window.location.pathname}${window.location.search}${home}`);
             }
         }
@@ -1089,7 +1094,8 @@ window.handleRoute = function () {
 
     // 5. Client Project Workspace Routes
     if (client) {
-        if (hash.includes("client-requests") && typeof OL.renderClientRequests === 'function') OL.renderClientRequests();
+        if (hash.includes("client-home") && typeof OL.renderClientHome === 'function') OL.renderClientHome();
+        else if (hash.includes("client-requests") && typeof OL.renderClientRequests === 'function') OL.renderClientRequests();
         else if (hash.includes("#/maintenance") && typeof OL.renderMaintenancePage === 'function') OL.renderMaintenancePage();
         else if (hash.includes("client-tasks")) renderClientTaskManager();
         else if (hash.includes("resources")) renderResourceManager();

@@ -1405,9 +1405,36 @@ export async function prepaidHoursSummary(client) {
     return { total: Math.round(f.total * 1000) / 1000, used: Math.round(f.used * 1000) / 1000, remaining: Math.round(f.left * 1000) / 1000 };
 }
 
+// The top card of the Maintenance & Hours page, for the client dashboard. null when the project has no maintenance plan.
+// Loads the plan data the first time (and when the copy is over 30 s old) and calls onLoaded once it arrives.
+export function maintenanceSummaryHtml(client, onLoaded) {
+    if (!client || typeof OL.maintenanceTabAllowed === 'function' && !OL.maintenanceTabAllowed(client, 'maintenance')) return null;
+    const mode = maintenanceMode(client);
+    if (mode === null) return null;
+    syncGrantLabel(client);
+    const slot = slotFor(client.id);
+    const stale = slot.loaded && Date.now() - (slot.loadedAt || 0) > 30000;
+    if ((!slot.loaded || stale) && !slot.loading) {
+        loadMaintenanceData(client.id).then(() => { if (typeof onLoaded === 'function') onLoaded(); });
+    }
+    if (slot.error) return `<div class="card" style="padding:16px; border-left:3px solid #ef4444;">Could not load the maintenance data: ${esc(slot.error)}</div>`;
+    if (!slot.loaded) return '<div class="card" style="padding:16px;"><div class="tiny muted">Loading maintenance hours...</div></div>';
+    const ledger = ledgerFor(client, slot);
+    return mode === ONGOING ? periodCardHtml(client, slot, ledger) : adHocCardHtml(ledger);
+}
+
+// Requests still open on the project (the "Open" list of the Client Requests page).
+export function clientOpenRequests(client) {
+    const pd = client?.projectData || {};
+    const scopedItems = (pd.scopingSheets || []).flatMap((s) => s?.lineItems || []);
+    const scopedIds = new Set(scopedItems.map((i) => String(i.id)));
+    const standalone = (pd.clientRequests || []).filter((r) => !scopedIds.has(String(r.id)));
+    return [...scopedItems, ...standalone].filter((i) => String(i.status || '') !== 'Done');
+}
+
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    prepaidHoursSummary, maintenanceHoursSummary, renderMaintenancePage, renderClientRequests, loadMaintenanceData,
+    maintenanceSummaryHtml, clientOpenRequests, prepaidHoursSummary, maintenanceHoursSummary, renderMaintenancePage, renderClientRequests, loadMaintenanceData,
     openStartPeriodModal, ppRecalc, maintTierPicked, maintHoursTyped, setTaskHoursGrant, openGrantTasksModal, submitGrantTasks,
     openEditGrantModal, egRecalc, submitEditGrant, deleteGrant, submitStartPeriod, openEditPeriodModal, submitEditPeriod, setPeriodRenewing, deletePeriod,
     openClosePeriodModal, submitClosePeriod, openUpgradeTierModal, utRecalc, submitUpgradeTier, openAdHocPurchaseModal, submitAdHocPurchase, openPriorPeriodModal, priorRecalc, submitPriorPeriod,
