@@ -481,13 +481,16 @@ body:has(.sidebar.collapsed) #mainContent { margin-left: 65px; }
 /* ============================================================
    SCOPING GRID
    ============================================================ */
-.scoping-grid { width: 100% !important; min-width: 880px; }
+.scoping-grid { width: 100% !important; min-width: 0; max-width: 100%; }
 .scoping-grid, .grid-row, .round-header-row, .grid-header { width: 100% !important; }
 .grid-header, .grid-row, .round-header-row, .grand-totals-bar {
     display: grid !important;
-    grid-template-columns: minmax(200px,1.5fr) minmax(240px,1.9fr) minmax(150px,0.9fr) 150px 30px !important;
+    grid-template-columns: minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,0.9fr) minmax(110px,150px) 30px !important;
     gap: 8px 12px !important; align-items: start !important; padding: 10px 16px !important;
 }
+/* Every cell may shrink below its content and wraps, so nothing is cut off or pushed past the edge when the page is zoomed in. */
+.grid-header > *, .grid-row > *, .round-header-row > *, .grand-totals-bar > * { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+.grid-row input, .grid-row select, .grid-row textarea, .round-header-row input, .round-header-row select { max-width: 100%; box-sizing: border-box; }
 .col-multiplier, .col-gross, .col-discount { text-align: center !important; }
 .col-gross, .col-discount, .col-numeric { font-variant-numeric: tabular-nums !important; }
 .col-numeric { text-align: right !important; font-variant-numeric: tabular-nums !important; font-weight: 700; }
