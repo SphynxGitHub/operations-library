@@ -187,7 +187,7 @@ function bodyFor(key) {
     }
     if (key === 'follow_ups') {
         const list = followUpsDue(base);
-        return { count: list.length, extra: '', body: list.map((f) => row(f.client, f.clientId, `${f.owner || 'Unassigned'} · due ${f.due}`, f.overdueDays ? chip(`Overdue ${f.overdueDays}d`, '#f87171') : '')).join('') || empty('No follow-ups due in the next 5 days.') };
+        return { count: list.length, extra: '', body: list.map((f) => row(f.client, f.clientId, `${f.owner || 'Unassigned'} · due ${f.due}`, f.overdueDays ? chip(`Overdue ${f.overdueDays}d`, '#f87171') : '')).join('') || empty('No follow-ups due in the next 7 days.') };
     }
     if (key === 'waiting_age') {
         const list = waitingByAge({ ...base, isClientWaiting: isClientWaitingStatus });
