@@ -867,6 +867,16 @@ export function rememberResourceGroup(summaryEl) {
         const m = readGroupOpen(); m[key] = d.open; writeGroupOpen(m);
     }, 0);
 }
+export function jumpToResourceGroup(id) {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`Section ${id} is not on the page`);
+    if (el.tagName === 'DETAILS' && !el.open) {
+        el.open = true;
+        const k = el.getAttribute('data-group-key');
+        if (k) { const m = readGroupOpen(); m[k] = true; writeGroupOpen(m); }
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 export function setAllResourceGroups(open) {
     const m = readGroupOpen();
     document.querySelectorAll('details.res-group').forEach((d) => { d.open = open; const k = d.getAttribute('data-group-key'); if (k) m[k] = open; });
@@ -1099,10 +1109,26 @@ function _renderResourceGroupsImpl(container, items) {
     // from the "Expand all / Collapse all" buttons, and each section remembers nothing between renders on purpose.
     const startOpen = groups.length <= 1 || standardItems.length <= 24;
 
+    // Count tiles: one per section (follows the current grouping and filters); a click opens that section and scrolls to it.
+    const tileList = [
+        ...(references.length ? [{ id: 'res-grp-refs', label: 'References', icon: 'gem', n: references.length }] : []),
+        ...groups.map((g, i) => ({ id: `res-grp-${i}`, label: g.label, icon: g.icon, n: g.items.length }))
+    ];
+    const tilesHtml = tileList.length > 1 ? `
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:22px;">
+            ${tileList.map(t => `<button type="button" onclick="OL.jumpToResourceGroup('${t.id}')" title="Jump to ${esc(t.label)}"
+                style="width:128px; height:84px; padding:10px 10px 8px; border-radius:12px; cursor:pointer; text-align:left; display:flex; flex-direction:column; justify-content:space-between; background:var(--panel); color:inherit; border:1px solid var(--line);">
+                <span style="display:flex; align-items:center; justify-content:space-between;"><i data-lucide="${t.icon || 'folder'}" style="width:16px;height:16px;color:var(--accent);"></i><i data-lucide="arrow-down" style="width:12px;height:12px;opacity:.5;"></i></span>
+                <span style="font-size:24px; font-weight:700; line-height:1;">${t.n}</span>
+                <span style="font-size:11px; line-height:1.2; opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(t.label)}</span>
+            </button>`).join('')}
+        </div>` : '';
+
     container.innerHTML = `
         <div class="resource-sections-wrapper">
+            ${tilesHtml}
             ${references.length ? `
-            <div class="resource-group" style="margin-bottom: 30px;">
+            <div id="res-grp-refs" class="resource-group" style="margin-bottom: 30px; scroll-margin-top: 90px;">
                 <div style="border-bottom: 2px solid var(--accent); padding: 8px; background: rgba(var(--accent-rgb), 0.05); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
                     <i data-lucide="gem" style="width:16px; height:16px; color: var(--accent);"></i>
                     <h3 style="margin:0; font-size:12px; color: var(--accent); letter-spacing:0.05em;">REFERENCES</h3>
@@ -1122,12 +1148,12 @@ function _renderResourceGroupsImpl(container, items) {
                 <button class="btn tiny soft" onclick="OL.setAllResourceGroups(false)">Collapse all</button>
             </div>` : ''}
 
-            ${groups.map(g => {
+            ${groups.map((g, gi) => {
                 const gKey = `${mode}|${g.label}`;
                 const saved = readGroupOpen()[gKey];
                 const isOpen = typeof saved === 'boolean' ? saved : startOpen;
                 return `
-                <details class="resource-group res-group" data-group-key="${esc(gKey)}" ${isOpen ? 'open' : ''} style="margin-bottom: 24px;">
+                <details id="res-grp-${gi}" class="resource-group res-group" data-group-key="${esc(gKey)}" ${isOpen ? 'open' : ''} style="margin-bottom: 24px; scroll-margin-top: 90px;">
                     <summary onclick="OL.rememberResourceGroup(this)" style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--accent); padding-bottom: 8px; margin-bottom:15px; cursor:pointer; list-style:none;">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <input type="checkbox" data-res-group="${esc(g.items.map(r => r.id).join(','))}" title="Select every resource in this group"
@@ -2156,7 +2182,7 @@ export async function bulkMarkUnscopedResourcesDone(clientIds) {
 window.OL = window.OL || {};
 Object.assign(window.OL, {
     syncResourceLibraryFilters, renderResourceGroups, _renderResourceListRow,
-    clearResourceFilters, libTogglePanel, libToggleQuick, libClearFilter, universalCreate, promptBulkReclassify, getResourceGroupBy, setResourceGroupBy, getResourceSubGroupBy, setResourceSubGroupBy, getResourceSort, setResourceSort, rememberResourceGroup, setAllResourceGroups,
+    clearResourceFilters, libTogglePanel, libToggleQuick, libClearFilter, universalCreate, promptBulkReclassify, getResourceGroupBy, setResourceGroupBy, getResourceSubGroupBy, setResourceSubGroupBy, getResourceSort, setResourceSort, rememberResourceGroup, setAllResourceGroups, jumpToResourceGroup,
     openResourceTypeManager, _openIconPicker, renderHierarchySelectors,
     toggleInlineStepEditor, filterInlineAppSearch, filterInlineAssignmentSearch,
     updateAppMetadataInline, addInlineAssignee, removeInlineAssignee,
