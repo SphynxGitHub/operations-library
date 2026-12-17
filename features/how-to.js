@@ -23,7 +23,9 @@ function plainText(v, out = []) {
 function guideHaystack(ht) {
     return [ht.name, ht.summary, ht.category, ...plainText(ht.blocks)].filter(Boolean).join(' ').toLowerCase();
 }
+let howToFavsOnly = false;
 function filterGuides(guides) {
+    if (howToFavsOnly && typeof OL.guideFavSet === 'function') { const favs = OL.guideFavSet(true); guides = guides.filter((ht) => favs.has(String(ht.id))); }
     const words = howToQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return guides;
     return guides.filter((ht) => { const h = guideHaystack(ht); return words.every((w) => h.includes(w)); });
@@ -41,6 +43,15 @@ function currentHowToGuides() {
     const master = state.master.howToLibrary || [];
     const local = (client && client.projectData.localHowTo) || [];
     return { client, isVaultView, all: isVaultView ? master : [...master.filter((ht) => isGuideVisibleInProject(ht, client)), ...local] };
+}
+export function setHowToFavsOnly(on) {
+    howToFavsOnly = !!on;
+    renderHowToLibrary();
+}
+// Every guide a project shows: the master guides shared with it plus its own.
+export function guidesForClient(client) {
+    const master = state.master.howToLibrary || [];
+    return [...master.filter((ht) => isGuideVisibleInProject(ht, client)), ...((client && client.projectData.localHowTo) || [])];
 }
 export function searchHowTo(value) {
     howToQuery = String(value || '');
@@ -102,10 +113,13 @@ export function renderHowToLibrary() {
                 ` : ''}
             </div>
         </div>
-        <div style="margin-top:16px;position:relative;">
+        <div style="margin-top:16px;display:flex;gap:10px;align-items:center;">
+        <div style="position:relative;flex:1;min-width:0;">
             <i data-lucide="search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;opacity:.6;pointer-events:none;"></i>
             <input id="howto-search" type="search" value="${esc(howToQuery)}" placeholder="Search guides by name, category or anything inside them" aria-label="Search guides"
                    oninput="OL.searchHowTo(this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px 10px 36px;border-radius:8px;border:1px solid var(--panel-border);background:var(--panel-soft);color:inherit;font:inherit;">
+        </div>
+        ${isVaultView ? '' : `<button type="button" id="howto-favs-btn" class="btn small ${howToFavsOnly ? 'primary' : 'soft'}" style="display:inline-flex;align-items:center;gap:6px;" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites</button>`}
         </div>
         <div id="howto-results">${howToResultsHtml(visibleGuides, client, isVaultView)}</div>
     `;
@@ -162,6 +176,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                                     <span class="pill tiny ${String(ht.id).includes('local') ? 'soft' : 'vault'}" style="font-size:8px;">
                                         ${String(ht.id).includes('local') ? 'LOCAL' : 'MASTER'}
                                     </span>
+                                    ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 13) : ''}
                                     <button class="card-delete-btn" style="position:static;" onclick="event.stopPropagation();OL.deleteSOP('${client?.id}','${ht.id}')">
                                         <i data-lucide="x" style="width:12px;height:12px;"></i>
                                     </button>
@@ -321,6 +336,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
                     <div class="card-title ht-card-title-${ht.id}">${esc(ht.name || 'Untitled SOP')}</div>
                 </div>
 
+                ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 14) : ''}
                 ${canDelete ? `
                 <button class="card-delete-btn" 
                         style="position:static;"
@@ -2411,7 +2427,7 @@ export function toggleSOPToResource(sopId, resId) {
 // ---- bridge: keep OL.*/window.* calls working until callers import directly ----
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    searchHowTo, filterResourceSOPLinker, toggleSOPToResource,
+    searchHowTo, setHowToFavsOnly, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,

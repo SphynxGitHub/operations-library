@@ -7,6 +7,7 @@
 // in the original file.
 
 import { state, esc, getActiveClient, persist } from '../core/data.js';
+import { ANALYSIS_STATUSES, analysisStatus, setAnalysisStatusIn } from '../core/analysis-status.js';
 
 export function renderAnalysisModule(isVaultMode = false) {
     OL.registerView(renderAnalysisModule);
@@ -105,6 +106,10 @@ export function renderAnalysisCard(anly, isMaster) {
                 </div>
             </div>
             <div class="card-body">
+                ${client && !(window.location.hash || '').startsWith('#/vault') ? `<div style="margin-bottom:10px;" onclick="event.stopPropagation()">${
+                    window.IS_GUEST
+                        ? `<span class="pill tiny soft">${esc(analysisStatus(client, anly.id))}</span>`
+                        : `<select class="modal-input tiny" style="width:auto;padding:2px 8px;" title="Where this analysis stands on this project" onchange="OL.setAnalysisStatus('${anly.id}', this.value)">${ANALYSIS_STATUSES.map((st) => `<option value="${st}" ${analysisStatus(client, anly.id) === st ? 'selected' : ''}>${st}</option>`).join('')}</select>`}</div>` : ''}
                 <div style="display: flex; gap: 12px; margin-bottom: 10px;">
                     <div class="tiny muted">
                         <b style="color: var(--text-main);">${featCount}</b> Features
@@ -2709,3 +2714,17 @@ Object.assign(window.OL, {
 });
 // Called bare from sections still living in app.js — bridge onto window.
 window.renderAnalysisModule = renderAnalysisModule;
+
+// Set from the status dropdown on an analysis card. A failure is shown and raised, never swallowed.
+export async function setAnalysisStatus(analysisId, status) {
+    const client = getActiveClient();
+    try {
+        if (!client) throw new Error('Open a client project first.');
+        await window.OL.updateAndSync(() => setAnalysisStatusIn(client, analysisId, status));
+    } catch (e) {
+        alert(`Could not save the analysis status: ${e.message}`);
+        throw e;
+    }
+}
+window.OL = window.OL || {};
+window.OL.setAnalysisStatus = setAnalysisStatus;

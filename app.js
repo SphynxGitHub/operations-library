@@ -15,6 +15,7 @@ import * as OLFieldTypeManager from './features/field-type-manager.js';
 import * as OLWorkflows from './features/flow-visualizer/workflows.js';
 import * as OLTeam from './features/team.js';
 import './features/offboarding.js';
+import './features/how-to-favorites.js';
 import './features/client-home.js';
 import * as OLCredentials from './features/credentials.js';
 import * as OLDataManager from './features/data-manager.js';
@@ -778,10 +779,6 @@ window.buildLayout = function () {
 
                        ${!isPartnerProject ? `
                         <nav class="menu" style="margin-top:10px;">
-                            <a href="#/client-home" class="${hash.startsWith('#/client-home') ? 'active' : ''}">
-                                <i data-lucide="layout-dashboard" style="width:16px;height:16px;flex-shrink:0;"></i>
-                                <span class="menu-item">Dashboard</span>
-                            </a>
                             ${clientTabs.map(item => {
                                 // 0. Maintenance & Hours and Error Tracking only show for clients in maintenance
                                 if (item.key !== 'client-requests' && typeof OL.maintenanceTabAllowed === 'function' && !OL.maintenanceTabAllowed(client, item.key)) return '';
