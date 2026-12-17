@@ -81,27 +81,20 @@ function _renderResourceManagerImpl() {
             </div>
             <div class="header-actions">
                 ${isVaultView ? '' : `<button type="button" id="lib-q-favorites" class="btn small soft" data-quick="favorites" onclick="OL.libToggleQuick('favorites')" style="display:flex;align-items:center;gap:6px;${(state.libQuick || {}).favorites ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites <span class="pill tiny" data-quick-count="favorites" style="display:none;"></span></button>`}
-                ${state.adminMode ? `
-                    <button class="btn small soft" onclick="OL.openResourceTypeManager()" style="display:flex; align-items:center; gap:6px;">
+                ${isVaultView ? (state.adminMode ? `
+                    <button class="btn small soft" onclick="OL.openResourceTypeManager()" title="The master list of resource types and their icons" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="settings" style="width:14px; height:14px;"></i> Types
-                    </button>` : ''}
+                    </button>` : '') : ((!window.IS_GUEST && (state.adminMode || state.teamMemberMode)) ? `
+                    <button class="btn small soft" onclick="OL.openProjectTypePicker()" title="Choose which resource types this project offers under New Resource" style="display:flex; align-items:center; gap:6px;">
+                        <i data-lucide="list-checks" style="width:14px; height:14px;"></i> Types
+                    </button>` : '')}
 
                 <div class="dropdown-plus">
                     <button class="btn primary" onclick="OL.universalCreate('SOP')" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="plus" style="width:16px; height:16px;"></i> New Resource
                     </button>
-                    <div class="dropdown-content">
-                        ${(state.master.resourceTypes || []).map(t => `
-                            <a href="javascript:void(0)" onclick="OL.universalCreate('${t.type}')" style="display:flex; align-items:center; gap:8px;">
-                                <i data-lucide="${OL.getRegistryIcon(t.type)}" style="width:14px; height:14px; opacity:0.7;"></i>
-                                <span>New ${t.type}</span>
-                            </a>
-                        `).join('')}
-                        <div class="divider"></div>
-                        <a href="javascript:void(0)" onclick="OL.universalCreate('General')" style="display:flex; align-items:center; gap:8px;">
-                            <i data-lucide="component" style="width:14px; height:14px; opacity:0.7;"></i>
-                            <span>New General Resource</span>
-                        </a>
+                    <div class="dropdown-content" id="new-res-menu">
+                        ${OL.newResourceMenuHtml()}
                     </div>
                 </div>
 
@@ -1468,6 +1461,96 @@ export function openResourceTypeManager() {
     if (window.lucide) window.lucide.createIcons();
 };
 
+// ---- Which resource types a project offers under "New Resource" ----------------------------------------------------
+// The master list (names + icons) is edited once, at master level. A project only stores the types it has switched OFF
+// (client.projectData.resourceTypesOff, typeKeys), so a type added to the master later shows up everywhere by default.
+const typeOffSet = () => new Set((getActiveClient()?.projectData?.resourceTypesOff) || []);
+
+export function newResourceMenuHtml() {
+    const off = typeOffSet();
+    const shown = (state.master.resourceTypes || []).filter(t => !off.has(t.typeKey || t.type));
+    return `${shown.map(t => `
+        <a href="javascript:void(0)" onclick="OL.universalCreate('${t.type}')" style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="${OL.getRegistryIcon(t.type)}" style="width:14px; height:14px; opacity:0.7;"></i>
+            <span>New ${esc(t.type)}</span>
+        </a>`).join('')}
+        <div class="divider"></div>
+        <a href="javascript:void(0)" onclick="OL.universalCreate('General')" style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="component" style="width:14px; height:14px; opacity:0.7;"></i>
+            <span>New General Resource</span>
+        </a>`;
+}
+
+function refreshNewResourceMenu() {
+    const menu = document.getElementById('new-res-menu');
+    if (!menu) return;
+    menu.innerHTML = OL.newResourceMenuHtml();
+    if (window.lucide) window.lucide.createIcons();
+}
+
+export function openProjectTypePicker() {
+    const client = getActiveClient();
+    if (!client) throw new Error('Open a project first: the type list is saved per project.');
+    const off = typeOffSet();
+    const types = state.master.resourceTypes || [];
+    const rows = types.map(t => {
+        const key = t.typeKey || t.type;
+        return `<label style="display:flex; align-items:center; gap:12px; padding:10px 4px; border-bottom:1px solid var(--line); cursor:pointer;">
+            <input type="checkbox" data-type-key="${esc(key)}" ${off.has(key) ? '' : 'checked'} onchange="OL.toggleProjectResourceType('${esc(key)}', this.checked)">
+            <i data-lucide="${esc(OL.getRegistryIcon(t.type))}" style="width:16px; height:16px; color:var(--accent);"></i>
+            <span style="font-size:13px; font-weight:600;">${esc(t.type)}</span>
+        </label>`;
+    }).join('');
+    const html = `<div style="width:100%;">
+        <div class="modal-head" style="display:flex; align-items:center; gap:12px;">
+            <i data-lucide="list-checks" style="width:20px; height:20px; color:var(--accent);"></i>
+            <div class="modal-title-text">Resource types for ${esc(client.meta?.name || 'this project')}</div>
+            <div style="margin-left:auto; display:flex; gap:8px;">
+                <button class="btn tiny soft" onclick="OL.setAllProjectResourceTypes(true)">Select all</button>
+                <button class="btn tiny soft" onclick="OL.setAllProjectResourceTypes(false)">Select none</button>
+                ${state.adminMode ? `<button class="btn tiny soft" onclick="OL.closeModal(); OL.openResourceTypeManager()" title="Names and icons are edited once, for every project">Edit master list</button>` : ''}
+            </div>
+        </div>
+        <div class="modal-body">
+            <p class="tiny muted" style="margin:0 0 14px;">Checked types appear under New Resource in this project. The master list of types and icons is shared by every project; resources already created are not affected.</p>
+            ${rows || '<div class="muted tiny">There are no resource types yet.</div>'}
+        </div>
+        <div class="modal-foot" style="display:flex; justify-content:flex-end; padding:12px 16px;"><button class="btn primary" onclick="OL.closeModal()">Done</button></div>
+    </div>`;
+    OL.showOverlayModal(html, { wide: true });
+    if (window.lucide) window.lucide.createIcons();
+}
+
+async function saveProjectTypesOff(nextOff) {
+    const client = getActiveClient();
+    if (!client) throw new Error('No active project, so the type list was not saved.');
+    await updateAndSync(() => {
+        if (!client.projectData) client.projectData = {};
+        client.projectData.resourceTypesOff = [...nextOff];
+    }, client.id);
+    refreshNewResourceMenu();
+}
+
+export async function toggleProjectResourceType(typeKey, on) {
+    const off = typeOffSet();
+    if (on) off.delete(typeKey); else off.add(typeKey);
+    try { await saveProjectTypesOff(off); }
+    catch (e) {
+        // put the checkbox back so the screen never claims something that was not saved
+        const box = document.querySelector(`input[data-type-key="${CSS.escape(typeKey)}"]`);
+        if (box) box.checked = !on;
+        alert(`Could not save the type list: ${e.message}`);
+        throw e;
+    }
+}
+
+export async function setAllProjectResourceTypes(on) {
+    const keys = (state.master.resourceTypes || []).map(t => t.typeKey || t.type);
+    try { await saveProjectTypesOff(on ? new Set() : new Set(keys)); }
+    catch (e) { alert(`Could not save the type list: ${e.message}`); throw e; }
+    document.querySelectorAll('input[data-type-key]').forEach(b => { b.checked = on; });
+}
+
 // Icon choices for resource types (lucide names). Any other lucide name can be typed in the picker.
 const TYPE_ICON_CHOICES = ["zap", "file-text", "mail", "calendar", "plug-2", "book-open", "home", "message-square", "wrench", "target", "bot", "trending-up", "folder", "table-2", "pen-tool", "clipboard-list", "database", "users", "star", "flag",
     "check", "check-circle", "check-square", "badge-check", "list-checks", "clipboard-check", "file-check", "shield-check"];
@@ -2231,7 +2314,7 @@ Object.assign(window.OL, {
     updateAppMetadataInline, addInlineAssignee, removeInlineAssignee,
     addInlineStepLogic, deleteStep, goToStepFromLibrary,
     bulkMarkUnscopedResourcesDone,
-    addNewResourceTypeFlat, renameResourceTypeFlat, updateResourceTypeProp, openTypeIconDropdown, closeTypeIconDropdown, pickTypeIcon,
+    addNewResourceTypeFlat, renameResourceTypeFlat, updateResourceTypeProp, openTypeIconDropdown, closeTypeIconDropdown, pickTypeIcon, newResourceMenuHtml, openProjectTypePicker, toggleProjectResourceType, setAllProjectResourceTypes,
     removeRegistryTypeByKey, closeResourceTypeManager
 });
 // Called bare from sections still living in app.js (and from
