@@ -179,7 +179,7 @@ export function reviewsEnding({ clients, today, withinDays = 7 }) {
         Object.values(c.projectData.roundStates || {}).forEach((st) => {
             if (!st || st.status !== 'in_review' || !st.reviewEnd) return;
             const left = daysBetween(today, dayOf(st.reviewEnd));
-            if (left > withinDays) return;
+            if (left > withinDays || left < 0) return;   // still shown on the end date itself, gone the day after
             out.push({ clientId: c.id, client: nameOf(c), round: st.round, ends: dayOf(st.reviewEnd), daysLeft: left });
         });
     });
