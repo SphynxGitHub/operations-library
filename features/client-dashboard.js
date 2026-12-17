@@ -804,6 +804,11 @@ export function openClientProfileModal(clientId) {
                     </label>
                 `).join('')}
             </div>
+            <div style="display:flex; align-items:center; gap:10px; margin:8px 0 14px;">
+                <label class="tiny bold" style="white-space:nowrap;">Home page (where they land)</label>
+                ${clientHomeSelectHtml(client)}
+                <span class="tiny muted">Automatic = Tasks, or the first page they have if Tasks is off.</span>
+            </div>
             
             ${client.meta.status === 'Partner' ? `
             <label class="modal-section-label">Business Manager Access (Partner)</label>
@@ -1103,6 +1108,60 @@ export function isClientModuleOn(client, moduleId) {
     return DEFAULT_ON_MODULES.includes(moduleId) ? v !== false : v === true;
 }
 
+// ---- Where a client lands ----
+// Every tab a client can have, in sidebar order, with the module that switches it on.
+const CLIENT_HOME_TABS = [
+    { key: 'checklist', label: 'Tasks', href: '#/client-tasks' },
+    { key: 'intake', label: 'Intake Questionnaire', href: '#/intake' },
+    { key: 'client-requests', label: 'Client Requests', href: '#/client-requests' },
+    { key: 'maintenance', label: 'Maintenance & Hours', href: '#/maintenance' },
+    { key: 'apps', label: 'Applications', href: '#/applications' },
+    { key: 'functions', label: 'Functions', href: '#/functions' },
+    { key: 'resources', label: 'Project Resources', href: '#/resources' },
+    { key: 'visualizer', label: 'Flow Map', href: '#/visualizer' },
+    { key: 'scoping', label: 'Scoping & Pricing', href: '#/scoping-sheet' },
+    { key: 'analysis', label: 'Weighted Analysis', href: '#/analyze' },
+    { key: 'how-to', label: 'How-To Library', href: '#/how-to' },
+    { key: 'errors', label: 'Error Tracking', href: '#/client-errors' },
+    { key: 'team', label: 'Team Members', href: '#/team' },
+    { key: 'data', label: 'Data Tags', href: '#/data' },
+];
+
+// The pages this client has switched on (the ones their sidebar shows).
+export function clientHomeOptions(client) {
+    return CLIENT_HOME_TABS.filter((t) => {
+        if (t.key !== 'client-requests' && typeof OL.maintenanceTabAllowed === 'function' && !OL.maintenanceTabAllowed(client, t.key)) return false;
+        return isClientModuleOn(client, t.key);
+    });
+}
+
+// Their home page: the one chosen for them if it is still switched on, otherwise Tasks, otherwise the first page they have.
+export function clientHomeHref(client) {
+    const opts = clientHomeOptions(client);
+    const chosen = opts.find((t) => t.key === client?.homePage);
+    if (chosen) return chosen.href;
+    const tasks = opts.find((t) => t.key === 'checklist');
+    if (tasks) return tasks.href;
+    return opts[0] ? opts[0].href : '#/client-tasks';
+}
+
+export function clientHomeSelectHtml(client) {
+    const opts = clientHomeOptions(client);
+    const current = (opts.find((t) => t.key === client.homePage) || {}).key || '';
+    const auto = opts.find((t) => t.key === 'checklist') || opts[0];
+    return `<select id="client-home-select" class="modal-input tiny" style="width:260px;" onchange="OL.setClientHomePage('${client.id}', this.value).catch(e => alert('Could not save: ' + e.message))">
+        <option value="" ${current === '' ? 'selected' : ''}>Automatic${auto ? ' (' + auto.label + ')' : ''}</option>
+        ${opts.map((t) => `<option value="${t.key}" ${current === t.key ? 'selected' : ''}>${t.label}</option>`).join('')}
+    </select>`;
+}
+
+export async function setClientHomePage(clientId, key) {
+    const client = state.clients[clientId];
+    if (!client) throw new Error('Project not found');
+    if (key && !clientHomeOptions(client).some((t) => t.key === key)) throw new Error('That page is not switched on for this project');
+    await OL.updateAndSync(() => { if (key) client.homePage = key; else delete client.homePage; }, clientId);
+}
+
 export function toggleClientModule(clientId, moduleId) {
     const client = state.clients[clientId];
     const viewer = getActiveClient();
@@ -1120,6 +1179,8 @@ export function toggleClientModule(clientId, moduleId) {
         if (!client.modules) client.modules = {};
         client.modules[moduleId] = !wasOn;
     }, clientId);
+    const sel = document.getElementById('client-home-select');
+    if (sel && client) sel.outerHTML = clientHomeSelectHtml(client);
 };
 
 export function toggleClientBusinessModule(clientId, moduleId) {
@@ -1498,7 +1559,7 @@ window.OL = window.OL || {};
 Object.assign(window.OL, {
     renderPartnerDashboard, partnerCreateClient, handlePartnerAssignment,
     onboardNewClient, provisionSphynxTemplates, backfillReferenceResources, getDynamicPartners,
-    openClientProfileModal, toggleClientModule, isClientModuleOn, toggleClientBusinessModule, copyShareLink,
+    openClientProfileModal, toggleClientModule, isClientModuleOn, clientHomeHref, clientHomeOptions, setClientHomePage, toggleClientBusinessModule, copyShareLink,
     openPartnerClientModulesModal, openPushLocalItemToClientModal, pushLocalItemToClient,
     setDashboardFilter, updateClientStatus, updateClientNameInline,
     deleteClient, pushFeaturesToAllClients, updatePartnerStatus, openStatusKpis, submitNewClientWizard, createNewClient,

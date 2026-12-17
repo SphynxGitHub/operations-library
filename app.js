@@ -555,7 +555,7 @@ window.buildLayout = function () {
     } else if (clientLogin) {
         // A client's home is their own project, never a dashboard or a partner's portfolio.
         homeLabel = "Home";
-        homeAction = `window.location.hash='#/client-tasks'`;
+        homeAction = `window.location.hash='${OL.clientHomeHref(client)}'`;
     } else if (client && client.meta?.status === "Partner") {
         homeLabel = "My Portfolio";
         homeAction = `OL.goToDashboard('#/partner-dashboard')`;
@@ -877,9 +877,11 @@ window.handleRoute = function () {
         // A tab switched off in the project's profile can't be reached by URL either.
         const own = state.clients[state.loginClientId];
         const hiddenRequests = h.includes("client-requests") && !OL.isClientModuleOn(own, 'client-requests');
-        if (staffOnly || hiddenRequests) {
+        // Tasks switched off: a link to it lands on their home page instead.
+        const tasksOff = h.includes("client-tasks") && !OL.isClientModuleOn(own, 'checklist') && OL.clientHomeHref(own) !== '#/client-tasks';
+        if (staffOnly || hiddenRequests || tasksOff) {
             // replaceState so Back doesn't bounce them straight into the redirect again
-            history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/client-tasks`);
+            history.replaceState(null, '', `${window.location.pathname}${window.location.search}${OL.clientHomeHref(own)}`);
         }
     }
 
