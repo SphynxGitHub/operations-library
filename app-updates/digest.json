@@ -1,6 +1,38 @@
 {
-  "updatedAt": "2026-12-16T14:57:01Z",
+  "updatedAt": "2026-12-17T10:26:08Z",
   "items": [
+    {
+      "app": "Google Workspace",
+      "kind": "pricing",
+      "date": "2026-12-16",
+      "summary": "The Gemini agent is coming to Business Starter (web and mobile only), Standard and Plus. Existing online-subscription customers need a one-time super-admin opt-in; extra usage through upgrades or prepaid credits is off by default, and Vault and Data Regions do not apply at launch.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/bringing-gemini-agent-and-new-admin-controls-to-Google-Workspace-Business-plans.html",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "Notion",
+      "kind": "feature",
+      "date": "2026-12-16",
+      "summary": "Custom Blocks (beta) lets users build interactive tools, charts, database views or full pages from Notion data with Notion Agent or a coding agent.",
+      "sourceUrl": "https://www.notion.com/releases",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "The Meet tab in the Gmail app on iOS can now make and receive one-to-one calls, with Android and web to follow.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "SharePoint",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "Copilot in SharePoint adds form-based structured document generation, custom list views, personal skills and plugins, and admins get an agent access heatmap for SharePoint and OneDrive sites.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/microsoft-365/copilot/release-notes",
+      "checkedAt": "2026-12-17"
+    },
     {
       "app": "Copilot",
       "kind": "feature",
@@ -32,6 +64,14 @@
       "summary": "Salesforce in Claude is now generally available on Team and Enterprise plans, with added skills for Salesforce marketing, revenue and B2B commerce work; relevant to firms whose CRM runs on Salesforce.",
       "sourceUrl": "https://claude.com/changelog/salesforce-in-claude-is-generally-available",
       "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "ShareFile",
+      "kind": "feature",
+      "date": "2026-12-14",
+      "summary": "Before sending a signature request that uses knowledge-based authentication, senders can now review and correct each signer's first and last name.",
+      "sourceUrl": "https://docs.sharefile.com/en-us/sharefile/whats-new",
+      "checkedAt": "2026-12-17"
     },
     {
       "app": "Google Workspace",
@@ -66,6 +106,30 @@
       "checkedAt": "2026-12-12"
     },
     {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-11",
+      "summary": "Google Calendar on the web can now filter and search meeting rooms by building floor and admin-defined room features on eligible editions.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "ChatGPT",
+      "kind": "release",
+      "date": "2026-12-11",
+      "summary": "GPT-6.3 Astra is rolling out in stages to eligible Plus, Pro, Business, Enterprise and Edu accounts, and eligible paid users can have uploaded video with audio analyzed in ChatGPT Work and Codex.",
+      "sourceUrl": "https://openai.com/products/release-notes/",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "FGM Suite",
+      "kind": "feature",
+      "date": "2026-12-11",
+      "summary": "TaxStatus joined FMG Suite's partner program, so advisors using both can send TaxStatus email templates with each client's consent link from inside FMG Suite.",
+      "sourceUrl": "https://www.wealthmanagement.com/financial-technology/taxstatus-integrates-with-fmg-suite-via-fmg-connect",
+      "checkedAt": "2026-12-17"
+    },
+    {
       "app": "Claude",
       "kind": "feature",
       "date": "2026-12-11",
@@ -80,6 +144,22 @@
       "summary": "In Claude apps that can save files, Claude can now request a whole Microsoft 365 file through the connector instead of only its text. Available on Pro, Max, Ultra and eligible Team and Enterprise organizations.",
       "sourceUrl": "https://claude.com/changelog/request-full-microsoft-365-files",
       "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "QuickBooks",
+      "kind": "feature",
+      "date": "2026-12-10",
+      "summary": "For tax year 2026, 1099 thresholds are higher, tips and overtime are reported separately and e-filing runs January through October. A new AI-assisted Automated 1099s add-on (extra fee) flags anomalies and drafts forms.",
+      "sourceUrl": "https://quickbooks.intuit.com/r/product-update/whats-new-quickbooks-online-december-2026/",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "QuickBooks",
+      "kind": "feature",
+      "date": "2026-12-10",
+      "summary": "QuickBooks Online Advanced adds multiple ship-to addresses per customer, regrouping of billable expenses, processing paychecks or tax payments for past pay periods, and new job reports.",
+      "sourceUrl": "https://quickbooks.intuit.com/r/product-update/whats-new-quickbooks-online-december-2026/",
+      "checkedAt": "2026-12-17"
     },
     {
       "app": "Google Workspace",
@@ -114,14 +194,6 @@
       "checkedAt": "2026-12-10"
     },
     {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-12-09",
-      "summary": "Microsoft 365 connector write actions, previously off by default, begin turning on gradually for connectors added before Nov 9, set to ask for approval each time.",
-      "sourceUrl": "https://claude.com/changelog",
-      "checkedAt": "2026-12-09"
-    },
-    {
       "app": "QuickBooks",
       "kind": "feature",
       "date": "2026-12-08",
@@ -136,22 +208,6 @@
       "summary": "Claude Tag in Slack is now generally available on Team and Enterprise plans: once an owner sets it up, staff can tag Claude in a channel to hand it work, and it posts a progress checklist and the result in the thread.",
       "sourceUrl": "https://claude.com/changelog/claude-tag-in-slack-is-generally-available",
       "checkedAt": "2026-12-10"
-    },
-    {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-12-08",
-      "summary": "Claude Tag in Slack is generally available on Team and Enterprise plans, so staff can tag Claude in a channel and hand it work.",
-      "sourceUrl": "https://claude.com/changelog",
-      "checkedAt": "2026-12-09"
-    },
-    {
-      "app": "Claude",
-      "kind": "feature",
-      "date": "2026-12-08",
-      "summary": "A QuickBooks plugin for Claude is available to help categorize transactions, reconcile accounts and manage bills.",
-      "sourceUrl": "https://claude.com/changelog",
-      "checkedAt": "2026-12-09"
     },
     {
       "app": "Wealthbox",
@@ -192,14 +248,6 @@
       "summary": "Google Forms file-upload questions now work in forms stored in shared drives, so client uploads land in the team's shared drive rather than one person's My Drive.",
       "sourceUrl": "http://workspaceupdates.googleblog.com/2026/12/use-file-upload-questions-in-google-forms-stored-in-shared-drives.html",
       "checkedAt": "2026-12-09"
-    },
-    {
-      "app": "Google Workspace",
-      "kind": "feature",
-      "date": "2026-12-04",
-      "summary": "Google Forms file-upload questions now work in forms stored in shared drives, which helps collect client documents into a firm-owned location. Rapid Release began Dec 2; Scheduled Release starts Jan 6, 2027.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/use-file-upload-questions-in-google-forms-stored-in-shared-drives.html",
-      "checkedAt": "2026-12-06"
     },
     {
       "app": "Google Workspace",
