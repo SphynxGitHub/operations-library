@@ -510,7 +510,6 @@ OL.tuckedPartsHtml = function(res, members) {
     const word = (r) => (/^cal-form-/.test(r.id) ? 'Booking form' : /^cal-confirm-/.test(r.id) ? 'Confirmation email' : /^cal-reminder-/.test(r.id) ? 'Reminder email' : (r.name || 'Email'));
     // One small icon with a count, not a tag per part. Hover lists them; clicking opens the resource on its Collateral tab.
     const names = parts.map(word).join('\n');
-    const icon = parts.some(r => isEmailKind(r)) ? 'mail' : 'file-text';
     const evId = esc(String(ev.id));
     // The parent's name is already the row's title, so drop it from the front of each collateral name ("Event: Booking Form" -> "Booking Form").
     const shortName = (r) => {
@@ -530,7 +529,7 @@ OL.tuckedPartsHtml = function(res, members) {
                 ${items.map(r => `<div style="display:flex;align-items:center;gap:6px;padding:2px 0;font-size:11px;cursor:pointer;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(r.id))}')" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color=''"><i data-lucide="${isEmailKind(r) ? 'mail' : 'file-text'}" style="width:11px;height:11px;flex-shrink:0;"></i><span style="min-width:0;word-break:break-word;">${esc(shortName(r))}</span></div>`).join('')}
             </div>`).join('')}
     </div>`;
-    const btn = `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.toggleTuckExpand('${evId}')"><i data-lucide="${icon}" style="width:10px;height:10px;"></i>${parts.length}</button>`;
+    const btn = `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.toggleTuckExpand('${evId}')">${[...groups.entries()].map(([t, items]) => `<span style="display:inline-flex;align-items:center;gap:2px;"><i data-lucide="${esc((typeof OL.getRegistryIcon === 'function' && OL.getRegistryIcon(t)) || (t === 'Email' ? 'mail' : 'file-text'))}" style="width:10px;height:10px;"></i>${items.length}</span>`).join('<span style="opacity:.35;">·</span>')}</button>`;
     return btn + panel;
 };
 // Remembered across re-renders so a background repaint of the list doesn't snap an opened list shut.
