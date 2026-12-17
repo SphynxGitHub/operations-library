@@ -870,7 +870,13 @@ export function jumpToResourceGroup(id) {
         const k = el.getAttribute('data-group-key');
         if (k) { const m = readGroupOpen(); m[k] = true; writeGroupOpen(m); }
     }
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // land just under the pinned bar, whatever its height is right now (tiles can wrap onto extra rows)
+    const scroller = document.getElementById('mainContent');
+    const bar = document.querySelector('.lib-sticky-wrap');
+    if (!scroller) throw new Error('The page scroller was not found.');
+    const barBottom = bar ? bar.getBoundingClientRect().bottom : scroller.getBoundingClientRect().top;
+    const delta = el.getBoundingClientRect().top - barBottom - 12;
+    scroller.scrollBy({ top: delta, behavior: 'smooth' });
 }
 export function setAllResourceGroups(open) {
     const m = readGroupOpen();
@@ -1360,28 +1366,54 @@ export async function universalCreate(type, options = {}) {
 };
 
 // 📦 2. BULK RECLASSIFY
+const bulkSource = () => (location.hash.includes('vault') ? state.master.resources : getActiveClient()?.projectData?.localResources) || [];
+
+// "Bulk Move": pick the new type from the master list (no free typing, so a typo can't invent a type).
 export function promptBulkReclassify(oldType) {
-    const newType = prompt(`Move all resources from "${oldType}" to which category?`, "Zap");
-    if (!newType || newType === oldType) return;
+    const count = bulkSource().filter(r => r.type === oldType).length;
+    const options = (state.master.resourceTypes || []).map(t => t.type).filter(t => t && t !== oldType);
+    if (!options.length) throw new Error('There is no other resource type to move these to.');
+    OL.showOverlayModal(`<div style="width:100%;">
+        <div class="modal-head" style="display:flex; align-items:center; gap:12px;">
+            <i data-lucide="arrow-right-left" style="width:20px; height:20px; color:var(--accent);"></i>
+            <div class="modal-title-text">Move ${count} ${esc(oldType)} resource${count === 1 ? '' : 's'}</div>
+        </div>
+        <div class="modal-body">
+            <label class="tiny muted" for="bulk-move-type">Move all "${esc(oldType)}" resources to</label>
+            <select id="bulk-move-type" class="modal-input" style="width:100%; margin-top:6px;">
+                ${options.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+            </select>
+        </div>
+        <div class="modal-foot" style="display:flex; justify-content:flex-end; gap:8px; padding:12px 16px;">
+            <button class="btn soft" onclick="OL.closeModal()">Cancel</button>
+            <button class="btn primary" onclick="OL.confirmBulkReclassify('${esc(oldType).replace(/'/g, "\\'")}')">Move</button>
+        </div>
+    </div>`, { wide: true });
+    if (window.lucide) window.lucide.createIcons();
+}
 
-    const isVault = location.hash.includes('vault');
-    const source = isVault ? state.master.resources : getActiveClient().projectData.localResources;
-
+export async function confirmBulkReclassify(oldType) {
+    const newType = document.getElementById('bulk-move-type')?.value;
+    if (!newType) throw new Error('Pick a type to move these resources to.');
+    if (newType === oldType) throw new Error('Pick a different type than the one they are already in.');
+    if (!(state.master.resourceTypes || []).some(t => t.type === newType)) throw new Error(`"${newType}" is not in the master list of types.`);
+    const client = getActiveClient();
     let count = 0;
-    source.forEach(res => {
-        if (res.type === oldType) {
-            res.type = newType;
-            res.typeKey = newType.toLowerCase().replace(/[^a-z0-9]+/g, "");
-            count++;
-        }
-    });
-
-    if (count > 0) {
-        OL.persist();
-        renderResourceManager();
-        alert(`Successfully moved ${count} items to ${newType}.`);
-    }
-};
+    try {
+        await updateAndSync(() => {
+            bulkSource().forEach(res => {
+                if (res.type === oldType) {
+                    res.type = newType;
+                    res.typeKey = newType.toLowerCase().replace(/[^a-z0-9]+/g, "");
+                    count++;
+                }
+            });
+        }, client?.id);
+    } catch (e) { alert(`Nothing was confirmed saved: ${e.message}`); throw e; }
+    OL.closeModal();
+    renderResourceManager();
+    alert(count ? `Moved ${count} item${count === 1 ? '' : 's'} to ${newType}.` : `No "${oldType}" resources were found to move.`);
+}
 
 //================ RESOURCE TYPES ========================//
 
@@ -2310,7 +2342,7 @@ export async function bulkMarkUnscopedResourcesDone(clientIds) {
 window.OL = window.OL || {};
 Object.assign(window.OL, {
     syncResourceLibraryFilters, renderResourceGroups, _renderResourceListRow,
-    clearResourceFilters, libTogglePanel, libToggleQuick, libClearFilter, universalCreate, promptBulkReclassify, getResourceGroupBy, setResourceGroupBy, getResourceSubGroupBy, setResourceSubGroupBy, getResourceSort, setResourceSort, rememberResourceGroup, setAllResourceGroups, jumpToResourceGroup,
+    clearResourceFilters, libTogglePanel, libToggleQuick, libClearFilter, universalCreate, promptBulkReclassify, confirmBulkReclassify, getResourceGroupBy, setResourceGroupBy, getResourceSubGroupBy, setResourceSubGroupBy, getResourceSort, setResourceSort, rememberResourceGroup, setAllResourceGroups, jumpToResourceGroup,
     openResourceTypeManager, _openIconPicker, renderHierarchySelectors,
     toggleInlineStepEditor, filterInlineAppSearch, filterInlineAssignmentSearch,
     updateAppMetadataInline, addInlineAssignee, removeInlineAssignee,
