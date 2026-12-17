@@ -1119,9 +1119,8 @@ function _renderResourceGroupsImpl(container, items) {
     const tilesHtml = tileList.length > 1 ? `
         <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:22px;">
             ${tileList.map(t => `<button type="button" onclick="OL.jumpToResourceGroup('${t.id}')" title="Jump to ${esc(t.label)}"
-                style="width:128px; height:84px; padding:10px 10px 8px; border-radius:12px; cursor:pointer; text-align:left; display:flex; flex-direction:column; justify-content:space-between; background:var(--panel); color:inherit; border:1px solid var(--line);">
-                <span style="display:flex; align-items:center; justify-content:space-between;"><i data-lucide="${t.icon || 'folder'}" style="width:16px;height:16px;color:var(--accent);"></i><i data-lucide="arrow-down" style="width:12px;height:12px;opacity:.5;"></i></span>
-                <span style="font-size:24px; font-weight:700; line-height:1;">${t.n}</span>
+                style="width:128px; height:62px; padding:9px 10px 8px; border-radius:12px; cursor:pointer; text-align:left; display:flex; flex-direction:column; justify-content:space-between; background:var(--panel); color:inherit; border:1px solid var(--line);">
+                <span style="display:flex; align-items:center; gap:7px;"><i data-lucide="${t.icon || 'folder'}" style="width:15px;height:15px;color:var(--accent);flex:none;"></i><span style="font-size:17px; font-weight:700; line-height:1;">${t.n}</span><i data-lucide="arrow-down" style="width:12px;height:12px;opacity:.5;margin-left:auto;flex:none;"></i></span>
                 <span style="font-size:11px; line-height:1.2; opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(t.label)}</span>
             </button>`).join('')}
         </div>` : '';
