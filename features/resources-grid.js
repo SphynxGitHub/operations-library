@@ -128,7 +128,7 @@ function _renderResourceManagerImpl() {
                     <span class="tiny muted">${label}</span>
                     <select id="${id}" class="modal-input tiny" style="width:100%;" onchange="${onchange}">${body}</select>
                 </div>`;
-            const quick = (key, label) => `<button type="button" id="lib-q-${key}" class="btn tiny soft" data-quick="${key}" onclick="OL.libToggleQuick('${key}')" style="border-radius:20px; ${(state.libQuick || {})[key] ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}">${label} <span class="muted" data-quick-count="${key}"></span></button>`;
+            const quick = (key, label) => `<button type="button" id="lib-q-${key}" class="btn tiny soft" data-quick="${key}" onclick="OL.libToggleQuick('${key}')" style="border-radius:20px; ${(state.libQuick || {})[key] ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}">${label} <span class="pill tiny" data-quick-count="${key}" style="display:none;"></span></button>`;
             const open = state.libPanel || '';
             return `
         <div class="card" style="padding: 14px 16px; margin: 20px 0;">
@@ -572,7 +572,7 @@ function paintLibraryChips(shown, total, facts) {
     const box = document.getElementById('lib-active-chips'); if (box) box.innerHTML = chips.join('');
     const badge = document.getElementById('lib-filter-badge'); if (badge) { badge.textContent = String(n); badge.style.display = n ? 'inline-block' : 'none'; }
     const count = document.getElementById('lib-count'); if (count) count.textContent = shown === total ? `${total} resources` : `${shown} of ${total}`;
-    Object.keys(LIB_QUICK_LABELS).forEach(k => { const c = document.querySelector(`[data-quick-count="${k}"]`); if (c) c.textContent = facts.sets[k] ? String(facts.sets[k].size) : ''; });
+    Object.keys(LIB_QUICK_LABELS).forEach(k => { const c = document.querySelector(`[data-quick-count="${k}"]`); if (c) { const n = facts.sets[k] ? facts.sets[k].size : 0; c.textContent = n ? String(n) : ''; c.style.display = n ? 'inline-block' : 'none'; } });   // same pill as the Filters count
     if (window.lucide) window.lucide.createIcons();
 }
 
