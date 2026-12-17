@@ -30,7 +30,16 @@ function filterGuides(guides) {
     if (!words.length) return guides;
     return guides.filter((ht) => { const h = guideHaystack(ht); return words.every((w) => h.includes(w)); });
 }
+// Count tiles for the pinned bar: one per category in what is currently shown. The grouped renderer fills this in.
+let howToTilesHtml = '';
+function syncHowToTiles() {
+    const el = document.getElementById('howto-tiles');
+    if (el) el.innerHTML = howToTilesHtml;
+    if (window.lucide) window.lucide.createIcons();
+}
+
 function howToResultsHtml(all, client, isVaultView) {
+    howToTilesHtml = '';
     if (!all.length) return '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>';
     const shown = filterGuides(all);
     const count = howToQuery.trim() ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} match "${esc(howToQuery.trim())}"</div>` : '';
@@ -59,6 +68,7 @@ export function searchHowTo(value) {
     if (!box) throw new Error('The how-to library is not on screen, so the search could not run.');
     const { client, isVaultView, all } = currentHowToGuides();
     box.innerHTML = howToResultsHtml(all, client, isVaultView);
+    syncHowToTiles();
     if (window.lucide) window.lucide.createIcons();
 }
 
@@ -84,7 +94,8 @@ export function renderHowToLibrary() {
         : [...masterLibrary.filter(ht => isGuideVisibleInProject(ht, client)), ...localLibrary];
 
     container.innerHTML = `
-        <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important;">
+        <div class="lib-sticky-wrap">
+        <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important; margin-bottom:0;">
             <i data-lucide="library" style="width: 28px; height: 24px; color: var(--accent);"></i>
             <div style="flex: 1;">
                 <h2 style="margin:0;">${isVaultView ? 'Master SOP Vault' : 'Project Instructions'}</h2>
@@ -113,7 +124,7 @@ export function renderHowToLibrary() {
                 ` : ''}
             </div>
         </div>
-        <div style="margin-top:16px;display:flex;gap:10px;align-items:center;">
+        <div style="margin:14px 0;display:flex;gap:10px;align-items:center;">
         <div style="position:relative;flex:1;min-width:0;">
             <i data-lucide="search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;opacity:.6;pointer-events:none;"></i>
             <input id="howto-search" type="search" value="${esc(howToQuery)}" placeholder="Search guides by name, category or anything inside them" aria-label="Search guides"
@@ -121,8 +132,11 @@ export function renderHowToLibrary() {
         </div>
         ${isVaultView ? '' : `<button type="button" id="howto-favs-btn" class="btn small ${howToFavsOnly ? 'primary' : 'soft'}" style="display:inline-flex;align-items:center;gap:6px;" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites</button>`}
         </div>
+        <div id="howto-tiles"></div>
+        </div>
         <div id="howto-results">${howToResultsHtml(visibleGuides, client, isVaultView)}</div>
     `;
+    syncHowToTiles();
 
     // 🚀 THE REPAINT
     if (window.lucide) {
@@ -149,10 +163,20 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
 
     const isList = OL.getViewMode('howto') === 'list';
 
+    // tiles in the pinned bar: one per category, a click scrolls to it (same tiles as the resource library)
+    howToTilesHtml = sortedCats.length > 1 ? `
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            ${sortedCats.map((cat, i) => `<button type="button" onclick="OL.jumpToResourceGroup('howto-cat-${i}')" title="Jump to ${esc(cat)}"
+                style="width:128px; height:62px; padding:9px 10px 8px; border-radius:12px; cursor:pointer; text-align:left; display:flex; flex-direction:column; justify-content:space-between; background:var(--panel); color:inherit; border:1px solid var(--line);">
+                <span style="display:flex; align-items:center; gap:7px;"><i data-lucide="folder" style="width:15px;height:15px;color:var(--accent);flex:none;"></i><span style="font-size:17px; font-weight:700; line-height:1;">${grouped[cat].length}</span><i data-lucide="arrow-down" style="width:12px;height:12px;opacity:.5;margin-left:auto;flex:none;"></i></span>
+                <span style="font-size:11px; line-height:1.2; opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(cat)}</span>
+            </button>`).join('')}
+        </div>` : '';
+
     return `
         <div class="howto-categories-wrapper" style="margin-top:20px;">
-            ${sortedCats.map(cat => `
-                <div class="resource-group" style="margin-bottom: 32px;">
+            ${sortedCats.map((cat, ci) => `
+                <div id="howto-cat-${ci}" class="resource-group" style="margin-bottom: 32px; scroll-margin-top: 90px;">
                     <div style="display:flex; align-items:center; gap:8px; border-bottom: 1px solid var(--accent); padding-bottom: 8px; margin-bottom:15px;">
                         <i data-lucide="folder" style="width:16px; height:16px; color: var(--accent);"></i>
                         <h3 style="margin:0; font-size: 13px; text-transform: uppercase; color: var(--accent); letter-spacing: 0.1em;">${esc(cat)}</h3>
