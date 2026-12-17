@@ -1,6 +1,22 @@
 {
-  "updatedAt": "2026-12-17T10:26:08Z",
+  "updatedAt": "2026-12-17T15:40:20Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-16",
+      "summary": "Claude for PowerPoint now builds slides in parallel, which should shorten deck preparation.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-17"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-16",
+      "summary": "Claude for Word now lists all its redlines in one place, making suggested edits to documents easier to review.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-17"
+    },
     {
       "app": "Google Workspace",
       "kind": "pricing",
@@ -21,8 +37,8 @@
       "app": "Google Meet",
       "kind": "feature",
       "date": "2026-12-15",
-      "summary": "The Meet tab in the Gmail app on iOS can now make and receive one-to-one calls, with Android and web to follow.",
-      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/",
+      "summary": "The Meet tab in the Gmail app on iOS can now make and answer one-to-one calls for Workspace accounts. Android follows from early 2027, with web also coming later.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/make-and-receive-1-1-calls-across-google-meet-in-gmail.html",
       "checkedAt": "2026-12-17"
     },
     {
@@ -64,6 +80,14 @@
       "summary": "Salesforce in Claude is now generally available on Team and Enterprise plans, with added skills for Salesforce marketing, revenue and B2B commerce work; relevant to firms whose CRM runs on Salesforce.",
       "sourceUrl": "https://claude.com/changelog/salesforce-in-claude-is-generally-available",
       "checkedAt": "2026-12-16"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-14",
+      "summary": "Users on Pro, Max and Ultra plans can now move existing chats into projects (beta).",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-17"
     },
     {
       "app": "ShareFile",
