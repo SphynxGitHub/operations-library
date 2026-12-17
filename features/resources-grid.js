@@ -507,7 +507,23 @@ OL.tuckedPartsHtml = function(res, members) {
     // One small icon with a count, not a tag per part. Hover lists them; clicking opens the resource on its Collateral tab.
     const names = parts.map(word).join('\n');
     const icon = parts.some(r => isEmailKind(r)) ? 'mail' : 'file-text';
-    return `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(ev.id))}');OL.resTab('${esc(String(ev.id))}','collateral')"><i data-lucide="${icon}" style="width:10px;height:10px;"></i>${parts.length}</button>`;
+    const evId = esc(String(ev.id));
+    const groups = new Map();
+    parts.forEach(r => { const t = String(r.type || (isEmailKind(r) ? 'Email' : 'Form')); if (!groups.has(t)) groups.set(t, []); groups.get(t).push(r); });
+    const panel = `<div id="tuck-exp-${evId}" data-tuck-exp style="display:none;flex-basis:100%;width:100%;margin-top:2px;padding:6px 8px;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg);cursor:default;" onclick="event.stopPropagation()">
+        ${[...groups.entries()].map(([type, items]) => `
+            <div style="margin-bottom:4px;">
+                <div style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;">${esc(type)} (${items.length})</div>
+                ${items.map(r => `<div style="display:flex;align-items:center;gap:6px;padding:2px 0;font-size:11px;cursor:pointer;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(r.id))}')" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color=''"><i data-lucide="${isEmailKind(r) ? 'mail' : 'file-text'}" style="width:11px;height:11px;flex-shrink:0;"></i><span style="min-width:0;word-break:break-word;">${esc(r.name || word(r))}</span></div>`).join('')}
+            </div>`).join('')}
+    </div>`;
+    const btn = `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.toggleTuckExpand('${evId}')"><i data-lucide="${icon}" style="width:10px;height:10px;"></i>${parts.length}</button>`;
+    return btn + panel;
+};
+OL.toggleTuckExpand = function(id) {
+    const el = document.getElementById('tuck-exp-' + id);
+    if (!el) throw new Error('Expanded list not found for ' + id);
+    el.style.display = el.style.display === 'none' ? 'block' : 'none';
 };
 OL.collapseVersions = function(list) {
     list = OL.tuckParts(list);
