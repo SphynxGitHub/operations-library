@@ -163,7 +163,7 @@ export function renderResourceCard(res, opts = {}) {
                        onclick="event.stopPropagation()" onchange="${opts.members ? `OL.toggleResourceGroupSelect('${esc(opts.members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${opts.members ? 'Select all versions' : 'Select for bulk update'}">` : ''}
                 <div style="flex:1; min-width:0; padding-right:26px;">
                     ${typeof OL.resourceTypeTile === 'function' ? `<span style="float:left; margin:0 10px 2px 0;">${OL.resourceTypeTile(res, 30)}</span>` : ''}
-                    <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:12px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name || "Unnamed")}</div>
+                    <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:11px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name || "Unnamed")}</div>
                     <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">${sub}${isMaster ? ' \u00b7 Master' : ''}</div>
                     <div style="clear:both;"></div>
                 </div>
