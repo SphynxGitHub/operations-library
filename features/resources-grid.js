@@ -507,7 +507,7 @@ OL.tuckedPartsHtml = function(res, members) {
     // One small icon with a count, not a tag per part. Hover lists them; clicking opens the resource on its Collateral tab.
     const names = parts.map(word).join('\n');
     const icon = parts.some(r => isEmailKind(r)) ? 'mail' : 'file-text';
-    return `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:2px 8px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(ev.id))}');OL.resTab('${esc(String(ev.id))}','collateral')"><i data-lucide="${icon}" style="width:12px;height:12px;"></i>${parts.length}</button>`;
+    return `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:3px;border-radius:20px;padding:1px 6px;font-size:10px;flex-shrink:0;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(ev.id))}');OL.resTab('${esc(String(ev.id))}','collateral')"><i data-lucide="${icon}" style="width:10px;height:10px;"></i>${parts.length}</button>`;
 };
 OL.collapseVersions = function(list) {
     list = OL.tuckParts(list);
