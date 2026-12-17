@@ -143,7 +143,7 @@ function sectionData(key, client) {
     }
     const list = favoriteResources();
     return { count: list.length, rows: list.slice(0, 8).map((r) => rowShell(
-        `<i data-lucide="star" style="width:13px;height:13px;color:#fbbf24;flex-shrink:0;"></i>${nameBlock(r.name || 'Untitled', [r.appName, r.type].filter(Boolean).join(' - '))}`, `OL.openResourceModal('${esc(String(r.id))}')`)).join('') || none('No favorites yet. Star a resource in the library and it shows up here.'), more: Math.max(0, list.length - 8) };
+        `<i data-lucide="star" style="width:13px;height:13px;color:#fbbf24;flex-shrink:0;"></i>${nameBlock(r.name || 'Untitled', [r.appName, r.type].filter(Boolean).join(' - '))}<span onclick="event.stopPropagation()" style="flex-shrink:0;margin-left:auto;display:inline-flex;">${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(r, 14) : ''}</span>`, `OL.openResourceModal('${esc(String(r.id))}')`)).join('') || none('No favorites yet. Star a resource in the library and it shows up here.'), more: Math.max(0, list.length - 8) };
 }
 
 function sectionCard(def, data) {
