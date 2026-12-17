@@ -509,7 +509,7 @@ OL.tuckedPartsHtml = function(res, members) {
     // One small icon with a count, not a tag per part. Hover lists them; clicking opens the resource on its Collateral tab.
     const names = parts.map(word).join('\n');
     const icon = parts.some(r => isEmailKind(r)) ? 'mail' : 'file-text';
-    return `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:1px 8px;font-size:11px;margin-top:6px;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(ev.id))}');OL.resTab('${esc(String(ev.id))}','collateral')"><i data-lucide="${icon}" style="width:12px;height:12px;"></i>${parts.length}</button>`;
+    return `<button type="button" class="btn tiny soft" title="${esc(names)}" style="display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:2px 8px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation();OL.selectResourceCard('${esc(String(ev.id))}');OL.resTab('${esc(String(ev.id))}','collateral')"><i data-lucide="${icon}" style="width:12px;height:12px;"></i>${parts.length}</button>`;
 };
 OL.collapseVersions = function(list) {
     list = OL.tuckParts(list);
@@ -1150,9 +1150,10 @@ export function _renderResourceListRow(res, members) {
             <div style="flex:1;min-width:0;">
                 <div style="font-weight:600;font-size:13px;line-height:1.3;word-break:break-word;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name)}</div>
                 ${sub ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${sub}</div>` : ''}
-                ${OL.versionChipsHtml(members)}${OL.tuckedPartsHtml(res, members)}
+                ${OL.versionChipsHtml(members)}
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:46%;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:46%;min-width:34%;margin-left:auto;">
+                ${OL.tuckedPartsHtml(res, members)}
                 ${OL.resourcePillsHtml(res, members ? { ...info, flags: info.flags.filter(f => f.icon !== 'user') } : info)}
                 ${isArchived ? rpill('Archived') : ''}
                 ${scopeData ? `<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:${statusColor}22;color:${statusColor};border:1px solid ${statusColor}44;">${esc(scopeData.status)}</span>` : ''}
