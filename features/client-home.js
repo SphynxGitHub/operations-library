@@ -22,9 +22,10 @@ const SECTIONS = [
     { key: 'favs', label: 'Favorite resources', icon: 'star', module: 'resources', href: '#/resources', always: true },
 ];
 const KEYS = SECTIONS.map((s) => s.key);
-const DEFAULTS = { hidden: [], order: KEYS.slice(), start: 'tasks', display: 'tiles', layout: 'stacked' };
+// Everything starts open and always open until a person changes it.
+const DEFAULTS = { hidden: [], order: KEYS.slice(), start: KEYS.slice(), display: 'open', layout: 'stacked' };
 
-// What is on screen right now. open === undefined means "not chosen yet this visit": the saved starting tile opens.
+// What is on screen right now. open === undefined means "not chosen yet this visit": the sections saved as starting open are open.
 const ui = { clientId: '', prefs: null, loading: false, loadError: '', saveError: '', open: undefined, panel: false };
 
 function normalize(raw) {
@@ -34,8 +35,10 @@ function normalize(raw) {
     return {
         hidden: (Array.isArray(p.hidden) ? p.hidden : []).filter((k) => KEYS.includes(k)),
         order,
-        start: KEYS.includes(p.start) || p.start === '' ? p.start : DEFAULTS.start,
-        display: p.display === 'open' ? 'open' : 'tiles',
+        start: Array.isArray(p.start) ? p.start.filter((k) => KEYS.includes(k))   // which sections start open
+            : KEYS.includes(p.start) ? [p.start]                                  // an older single choice
+            : p.start === '' ? [] : KEYS.slice(),
+        display: p.display === 'tiles' ? 'tiles' : 'open',
         layout: p.layout === 'side' ? 'side' : 'stacked',
     };
 }
@@ -168,7 +171,7 @@ function panelHtml(prefs, defs) {
     const btn = 'class="btn tiny soft" style="padding:2px 8px;"';
     const rows = sorted.map((d, i) => `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap;">
             <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:180px;font-size:13px;cursor:pointer;"><input type="checkbox" ${prefs.hidden.includes(d.key) ? '' : 'checked'} onchange="OL.homeToggle('${d.key}')"> ${esc(d.label)}${d.always ? '' : ' <span class="tiny muted">(only when something is open)</span>'}</label>
-            <label class="tiny muted" style="display:flex;align-items:center;gap:6px;${always ? 'opacity:.4;' : 'cursor:pointer;'}"><input type="radio" name="home-start" ${prefs.start === d.key ? 'checked' : ''} ${always ? 'disabled' : ''} onchange="OL.homeStart('${d.key}')"> Starts open</label>
+            <label class="tiny muted" style="display:flex;align-items:center;gap:6px;${always ? 'opacity:.4;' : 'cursor:pointer;'}" title="${always ? 'Everything is open when sections are always open' : ''}"><input type="checkbox" ${prefs.start.includes(d.key) ? 'checked' : ''} ${always ? 'disabled' : ''} onchange="OL.homeStart('${d.key}')"> Starts open</label>
             <span style="display:flex;gap:4px;"><button type="button" ${btn} aria-label="Move ${esc(d.label)} up" ${i === 0 ? 'disabled' : ''} onclick="OL.homeMove('${d.key}', -1)"><i data-lucide="arrow-up" style="width:12px;height:12px;"></i></button>
             <button type="button" ${btn} aria-label="Move ${esc(d.label)} down" ${i === sorted.length - 1 ? 'disabled' : ''} onclick="OL.homeMove('${d.key}', 1)"><i data-lucide="arrow-down" style="width:12px;height:12px;"></i></button></span></div>`).join('');
     return `<div class="card" style="padding:16px;border:1px solid var(--accent);">
@@ -177,8 +180,8 @@ function panelHtml(prefs, defs) {
             <label class="tiny" style="display:flex;flex-direction:column;gap:4px;">Show sections as
                 <select class="modal-input tiny" style="width:220px;" onchange="OL.homeSet('display', this.value)">
                     <option value="tiles" ${always ? '' : 'selected'}>Square tiles that open below</option><option value="open" ${always ? 'selected' : ''}>Always open</option></select></label>
-            <label class="tiny" style="display:flex;flex-direction:column;gap:4px;${always ? '' : 'opacity:.5;'}">Layout when open
-                <select class="modal-input tiny" style="width:220px;" ${always ? '' : 'disabled'} onchange="OL.homeSet('layout', this.value)">
+            <label class="tiny" style="display:flex;flex-direction:column;gap:4px;">Layout when open
+                <select class="modal-input tiny" style="width:220px;" onchange="OL.homeSet('layout', this.value)">
                     <option value="stacked" ${prefs.layout === 'side' ? '' : 'selected'}>Stacked</option><option value="side" ${prefs.layout === 'side' ? 'selected' : ''}>Side by side</option></select></label></div>
         ${rows}
         <div style="display:flex;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;">
@@ -186,6 +189,12 @@ function panelHtml(prefs, defs) {
             ${ui.saveError ? `<span class="tiny" style="color:#ef4444;">${esc(ui.saveError)}</span>` : ''}
             ${ui.loadError ? `<span class="tiny" style="color:#f59e0b;">Your saved layout could not be loaded (${esc(ui.loadError)}). Showing the default.</span>` : ''}
             <button type="button" class="btn tiny primary" style="margin-left:auto;" onclick="OL.homeCustomize()">Done</button></div></div>`;
+}
+
+// The sections open under the tiles: what the person clicked this visit, otherwise the ones saved as starting open.
+function openSet(shown, prefs) {
+    const keys = ui.open === undefined ? prefs.start : [...ui.open];
+    return new Set(keys.filter((k) => shown.some((d) => d.key === k)));
 }
 
 // ---------------- the page ----------------
@@ -209,16 +218,15 @@ export function renderClientHome() {
     const maint = typeof OL.maintenanceSummaryHtml === 'function' ? OL.maintenanceSummaryHtml(client, repaint) : null;
     const custom = `<button type="button" class="btn tiny soft" style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;" onclick="OL.homeCustomize()"><i data-lucide="layout-grid" style="width:12px;height:12px;"></i>Customize</button>`;
 
+    const wrap = prefs.layout === 'side' ? 'display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start;' : 'display:flex;flex-direction:column;gap:16px;';
     let body = '';
     if (prefs.display === 'open') {
-        const wrap = prefs.layout === 'side' ? 'display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start;' : 'display:flex;flex-direction:column;gap:16px;';
         body = shown.length ? `<div style="${wrap}">${shown.map((d) => sectionCard(d, data[d.key])).join('')}</div>` : '<div class="tiny muted">Nothing to show. Use Customize to bring a section back.</div>';
     } else {
-        const startKey = prefs.start && shown.some((d) => d.key === prefs.start) ? prefs.start : '';
-        const openKey = ui.open === undefined ? startKey : (shown.some((d) => d.key === ui.open) ? ui.open : '');
-        const opened = shown.find((d) => d.key === openKey);
-        body = `<div style="display:flex;flex-wrap:wrap;gap:10px;">${shown.map((d) => tile(d, data[d.key], d.key === openKey)).join('')}</div>
-            ${opened ? sectionCard(opened, data[opened.key]) : ''}`;
+        const openKeys = openSet(shown, prefs);
+        const opened = shown.filter((d) => openKeys.has(d.key));
+        body = `<div style="display:flex;flex-wrap:wrap;gap:10px;">${shown.map((d) => tile(d, data[d.key], openKeys.has(d.key))).join('')}</div>
+            ${opened.length ? `<div style="${wrap}">${opened.map((d) => sectionCard(d, data[d.key])).join('')}</div>` : ''}`;
     }
 
     main.innerHTML = `${header}
@@ -233,7 +241,14 @@ export function renderClientHome() {
 
 // ---------------- handlers ----------------
 const need = () => { if (!ui.prefs) throw new Error('Your dashboard layout has not loaded yet'); return ui.prefs; };
-export function homeTile(key) { ui.open = ui.open === key ? '' : key; repaint(); }
+export function homeTile(key) {
+    const client = getActiveClient();
+    const shown = SECTIONS.filter((d) => OL.isClientModuleOn(client, d.module) && !need().hidden.includes(d.key));
+    const now = openSet(shown, need());
+    if (now.has(key)) now.delete(key); else now.add(key);
+    ui.open = now;
+    repaint();
+}
 export function homeCustomize() { ui.panel = !ui.panel; ui.saveError = ''; repaint(); }
 export async function homeSet(field, value) {
     const p = need();
@@ -250,7 +265,8 @@ export async function homeToggle(key) {
 export async function homeStart(key) {
     const p = need();
     if (!KEYS.includes(key)) throw new Error(`Unknown dashboard section: ${key}`);
-    await savePrefs(normalize({ ...p, start: key, hidden: p.hidden.filter((k) => k !== key) }));
+    const start = p.start.includes(key) ? p.start.filter((k) => k !== key) : [...p.start, key];
+    await savePrefs(normalize({ ...p, start, hidden: start.includes(key) ? p.hidden.filter((k) => k !== key) : p.hidden }));
     ui.open = undefined;
     repaint();
 }
