@@ -11,7 +11,7 @@ export const MODULES = [
     { key: 'availability',   label: 'Availability',             icon: 'calendar-days', team: true  },
     { key: 'pending_review', label: 'Pending client review',    icon: 'send',          team: true  },
     { key: 'leads',          label: 'Leads waiting on scoping', icon: 'user-plus',     team: true  },
-    { key: 'follow_ups',     label: 'Client follow-ups due next 7 days', icon: 'bell',          team: false },
+    { key: 'follow_ups',     label: 'Client follow-ups due next 5 days', icon: 'bell',          team: false },
     { key: 'waiting_age',    label: 'Waiting on client by age', icon: 'hourglass',     team: true  },
     { key: 'hours_blocks',   label: 'Hours blocks nearing limits', icon: 'timer',      team: false },
     { key: 'reviews_ending', label: 'Currently in Review',       icon: 'calendar-clock', team: true },
@@ -131,7 +131,7 @@ export function leadsWaiting({ clients, closedNames, today, roundStatusOf }) {
 }
 
 // ---- client follow-ups due ---------------------------------------------------------------------------------------
-export function followUpsDue({ clients, closedNames, today, withinDays = 7 }) {
+export function followUpsDue({ clients, closedNames, today, withinDays = 5 }) {
     const names = closedList(closedNames);
     const out = [];
     loaded(clients).forEach((c) => {
