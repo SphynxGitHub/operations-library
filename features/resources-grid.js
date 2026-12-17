@@ -79,20 +79,12 @@ function _renderResourceManagerImpl() {
                 <div class="small muted subheader">Full technical catalog for ${esc(client?.meta.name || 'Global')}</div>
             </div>
             <div class="header-actions">
+                ${isVaultView ? '' : `<button type="button" id="lib-q-favorites" class="btn small soft" data-quick="favorites" onclick="OL.libToggleQuick('favorites')" style="display:flex;align-items:center;gap:6px;${(state.libQuick || {}).favorites ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites <span class="pill tiny" data-quick-count="favorites" style="display:none;"></span></button>`}
                 ${state.adminMode ? `
                     <button class="btn small soft" onclick="OL.openResourceTypeManager()" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="settings" style="width:14px; height:14px;"></i> Types
                     </button>` : ''}
 
-                <button class="btn small ${state.showArchivedResources ? 'primary' : 'soft'}"
-                        onclick="state.showArchivedResources = !state.showArchivedResources; renderResourceManager();"
-                        style="display:flex;align-items:center;gap:6px;">
-                    <i data-lucide="archive" style="width:14px;height:14px;"></i>
-                    ${state.showArchivedResources ? 'Hide Archived' : 'Show Archived'}
-                </button>
-                
-                ${OL.viewToggleBtn('resources', 'renderResourceManager')}
-                
                 <div class="dropdown-plus">
                     <button class="btn primary" onclick="OL.universalCreate('SOP')" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="plus" style="width:16px; height:16px;"></i> New Resource
@@ -146,7 +138,6 @@ function _renderResourceManagerImpl() {
                            value="${esc(state.libSearch || '')}"
                            oninput="const v=this.value; OL.reRenderPreservingFocus(() => { state.libSearch = v; OL.syncResourceLibraryFilters(); });">
                 </div>
-                ${isVaultView ? '' : quick('favorites', `<i data-lucide="star" style="width:13px;height:13px;vertical-align:-2px;"></i> Favorites`)}
                 <button type="button" class="btn soft" id="lib-filters-btn" onclick="OL.libTogglePanel('filters')" style="display:flex; align-items:center; gap:6px;">
                     <i data-lucide="sliders-horizontal" style="width:14px;height:14px;"></i> Filters <span id="lib-filter-badge" class="pill tiny" style="display:none;"></span>
                 </button>
@@ -189,6 +180,8 @@ function _renderResourceManagerImpl() {
                     ${sel('lib-group-by', 'Group by', RESOURCE_GROUP_MODES.map(m => `<option value="${m.key}" ${OL.getResourceGroupBy() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceGroupBy(this.value)')}
                     ${sel('lib-subgroup-by', 'Then by', RESOURCE_SUBGROUP_MODES.map(m => `<option value="${m.key}" ${OL.getResourceSubGroupBy() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSubGroupBy(this.value)')}
                     ${sel('lib-versions', 'Same-name versions', `<option value="stack" ${state.libStack === false ? '' : 'selected'}>Stack into one</option><option value="each" ${state.libStack === false ? 'selected' : ''}>Show each</option>`, `OL.setLibToggle('libStack', this.value !== 'each');`)}
+                    ${sel('lib-archived', 'Archived', `<option value="hide" ${state.showArchivedResources ? '' : 'selected'}>Hide archived</option><option value="show" ${state.showArchivedResources ? 'selected' : ''}>Show archived</option>`, `state.showArchivedResources = this.value === 'show'; renderResourceManager();`)}
+                    ${sel('lib-layout', 'Layout', `<option value="cards" ${OL.getViewMode('resources') === 'list' ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('resources') === 'list' ? 'selected' : ''}>List</option>`, `OL.setViewMode('resources', this.value); renderResourceManager();`)}
                     ${sel('lib-sort', 'Sort', RESOURCE_SORTS.map(m => `<option value="${m.key}" ${OL.getResourceSort() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSort(this.value)')}
                 </div>
             </div>
