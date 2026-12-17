@@ -501,7 +501,7 @@ function commitOtherAnalysesStep(client) {
     });
 }
 
-// ============================= STEP 8: Client-Facing SOPs (shells) =============================
+// ============================= STEP 8: Client-Facing Guides (shells) =============================
 function renderClientSOPsStep(client) {
     const shellHtml = (name = '') => `
         <input type="text" data-field="name" class="modal-input ob-name-field" placeholder="e.g. New Client Welcome Packet" value="${esc(name)}">
@@ -509,7 +509,7 @@ function renderClientSOPsStep(client) {
     `;
     return `
         <p class="tiny muted" style="margin-bottom:14px;">
-            Do you want to create any client-facing SOPs? We'll create a shell for each, plus a task to fill it in later.
+            Do you want to create any client-facing guides? We'll create a shell for each, plus a task to fill it in later.
         </p>
         <div id="ob-sop-rows">
             <div class="ob-row ob-row-flex">${shellHtml()}</div>
@@ -529,7 +529,7 @@ function commitClientSOPsStep(client) {
             id, name: row.name, steps: [], createdDate: new Date().toISOString(), isShell: true
         });
         client.projectData.clientTasks.unshift({
-            id: uid(), title: `Write SOP: ${row.name}`, name: `Write SOP: ${row.name}`,
+            id: uid(), title: `Write guide: ${row.name}`, name: `Write guide: ${row.name}`,
             description: 'Shell created during Get Started onboarding — add steps to complete.',
             status: 'Pending', assignee: 'Sphynx Task', loggedHours: 0,
             createdAt: new Date().toISOString(), createdBy: 'onboarding', relatedSOPId: id

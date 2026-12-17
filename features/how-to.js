@@ -98,7 +98,7 @@ export function renderHowToLibrary() {
         <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important; margin-bottom:0;">
             <i data-lucide="library" style="width: 28px; height: 24px; color: var(--accent);"></i>
             <div style="flex: 1;">
-                <h2 style="margin:0;">${isVaultView ? 'Master SOP Vault' : 'Project Instructions'}</h2>
+                <h2 style="margin:0;">${isVaultView ? 'Master Guide Vault' : 'Project Instructions'}</h2>
                 <div class="small muted">${isVaultView ? 'Global Standards' : `Custom guides for ${esc(client?.meta?.name)}`}</div>
             </div>
             
@@ -106,7 +106,7 @@ export function renderHowToLibrary() {
                 ${isVaultView && isAdmin ? `
                     <button class="btn primary" style="background: var(--accent) !important; color: black !important; font-weight: bold; display: flex; align-items: center; gap: 6px;" 
                             onclick="OL.openHowToEditorModal()">
-                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i> Create Master SOP
+                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i> Create Master Guide
                     </button>
                     ${OL.viewToggleBtn('howto', 'renderHowToLibrary')}
                 ` : ''}
@@ -114,7 +114,7 @@ export function renderHowToLibrary() {
                 ${!isVaultView ? `
                     <button class="btn small soft" style="display: flex; align-items: center; gap: 6px;" 
                             onclick="OL.openLocalHowToEditor()">
-                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i> Local SOP
+                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i> Local Guide
                     </button>
                     ${isAdmin ? `
                         <button class="btn primary" style="background: var(--accent) !important; color: black !important; display: flex; align-items: center; gap: 6px;" 
@@ -193,7 +193,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                                      onmouseout="this.style.borderColor='var(--panel-border)'">
                                     <i data-lucide="book-open" style="width:14px;height:14px;color:var(--accent);flex-shrink:0;"></i>
                                     <div style="flex:1;min-width:0;">
-                                        <div style="font-weight:600;font-size:13px;">${esc(ht.name||'Untitled SOP')}</div>
+                                        <div style="font-weight:600;font-size:13px;">${esc(ht.name||'Untitled Guide')}</div>
                                         ${ht.summary ? `<div style="font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ht.summary)}</div>` : ''}
                                     </div>
                                     ${isVaultView && !String(ht.id).includes('local') ? guideScopePill(ht) : ''}
@@ -357,7 +357,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
             <div class="card-header" style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <div style="display:flex; align-items:center; gap:8px;">
                     <i data-lucide="book-open" style="width:14px; height:14px; color:var(--accent); opacity:0.8;"></i>
-                    <div class="card-title ht-card-title-${ht.id}">${esc(ht.name || 'Untitled SOP')}</div>
+                    <div class="card-title ht-card-title-${ht.id}">${esc(ht.name || 'Untitled Guide')}</div>
                 </div>
 
                 ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 14) : ''}
@@ -1859,7 +1859,7 @@ export function renderHTRequirements(ht) {
             
             <div style="display:flex; gap:10px; align-items:center;">
                 <select class="tiny-select" style="flex:1;" onchange="OL.updateHTReq('${ht.id}', ${idx}, 'clientGuideId', this.value)">
-                    <option value="">-- Client Helper Guide (SOP) --</option>
+                    <option value="">-- Client Helper Guide --</option>
                     ${allGuides.filter(g => g.id !== ht.id).map(g => `<option value="${g.id}" ${req.clientGuideId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
                 </select>
                 <input type="text" class="modal-input tiny" style="flex:1;" placeholder="Instructions for client..." 
@@ -2072,7 +2072,7 @@ export function handleHowToSave(id, field, value) {
         
         // 🔄 Surgical UI Sync for name
         if (field === 'name') {
-            document.querySelectorAll(`.ht-card-title-${id}`).forEach(el => el.innerText = cleanVal || "New SOP");
+            document.querySelectorAll(`.ht-card-title-${id}`).forEach(el => el.innerText = cleanVal || "New Guide");
         }
     } else {
         console.error("❌ SAVE FAILED: No SOP or Client Context found for ID:", id);
@@ -2089,7 +2089,7 @@ export function deleteSOP(clientId, htId) {
         const backlinks = OL.getSOPBacklinks(htId);
         if (backlinks.length > 0) {
             const resNames = [...new Set(backlinks.map(b => b.resName))].join(', ');
-            if (!confirm(`WARNING: This SOP is mapped to: ${resNames}.\n\nDeleting the SOURCE will break these links. Proceed?`)) return;
+            if (!confirm(`WARNING: This guide is mapped to: ${resNames}.\n\nDeleting the SOURCE will break these links. Proceed?`)) return;
         }
     }
 
@@ -2116,7 +2116,7 @@ export function deleteSOP(clientId, htId) {
 
     } else if (isLocal) {
         // --- LOCAL PROJECT DELETE ---
-        if (!confirm(`Delete local SOP "${guide.name}"?`)) return;
+        if (!confirm(`Delete local guide "${guide.name}"?`)) return;
         if (client) {
             client.projectData.localHowTo = client.projectData.localHowTo.filter(h => h.id !== htId);
         }
@@ -2140,7 +2140,7 @@ export function deleteSOP(clientId, htId) {
 export function importHowToToProject() {
     const html = `
         <div class="modal-head">
-            <div class="modal-title-text">Link Master SOP</div>
+            <div class="modal-title-text">Link Master Guide</div>
             <div class="spacer"></div>
             <button class="btn small soft" onclick="OL.closeModal()">Cancel</button>
         </div>
@@ -2428,7 +2428,7 @@ export function filterResourceSOPLinker(resId, query) {
         <div class="search-result-item" onmousedown="OL.toggleSOPToResource('${sop.id}', '${resId}')">
             ${esc(sop.name)}
         </div>
-    `).join('') || '<div class="search-result-item muted">No unlinked SOPs found</div>';
+    `).join('') || '<div class="search-result-item muted">No unlinked guides found</div>';
 }
 
 export function toggleSOPToResource(sopId, resId) {
