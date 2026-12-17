@@ -193,6 +193,7 @@ function _renderResourceManagerImpl() {
             </div>
         </div>`;
         })()}
+        <div id="lib-tiles"></div>
         </div>
 
         <div id="resource-library-results"></div>
@@ -1088,6 +1089,7 @@ function _renderResourceGroupsImpl(container, items) {
     }
     
     if (items.length === 0) {
+        const staleTiles = document.getElementById('lib-tiles'); if (staleTiles) staleTiles.innerHTML = '';
         container.innerHTML = `<div class="empty-hint" style="padding: 100px; text-align: center; opacity: 0.5;">No resources matching your filters.</div>`;
         return;
     }
@@ -1117,7 +1119,7 @@ function _renderResourceGroupsImpl(container, items) {
         ...groups.map((g, i) => ({ id: `res-grp-${i}`, label: g.label, icon: g.icon, n: g.items.length }))
     ];
     const tilesHtml = tileList.length > 1 ? `
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:22px;">
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             ${tileList.map(t => `<button type="button" onclick="OL.jumpToResourceGroup('${t.id}')" title="Jump to ${esc(t.label)}"
                 style="width:128px; height:62px; padding:9px 10px 8px; border-radius:12px; cursor:pointer; text-align:left; display:flex; flex-direction:column; justify-content:space-between; background:var(--panel); color:inherit; border:1px solid var(--line);">
                 <span style="display:flex; align-items:center; gap:7px;"><i data-lucide="${t.icon || 'folder'}" style="width:15px;height:15px;color:var(--accent);flex:none;"></i><span style="font-size:17px; font-weight:700; line-height:1;">${t.n}</span><i data-lucide="arrow-down" style="width:12px;height:12px;opacity:.5;margin-left:auto;flex:none;"></i></span>
@@ -1125,9 +1127,12 @@ function _renderResourceGroupsImpl(container, items) {
             </button>`).join('')}
         </div>` : '';
 
+    // the tiles live in the pinned bar (built once with the page), so they are filled in here as the list changes
+    const tilesEl = document.getElementById('lib-tiles');
+    if (tilesEl) tilesEl.innerHTML = tilesHtml;
+
     container.innerHTML = `
         <div class="resource-sections-wrapper">
-            ${tilesHtml}
             ${references.length ? `
             <div id="res-grp-refs" class="resource-group" style="margin-bottom: 30px; scroll-margin-top: 90px;">
                 <div style="border-bottom: 2px solid var(--accent); padding: 8px; background: rgba(var(--accent-rgb), 0.05); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
