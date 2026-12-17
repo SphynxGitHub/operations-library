@@ -132,7 +132,12 @@ function _renderResourceManagerImpl() {
             const open = state.libPanel || '';
             return `
         <div class="card" style="padding: 14px 16px; margin: 20px 0;">
-            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <style>
+                /* Search, Favorites, Filters and View share one height, padding and text size */
+                #lib-toolbar .btn, #lib-toolbar #lib-filter-input { height:32px !important; box-sizing:border-box; }
+                #lib-toolbar .btn { display:inline-flex !important; align-items:center; justify-content:center; gap:6px; padding:0 14px !important; font-size:12px !important; line-height:1 !important; border-radius:8px !important; white-space:nowrap; }
+            </style>
+            <div id="lib-toolbar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                 <div style="display:flex; gap:8px; flex:1 1 320px; min-width:240px; align-items:center;">
                     <i data-lucide="search" style="width:16px;height:16px;color:var(--muted);"></i>
                     <input type="text" id="lib-filter-input"
