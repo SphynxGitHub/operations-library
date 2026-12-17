@@ -1164,17 +1164,17 @@ export function _renderResourceListRow(res, members) {
 
             ${OL.resourceStatusDot(res)}
             ${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(res, 14) : ''}
-            <span class="res-hover-acts" style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;">
-                ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 13) : ''}
-                <button class="card-action-btn" style="position:static;background:none;border:none;cursor:pointer;padding:4px;color:var(--text-muted);"
+            <span class="res-hover-acts" style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;flex-shrink:0;align-self:center;">
+                ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 12) : ''}
+                <button class="card-action-btn" style="position:static;background:none;border:none;cursor:pointer;padding:2px;color:var(--text-muted);"
                         title="${isArchived ? 'Unarchive' : 'Archive'}"
                         onclick="event.stopPropagation();OL.toggleArchiveResource('${res.id}')">
-                    <i data-lucide="${isArchived ? 'archive-restore' : 'archive'}" style="width:13px;height:13px;"></i>
+                    <i data-lucide="${isArchived ? 'archive-restore' : 'archive'}" style="width:12px;height:12px;"></i>
                 </button>
                 ${!res.isLocked ? `
                     <button class="card-delete-btn" style="position:static;"
                             onclick="event.stopPropagation();OL.universalDelete('${res.id}','resources')">
-                        <i data-lucide="x" style="width:13px;height:13px;"></i>
+                        <i data-lucide="x" style="width:12px;height:12px;"></i>
                     </button>` : ''}
             </span>
                 </div>
