@@ -510,7 +510,7 @@ OL.tuckedPartsHtml = function(res, members) {
     const evId = esc(String(ev.id));
     const groups = new Map();
     parts.forEach(r => { const t = String(r.type || (isEmailKind(r) ? 'Email' : 'Form')); if (!groups.has(t)) groups.set(t, []); groups.get(t).push(r); });
-    const panel = `<div id="tuck-exp-${evId}" data-tuck-exp style="display:none;flex-basis:100%;width:100%;margin-top:2px;padding:6px 8px;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg);cursor:default;" onclick="event.stopPropagation()">
+    const panel = `<div id="tuck-exp-${evId}" data-tuck-exp style="display:none;flex-basis:calc(100% - 7px);width:calc(100% - 7px);margin:2px 0 0 7px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg);cursor:default;" onclick="event.stopPropagation()">
         ${[...groups.entries()].map(([type, items]) => `
             <div style="margin-bottom:4px;">
                 <div style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;">${esc(type)} (${items.length})</div>
