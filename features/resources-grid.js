@@ -1143,7 +1143,7 @@ export function _renderResourceListRow(res, members) {
 `;
 
     return `
-        <div class="res-hoverable" style="display:flex;align-items:center;gap:12px;padding:10px 14px;
+        <div class="res-hoverable" style="position:relative;display:flex;align-items:center;gap:12px;padding:10px 34px 10px 14px;
                     background:var(--panel-soft);border:1px solid var(--panel-border);
                     border-left:3px solid ${statusColor};
                     border-radius:10px;cursor:pointer;transition:border-color 0.2s;
@@ -1164,7 +1164,10 @@ export function _renderResourceListRow(res, members) {
 
             ${OL.resourceStatusDot(res)}
             ${OL.resNewTabButtonHtml ? OL.resNewTabButtonHtml(res, 14) : ''}
-            <span class="res-hover-acts" style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;flex-shrink:0;align-self:center;">
+                </div>
+                ${tagsHtml.trim() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${tagsHtml}</div>` : ''}
+            </div>
+            <span class="res-hover-acts" style="position:absolute;right:6px;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:0;">
                 ${OL.resFavButtonHtml ? OL.resFavButtonHtml(res, 12) : ''}
                 <button class="card-action-btn" style="position:static;background:none;border:none;cursor:pointer;padding:2px;color:var(--text-muted);"
                         title="${isArchived ? 'Unarchive' : 'Archive'}"
@@ -1177,9 +1180,6 @@ export function _renderResourceListRow(res, members) {
                         <i data-lucide="x" style="width:12px;height:12px;"></i>
                     </button>` : ''}
             </span>
-                </div>
-                ${tagsHtml.trim() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${tagsHtml}</div>` : ''}
-            </div>
         </div>
     `;
 };
