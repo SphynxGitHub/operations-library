@@ -43,7 +43,7 @@ OL.renderSphynxTeamPage = function() {
                             </div>
                             <div style="flex:1; min-width:0;">
                                 <strong style="font-size:16px; color:var(--text); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(m.name)}</strong>
-                                <span class="pill tiny accent" style="font-size:10px; font-weight:bold; margin-top:2px;">${esc(m.role || 'Team Member')}</span>
+                                <span class="pill tiny accent" style="font-size:10px; font-weight:bold; margin-top:2px;">${esc(m.role || 'Team Member')}</span>${m.offboarded ? ' <span class="pill tiny" style="font-size:10px; font-weight:bold; margin-top:2px; background:rgba(248,113,113,.15); color:#f87171;">Offboarded</span>' : ''}
                             </div>
                         </div>
 
@@ -86,6 +86,9 @@ OL.renderSphynxTeamPage = function() {
                             <button class="btn tiny soft" onclick="OL.openTeamAccessModal('${m.id}')" title="Login & Permissions" style="padding:3px 8px; font-size:10px; display:inline-flex; align-items:center; gap:4px;">
                                 <i data-lucide="key-round" style="width:11px;height:11px;"></i> Access
                             </button>
+                            <label class="tiny muted" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0; white-space:nowrap;" title="No longer on the team: left out of the availability roster">
+                                <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${m.offboarded ? 'checked' : ''} onchange="OL.setSphynxOffboarded('${m.id}', this.checked).catch(e => { alert('Could not save: ' + e.message); OL.renderSphynxTeamPage(); })"> Offboarded
+                            </label>
                             <button class="btn tiny soft icon-only" onclick="OL.openSphynxMemberModal('${m.id}')" title="Edit Member" style="padding:3px 6px;">
                                 <i data-lucide="pencil" style="width:11px;height:11px;"></i>
                             </button>
@@ -148,6 +151,10 @@ OL.openSphynxMemberModal = function(memberId = null) {
                             <input type="number" id="tm-rate" class="modal-input tiny" value="${member?.rate || 150}" style="width:100%;">
                         </div>
                     </div>
+                    <label class="tiny" style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0;">
+                        <input type="checkbox" id="tm-offboarded" style="width:auto !important; display:inline-block !important;" ${member?.offboarded ? 'checked' : ''}>
+                        <span><strong>Offboarded</strong><br><span class="muted">No longer on the team. Left out of the availability roster.</span></span>
+                    </label>
                     ${memberId ? OL.signaturePanelHtml('tm', { memberId, showInclude: false }) : `
                     <div class="tiny muted" style="padding:8px 10px; border:1px dashed var(--line); border-radius:6px;">Save the team member first, then come back to Edit to set their email signature. Until then a default made from their name and email is used.</div>`}
                 </div>
@@ -182,6 +189,7 @@ OL.saveSphynxTeamMember = function(memberId) {
                 m.phone = phone;
                 m.role = role;
                 m.rate = rate;
+                m.offboarded = !!document.getElementById('tm-offboarded')?.checked;
             }
         } else {
             state.master.sphynxTeam.push({
@@ -191,6 +199,7 @@ OL.saveSphynxTeamMember = function(memberId) {
                 phone: phone,
                 role: role,
                 rate: rate,
+                offboarded: !!document.getElementById('tm-offboarded')?.checked,
                 active: true,
                 createdAt: new Date().toISOString()
             });
@@ -426,4 +435,12 @@ OL.removeMemberOffDates = function(memberId, offId) {
         const m = state.master?.sphynxTeam?.find(x => x.id === memberId);
         if (m?.schedule?.offDates) m.schedule.offDates = m.schedule.offDates.filter(o => String(o.id) !== String(offId));
     }).then(() => OL.openMemberAvailability(memberId));
+};
+
+// Quick toggle straight from the card (the same flag as the checkbox in the edit window).
+OL.setSphynxOffboarded = async function(memberId, on) {
+    const m = state.master?.sphynxTeam?.find(x => x.id === memberId);
+    if (!m) throw new Error('Team member not found');
+    await updateAndSync(() => { m.offboarded = !!on; });
+    OL.renderSphynxTeamPage();
 };

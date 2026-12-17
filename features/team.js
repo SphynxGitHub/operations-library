@@ -297,6 +297,15 @@ export function setFollowUpContact(memberId, on) {
     renderTeamManager();
 }
 
+export function setMemberOffboarded(memberId, on) {
+    const client = getActiveClient();
+    const member = client?.projectData?.teamMembers.find((m) => m.id === memberId);
+    if (!member) throw new Error('Team member not found');
+    member.offboarded = !!on;
+    persist();
+    renderTeamManager();
+}
+
 export function removeTeamMember(memberId) {
     const client = getActiveClient();
     const hasLogin = !!loginFor(client?.id, memberId)?.auth_user_id;
@@ -370,6 +379,15 @@ export function openTeamMemberModal(memberId, draftObj = null) {
                     </div>
                 </div>
             </div>
+
+            <!-- OFFBOARDED -->
+            ${member.isDraft ? '' : `
+            <div class="card-section" style="margin-bottom: 20px; padding: 12px 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--panel-border); border-radius: 8px;">
+                <label class="tiny" style="display:flex !important; align-items:center; gap:8px; cursor:pointer; margin:0 !important;">
+                    <input type="checkbox" style="width:auto !important; display:inline-block !important;" ${member.offboarded ? 'checked' : ''} onchange="OL.setMemberOffboarded('${member.id}', this.checked)">
+                    <span><strong>Offboarded</strong><br><span class="muted">No longer with this client. Kept on the project for history.</span></span>
+                </label>
+            </div>`}
 
             <!-- PRIMARY POINT OF CONTACT FOR FOLLOW-UPS -->
             ${member.isDraft ? '' : `
@@ -777,7 +795,7 @@ export function executeCreateTeamAndMap(itemId, name) {
 // Bridge global exports
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    renderTeamManager, promptAddTeamMember, handleTeamMemberSave, updateTeamMember, removeTeamMember,
+    renderTeamManager, promptAddTeamMember, handleTeamMemberSave, updateTeamMember, setMemberOffboarded, removeTeamMember,
     openTeamMemberModal, syncTeamMemberName, filterRoleSearch, addRoleToMember,
     removeRoleFromMember, openRolesManager, addProjectRole, renameProjectRole, deleteProjectRole, toggleRoleMember, roleHolders, roleRows, DEFAULT_CLIENT_ROLES,
     toggleTeamAssignment, filterTeamMapList, executeCreateTeamAndMap,

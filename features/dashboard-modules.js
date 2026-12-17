@@ -106,7 +106,7 @@ function card(m, count, body, extra = '') {
 
 // ---- availability ----------------------------------------------------------------------------------------------
 function availabilityBody() {
-    const people = (state.master?.sphynxTeam || []).map((m) => m.name).filter(Boolean);
+    const people = (state.master?.sphynxTeam || []).filter((m) => !m.offboarded).map((m) => m.name).filter(Boolean);   // offboarded people are not on the roster
     if (!people.length) return { count: '', body: empty('No team members yet.'), extra: '' };
     const events = OL._dashboardEventsCache || [];
     const tasks = loadedClients().flatMap((c) => c.projectData.clientTasks || []);
