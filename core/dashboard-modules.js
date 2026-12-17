@@ -15,7 +15,7 @@ export const MODULES = [
     { key: 'waiting_age',    label: 'Waiting on client by age', icon: 'hourglass',     team: true  },
     { key: 'hours_blocks',   label: 'Hours blocks nearing limits', icon: 'timer',      team: false },
     { key: 'reviews_ending', label: 'Currently in Review',       icon: 'calendar-clock', team: true },
-    { key: 'plans_expiring', label: 'Maintenance plans expiring', icon: 'calendar-x',   team: false },
+    { key: 'plans_expiring', label: 'Maintenance plans expiring next 60 days', icon: 'calendar-x',   team: false },
     { key: 'app_updates',    label: 'App updates',              icon: 'radar',         team: false },
 ];
 export const DEFAULT_ON = ['availability', 'pending_review', 'leads'];
