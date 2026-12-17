@@ -682,10 +682,7 @@ export function openGuideEditor(htId, draftObj = null) {
                                     display:flex;align-items:center;gap:5px;">
                             <i data-lucide="folder" style="width:11px;height:11px;"></i> Category
                         </div>
-                        <input type="text" class="fvi-input"
-                               value="${esc(ht.category || 'General')}"
-                               ${!canEdit ? 'readonly' : ''}
-                               onblur="OL._geSaveField('category', this.value)">
+                        <div id="ge-category-wrap">${guideCategorySelectHtml(ht.category || 'General', canEdit)}</div>
                     </div>
 
                     <!-- Related Apps -->
@@ -761,6 +758,47 @@ export function _geToggleBlockMenu() {
 };
 
 // ── SAVE FIELD ─────────────────────────────────────
+// ── CATEGORY PICKER (a dropdown of the categories already in use, plus "Add new category") ──────────────
+function guideCategoryChoices(current) {
+    const client = getActiveClient();
+    const all = [...(state.master.howToLibrary || []), ...((client?.projectData?.localHowTo) || [])].map(guideCategory);
+    const seen = new Map();
+    ['General', ...all, current].filter(Boolean).forEach((c) => { const k = String(c).trim().toLowerCase(); if (k && !seen.has(k)) seen.set(k, String(c).trim()); });
+    return [...seen.values()].sort((a, b) => a === 'General' ? -1 : b === 'General' ? 1 : a.localeCompare(b));
+}
+function guideCategorySelectHtml(current, canEdit) {
+    return `<select id="ge-category" class="fvi-input" style="width:100%;" ${canEdit ? '' : 'disabled'} onchange="OL.geCategoryChange(this)">
+        ${guideCategoryChoices(current).map((c) => `<option value="${esc(c)}" ${c.toLowerCase() === String(current).toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        ${canEdit ? '<option value="__new__">+ Add new category...</option>' : ''}
+    </select>`;
+}
+export function geCategoryChange(selectEl) {
+    if (selectEl.value !== '__new__') { OL._geSaveField('category', selectEl.value); return; }
+    const wrap = document.getElementById('ge-category-wrap');
+    if (!wrap) throw new Error('The guide editor is not on screen.');
+    wrap.innerHTML = `<div style="display:flex; gap:6px;">
+        <input type="text" id="ge-category-new" class="fvi-input" style="flex:1;" placeholder="New category name"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();OL.geCategoryAdd();} if(event.key==='Escape'){OL.geCategoryCancel();}">
+        <button type="button" class="btn tiny primary" onclick="OL.geCategoryAdd()">Add</button>
+        <button type="button" class="btn tiny soft" onclick="OL.geCategoryCancel()">Cancel</button>
+    </div>`;
+    document.getElementById('ge-category-new')?.focus();
+}
+export function geCategoryAdd() {
+    const raw = String(document.getElementById('ge-category-new')?.value || '').trim();
+    if (!raw) throw new Error('Type a name for the new category first.');
+    const existing = guideCategoryChoices('').find((c) => c.toLowerCase() === raw.toLowerCase());
+    const name = existing || raw;           // an existing spelling wins, so "billing" does not become a second "Billing"
+    OL._geSaveField('category', name);
+    const wrap = document.getElementById('ge-category-wrap');
+    if (wrap) wrap.innerHTML = guideCategorySelectHtml(name, true);
+}
+export function geCategoryCancel() {
+    const wrap = document.getElementById('ge-category-wrap');
+    const ht = OL._geGetHt();
+    if (wrap) wrap.innerHTML = guideCategorySelectHtml(ht?.category || 'General', true);
+}
+
 export function _geSaveField(field, value) {
     const { htId } = OL._ge;
     OL.handleHowToSave(htId, field, value);
@@ -2538,7 +2576,7 @@ Object.assign(window.OL, {
     filterMasterHowToImport, getSOPBacklinks, filterTaskHowToSearch, toggleTaskHowTo,
     addHTRequirement, updateHTReq, removeHTRequirement, resolveRequirementTarget,
     deployRequirementsFromResource,
-    _geOutsideClick, _geToggleBlockMenu, _geSaveField, _geGetHt, _geSaveBlocks, _gePersist,
+    _geOutsideClick, _geToggleBlockMenu, _geSaveField, geCategoryChange, geCategoryAdd, geCategoryCancel, _geGetHt, _geSaveBlocks, _gePersist,
     _geAddBlock, _geDeleteBlock, _geMoveBlock, _geRenderAllBlocks, _geRenderBlock,
     _geRenderBlockInner, _geRenderChecklistItem, _geAddChecklistItem,
     _geToggleChecklistItem, _geUpdateChecklistItem, _geDeleteChecklistItem,
