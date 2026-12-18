@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T15:40:20Z",
+  "updatedAt": "2026-12-18T10:19:08Z",
   "items": [
     {
       "app": "Claude",
@@ -712,6 +712,30 @@
       "summary": "Holistiplan launched a Strategy Library of pre-built tax planning scenarios and expanded document collection (IRS transcripts, pay stubs) and modeling (Schedule E, scenario analysis).",
       "sourceUrl": "https://www.holistiplan.com/news/holistiplan-announces-strategy-library-with-pre-built-planning-scenarios-expands-document-collection-and-modeling-capabilities-2/",
       "checkedAt": "2026-11-20"
+    },
+    {
+      "app": "Jump.ai",
+      "kind": "feature",
+      "date": "2026-12-07",
+      "summary": "Jump client records (meetings, notes, contacts, documents, open action items) can now be searched read-only from Microsoft Copilot as well as ChatGPT and Claude, with advisor approval required before AI-drafted follow-up emails go out. Jump says there is no extra charge.",
+      "sourceUrl": "https://investmentnews.com/fintech/jump-morningstar-launch-data-links-to-chatgpt-copilot-and-claude/269354",
+      "checkedAt": "2026-12-18"
+    },
+    {
+      "app": "Income Lab",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Income Lab is expanding from retirement income planning into broader financial planning, adding accumulation planning, college funding and life insurance analysis (reported December 2026).",
+      "sourceUrl": "https://www.kitces.com/blog/claudes-new-personal-finance-tool-is-an-ai-financial-dashboard-not-a-financial-advisor-for-now-and-more-of-the-latest-in-financial-advisortech-december-2026/",
+      "checkedAt": "2026-12-18"
+    },
+    {
+      "app": "Altruist",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Altruist now lets advisors send advisory agreements through the platform so clients can sign, open and fund an account in one digital session, with signature status visible to the advisor.",
+      "sourceUrl": "https://ffnews.com/news/all-new-altruist-closing-out-2026-product-updates-altruist-be8739ce",
+      "checkedAt": "2026-12-18"
     }
   ]
 }
