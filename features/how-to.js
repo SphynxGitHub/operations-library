@@ -666,7 +666,7 @@ export function openGuideEditor(htId, draftObj = null) {
                             <i data-lucide="video" style="width:11px;height:11px;"></i> Training Video
                         </div>
                         <input type="text" class="fvi-input"
-                               placeholder="YouTube / Loom / Vimeo URL"
+                               placeholder="Google Drive / YouTube / Loom / Vimeo URL"
                                value="${esc(ht.videoUrl || '')}"
                                ${!canEdit ? 'readonly' : ''}
                                onblur="OL._geSaveField('videoUrl', this.value); OL._geRefreshVideoPreview(this.value);">
@@ -2052,7 +2052,15 @@ export function parseVideoEmbed(url) {
     const vimeoMatch = url.match(/(?:https?:\/\/)?(?:www\.)?vimeo\.com\/(\d+)/);
     if (vimeoMatch) return `<iframe src="https://player.vimeo.com/video/${vimeoMatch[1]}" width="100%" height="315" frameborder="0" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
 
-    return `<div class="p-10 tiny warn">Unrecognized video format. Please use Loom, YouTube, or Vimeo.</div>`;
+    // Google Drive logic: a shared Drive video (.../file/d/ID/view, open?id=ID, uc?id=ID) plays through Drive's own /preview player.
+    // The file has to be shared so the people watching can open it (for clients: "Anyone with the link" or their own access).
+    const driveMatch = url.match(/drive\.google\.com\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/)
+        || url.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([a-zA-Z0-9_-]{10,})/)
+        || url.match(/docs\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (driveMatch) return `<div style="position: relative; padding-bottom: 56.25%; height: 0;"><iframe src="https://drive.google.com/file/d/${driveMatch[1]}/preview" frameborder="0" allow="autoplay; fullscreen" allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe></div>
+        <div class="tiny muted" style="margin-top:6px;">If it does not play, share the file in Drive with "Anyone with the link" (or give the viewer access).</div>`;
+
+    return `<div class="p-10 tiny warn">Unrecognized video format. Please use a Google Drive, Loom, YouTube, or Vimeo link.</div>`;
 };
 
 // Toggle a resource ID in the guide's resourceIds array
