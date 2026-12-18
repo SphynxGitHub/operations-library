@@ -8,7 +8,9 @@
 //                 "after 4pm Friday, through the weekend". A digest is only sent to a person who has
 //                 something new, and never on a Saturday or Sunday. A "Still unchecked" block
 //                 (tags they haven't ticked as viewed, tags they sent that are still unchecked) is
-//                 added to a digest that is going out anyway.
+//                 added to a digest that is going out anyway. So is an "App updates" block: what the
+//                 daily app-updates scan (app-updates/digest.json) found since the previous digest.
+//                 It never causes a send by itself. If the file cannot be loaded the email says so.
 //
 // CALLED BY:      A schedule (see supabase/migrations/daily_digest.sql), at 7am America/New_York.
 //
@@ -33,7 +35,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorizeTeamRequest } from "../_shared/auth.ts";
 import { getFreshGoogleAccessToken, GoogleAuthError } from "../_shared/google-token.ts";
 import { buildRawMessage, base64UrlEncode } from "../_shared/mime.ts";
-import { activityFor, buildDigest, digestWindows, isDigestHour, uncheckedFor } from "../_shared/daily-digest.ts";
+import { activityFor, appUpdatesFor, buildDigest, digestWindows, isDigestHour, uncheckedFor } from "../_shared/daily-digest.ts";
+
+// The app-updates scan publishes this file with the app (GitHub Pages). Override with the APP_UPDATES_URL secret if it moves.
+const APP_UPDATES_URL = Deno.env.get("APP_UPDATES_URL") || "https://sphynxgithub.github.io/operations-library/app-updates/digest.json";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -69,6 +74,16 @@ serve(async (req) => {
     const closedNames = statuses.filter((s) => s?.isClosed).map((s) => s.name);
     const { data: clients } = await supabase.from("workspace_clients").select("id, meta, project_data");
 
+    // App updates found since the previous digest. A load failure must not hide: it goes into the email and the results.
+    let appUpdates: any[] = [], appUpdatesError = "";
+    try {
+      const r = await fetch(`${APP_UPDATES_URL}?t=${Date.now()}`, { headers: { "Cache-Control": "no-cache" } });
+      if (!r.ok) throw new Error(`app-updates/digest.json returned ${r.status}`);
+      const d = await r.json();
+      if (!d || !Array.isArray(d.items)) throw new Error("app-updates/digest.json is not in the expected format");
+      appUpdates = appUpdatesFor(d.items, windows);
+    } catch (e) { appUpdatesError = String((e as Error).message || e); console.error("send-daily-digest: app updates:", appUpdatesError); }
+
     const wanted = String(opts.email || "").trim().toLowerCase();
     const results: any[] = [];
     let accessToken = "", fromAddress = "";
@@ -81,7 +96,7 @@ serve(async (req) => {
 
       const workday = activityFor(member.name, clients || [], windows.workday, closedNames.length ? closedNames : ["Done"]);
       const overnight = activityFor(member.name, clients || [], windows.overnight, closedNames.length ? closedNames : ["Done"]);
-      const digest = buildDigest(member.name, workday, overnight, uncheckedFor(member.name, clients || [], closedNames.length ? closedNames : ["Done"]), windows);
+      const digest = buildDigest(member.name, workday, overnight, uncheckedFor(member.name, clients || [], closedNames.length ? closedNames : ["Done"]), windows, appUpdates, appUpdatesError);
       if (!digest) { results.push({ to: email, skipped: "no activity" }); continue; }
 
       if (opts.dryRun) { results.push({ to: email, subject: digest.subject, count: digest.count, text: digest.text }); continue; }
@@ -111,7 +126,7 @@ serve(async (req) => {
       }
     }
 
-    return json({ date: windows.digestDate, sent: results.filter((r) => r.sent).length, results });
+    return json({ date: windows.digestDate, sent: results.filter((r) => r.sent).length, appUpdates: appUpdatesError ? { error: appUpdatesError } : { count: appUpdates.length }, results });
   } catch (e) {
     console.error("send-daily-digest failed:", e);
     return json({ error: "digest_failed", message: String((e as Error).message || e) }, 500);

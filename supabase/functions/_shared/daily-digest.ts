@@ -8,6 +8,8 @@
 // Activity = people tagging them in a task comment or a flow-map step, and tasks assigned to them. When both sections
 // are empty nothing is sent. A third block, "Still unchecked", is added to a digest that is being sent anyway: tags of
 // them they haven't ticked as viewed, and tags they sent that someone hasn't ticked yet. It never causes a send alone.
+// An "App updates" block (new changes found by the daily app-updates scan) is added the same way: it rides along on a digest
+// that is being sent anyway and never causes a send alone.
 
 export const DIGEST_TZ = "America/New_York";
 export const DIGEST_HOUR = 7;
@@ -80,6 +82,19 @@ export const isDigestHour = (now: Date, tz = DIGEST_TZ) => zonedParts(now, tz).h
 // ---------------------------------------------------------------------------------------------------------------------
 export type DigestItem = { at: string; kind: "tag" | "sent" | "assigned"; text: string; project: string; quote?: string; unviewed?: boolean };
 export type Unchecked = { text: string; project: string; at: string; quote?: string };
+// One entry of app-updates/digest.json (written by the daily scan). checkedAt is the YYYY-MM-DD the scan found it.
+export type AppUpdate = { app: string; kind?: string; date?: string; summary: string; sourceUrl?: string; checkedAt?: string };
+const MAX_APP_UPDATES = 25;
+
+// Updates the scan found since the previous digest: checkedAt after the previous workday, up to today. The scan runs before
+// 7am, so each update lands in exactly one digest (a Monday digest also covers the weekend). Dates compare as YYYY-MM-DD text.
+export function appUpdatesFor(items: unknown, w: Windows): AppUpdate[] {
+  if (!Array.isArray(items)) return [];
+  return (items as AppUpdate[])
+    .filter((i) => i && i.app && i.summary && typeof i.checkedAt === "string" && i.checkedAt > w.prevWorkday && i.checkedAt <= w.digestDate)
+    .sort((a, b) => String(a.app).localeCompare(String(b.app)) || String(b.date || "").localeCompare(String(a.date || "")))
+    .slice(0, MAX_APP_UPDATES);
+}
 
 const snip = (v: unknown, n = 280) => { const t = String(v ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
@@ -183,6 +198,8 @@ export function buildDigest(
   overnight: DigestItem[],
   unchecked: { mine: Unchecked[]; sent: Unchecked[] },
   w: Windows,
+  appUpdates: AppUpdate[] = [],
+  appUpdatesError = "",     // set when the updates could not be loaded: the email says so instead of silently leaving the block out
 ): Digest | null {
   const count = workday.length + overnight.length;
   if (!count) return null;
@@ -244,6 +261,22 @@ export function buildDigest(
     });
     text.push("");
   });
+
+  if (appUpdates.length) {
+    const color = "#7c3aed";
+    text.push("APP UPDATES");
+    html.push(`<h3 style="margin:20px 0 4px;padding-left:8px;border-left:4px solid ${color};">App updates</h3><ul style="padding-left:18px;margin:0;">`);
+    appUpdates.forEach((u) => {
+      const kind = u.kind ? ` [${u.kind}]` : "";
+      text.push(`  - ${u.app}${kind}: ${snip(u.summary, 400)}${u.sourceUrl ? ` (${u.sourceUrl})` : ""}`);
+      html.push(`<li style="margin-bottom:8px;"><b>${esc(u.app)}</b>${u.kind ? ` <span style="color:#888;">${esc(u.kind)}</span>` : ""} ${esc(snip(u.summary, 400))}${/^https?:\/\//.test(String(u.sourceUrl || "")) ? ` <a href="${esc(u.sourceUrl)}" style="color:${color};">Source</a>` : ""}</li>`);
+    });
+    html.push("</ul>");
+    text.push("");
+  } else if (appUpdatesError) {
+    text.push("APP UPDATES", `  Could not be loaded today: ${appUpdatesError}`, "");
+    html.push(`<h3 style="margin:20px 0 4px;padding-left:8px;border-left:4px solid #7c3aed;">App updates</h3><p style="color:#b45309;font-size:13px;">Could not be loaded today: ${esc(appUpdatesError)}</p>`);
+  }
 
   html.push(`<p style="color:#888;font-size:12px;margin-top:22px;">You can turn this digest off in Notification settings in the app.</p>`);
   text.push("You can turn this digest off in Notification settings in the app.");
