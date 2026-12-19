@@ -212,7 +212,8 @@ OL.executeAutomationAction = function(rule, ctx) {
         return;
     }
 
-    if (action.type !== 'create_task') return;
+    if (action.type !== 'create_task' && action.type !== 'draft_reply') return;
+    if (action.type === 'draft_reply' && !ctx.email) throw new Error('Draft reply needs a sent email, but none was passed.');
 
     const fill = (str) => String(str || '')
         .replace(/\{resourceName\}/g, ctx.resourceName || '')
@@ -248,6 +249,7 @@ OL.executeAutomationAction = function(rule, ctx) {
         parentTaskId: (action.asSubtask && ctx.task) ? ctx.task.id : null,
         requestLineItemId: ctx.requestLineItemId || undefined,
         createdBy: 'automation',
+        replyDraft: action.type === 'draft_reply' ? OL.buildIntroReplyDraft(ctx.email, action.replyTemplate || OL.DEFAULT_INTRO_REPLY_TEMPLATE) : undefined,
         automationRuleId: rule.id,
         createdAt: new Date().toISOString()
     };
@@ -522,9 +524,16 @@ OL.openAutomationRuleModal = function(ruleId) {
                     <option value="create_task" ${!action.type || action.type === 'create_task' ? 'selected' : ''}>Create a freeform task</option>
                     <option value="apply_blueprint" ${action.type === 'apply_blueprint' ? 'selected' : ''}>Apply a Master Task blueprint</option>
                     <option value="apply_sop" ${action.type === 'apply_sop' ? 'selected' : ''}>Apply an SOP (multiple blueprints)</option>
+                    <option value="draft_reply" ${action.type === 'draft_reply' ? 'selected' : ''}>Draft a reply to the sent email (email triggers only)</option>
                 </select>
 
-                <div id="auto-action-freeform" style="${action.type === 'apply_blueprint' ? 'display:none;' : ''}">
+                <div id="auto-action-reply" style="${action.type === 'draft_reply' ? '' : 'display:none;'} margin-bottom:12px;">
+                    <label class="tiny muted uppercase bold">Reply draft (use {salutation}, {referrerFirst}, {nextStep}, {firstName}, {lastName})</label>
+                    <textarea id="auto-action-reply-template" class="modal-input" rows="9" style="width:100%; margin-bottom:6px; font-size:12px;">${esc(action.replyTemplate || OL.DEFAULT_INTRO_REPLY_TEMPLATE)}</textarea>
+                    <div class="tiny muted">Creates a task on the project with the reply ready to review and send. Nothing is sent automatically. The draft is addressed to the people you sent to (your own team addresses removed), copies the referrer, and replies in the same thread. {nextStep} says what the person still needs to do, based on whether your email mentioned the questionnaire or the intro call.</div>
+                </div>
+
+                <div id="auto-action-freeform" style="${action.type === 'apply_blueprint' || action.type === 'apply_sop' ? 'display:none;' : ''}">
                     <label class="tiny muted uppercase bold">Title (use {resourceName}, {taskTitle}, {clientName}, {eventTitle}, {sheetStatus}, {requestTitle})</label>
                     <input type="text" id="auto-action-title" class="modal-input tiny" value="${esc(action.titleTemplate || '')}" placeholder="Implementation: {resourceName}" style="margin-bottom:8px;">
 
@@ -641,7 +650,9 @@ OL.refreshAutomationActionFields = function() {
     const freeformEl = document.getElementById('auto-action-freeform');
     const blueprintEl = document.getElementById('auto-action-blueprint');
     const sopEl = document.getElementById('auto-action-sop');
-    if (freeformEl) freeformEl.style.display = type === 'create_task' ? '' : 'none';
+    if (freeformEl) freeformEl.style.display = (type === 'create_task' || type === 'draft_reply') ? '' : 'none';
+    const replyEl = document.getElementById('auto-action-reply');
+    if (replyEl) replyEl.style.display = type === 'draft_reply' ? '' : 'none';
     if (blueprintEl) blueprintEl.style.display = type === 'apply_blueprint' ? '' : 'none';
     if (sopEl) sopEl.style.display = type === 'apply_sop' ? '' : 'none';
 };
@@ -683,9 +694,12 @@ OL.saveAutomationRule = function(ruleId) {
             dueInDays: dueRaw === '' || dueRaw === undefined ? null : Number(dueRaw),
             asSubtask
         };
+    } else if (actionType === 'draft_reply' && trigger !== 'email_sent') {
+        alert('"Draft a reply" only works with the "Email sent" trigger.'); return;
     } else {
         action = {
-            type: 'create_task',
+            type: actionType === 'draft_reply' ? 'draft_reply' : 'create_task',
+            replyTemplate: actionType === 'draft_reply' ? (document.getElementById('auto-action-reply-template')?.value || '') : undefined,
             titleTemplate: document.getElementById('auto-action-title')?.value || '',
             assignee: document.getElementById('auto-action-assignee')?.value || 'Sphynx Task',
             status: document.getElementById('auto-action-status')?.value || 'Pending Sphynx Action',
@@ -825,7 +839,7 @@ OL.runSentEmailAutomations = async function() {
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
         .update({ automations_run_at: new Date().toISOString() })
         .in('id', pending.map(p => p.id)).is('automations_run_at', null)
-        .select('id, sender, subject, body, snippet, recipient_to, recipient_cc, linked_client_id');
+        .select('id, thread_id, sender, subject, body, snippet, recipient_to, recipient_cc, linked_client_id');
     if (claimErr) throw new Error('Could not claim sent emails for automations: ' + claimErr.message);
     if (!claimed?.length) return 0;
 
@@ -849,7 +863,8 @@ OL.runSentEmailAutomations = async function() {
                         emailNewText: OL.stripQuotedEmailText(m.body || m.snippet || ''),
                         emailTo: [m.recipient_to, m.recipient_cc].filter(Boolean).join(', '),
                         title: m.subject || '',
-                        resourceName: m.subject || ''
+                        resourceName: m.subject || '',
+                        email: m
                     }, { throwOnError: true });
                 } catch (e) { ruleError = e; }
             }, client.id);
@@ -889,4 +904,106 @@ OL.stripQuotedEmailText = function(body) {
         out.push(l);
     }
     return out.join('\n').trim();
+};
+
+
+// ---- DRAFT A REPLY TO A SENT INTRO EMAIL -----------------------------------
+// Ported from the Zap's Code step: pulls the salutation, To / Cc addresses,
+// the referral partner and what the person still has to do out of the email
+// you sent, and fills a reply template. Fixed while porting: "Hi" is matched
+// as a whole word at the start of a line (it used to match inside any word);
+// every non-team Cc is kept (only the last one used to survive); the Cc names
+// are matched to their own addresses; the referrer typo is gone.
+OL.DEFAULT_INTRO_REPLY_TEMPLATE = `Hi {salutation},
+
+Thank you for reaching out, and thank you {referrerFirst} for the introduction.
+
+When you're ready, please let me know once you've {nextStep}
+
+I look forward to learning more about your practice.`;
+
+OL.INTRO_QUESTIONNAIRE_URL = 'https://form.jotform.com/202160550895050';
+OL.INTRO_CALL_URL = 'https://www.sphynxautomation.com/intro-call';
+
+OL.parseEmailAddressList = function(header) {
+    // Splits "Name <a@x.com>, b@y.com" on commas outside quotes/angle brackets.
+    const parts = []; let cur = '', q = false, a = false;
+    for (const ch of String(header || '')) {
+        if (ch === '"') q = !q;
+        else if (ch === '<' && !q) a = true;
+        else if (ch === '>' && !q) a = false;
+        if (ch === ',' && !q && !a) { parts.push(cur); cur = ''; } else cur += ch;
+    }
+    if (cur.trim()) parts.push(cur);
+    return parts.map(p => {
+        const t = p.trim();
+        const m = t.match(/^(.*?)<([^>]+)>\s*$/);
+        const email = (m ? m[2] : t).trim();
+        const name = m ? m[1].replace(/^["'\s]+|["'\s]+$/g, '').trim() : '';
+        return { email, name: name && !name.includes('@') ? name : '' };
+    }).filter(x => x.email.includes('@'));
+};
+
+OL.buildIntroReplyDraft = function(m, template) {
+    const isTeam = (e) => /@sphynxautomation\.com$/i.test(e.email);
+    const newText = OL.stripQuotedEmailText(m.body || m.snippet || '');
+    const to = OL.parseEmailAddressList(m.recipient_to).filter(e => !isTeam(e));
+    const cc = OL.parseEmailAddressList(m.recipient_cc).filter(e => !isTeam(e));
+    if (!to.length) throw new Error(`Draft reply: no outside recipient found in the To line of "${m.subject || m.id}".`);
+
+    // Salutation: the name after a line-leading "Hi " / "Hello " / "Dear " up to the comma.
+    const sal = newText.match(/^\s*(?:hi|hello|dear)\s+([^,\n]{1,60}),/im);
+    const salutation = (sal ? sal[1] : (to[0].name.split(' ')[0] || '')).trim();
+    const lastName = to[0].name && salutation && to[0].name.startsWith(salutation) ? to[0].name.slice(salutation.length).trim() : '';
+
+    // Referrer: a Cc'd outside person (first one's first name), else "Thanks, <Name>, for the introduction".
+    let referrerFirst = '';
+    if (cc.length) {
+        referrerFirst = (cc[0].name || cc[0].email.split('@')[0]).split(' ')[0];
+    } else {
+        const r = newText.match(/thanks,?\s+([^,\n]{1,40}),\s*for the introduction/i);
+        if (r) referrerFirst = r[1].trim();
+    }
+    if (!referrerFirst) throw new Error(`Draft reply: could not find the referral partner in "${m.subject || m.id}" (no Cc and no "for the introduction" line).`);
+
+    // What the person still needs to do.
+    const lower = newText.toLowerCase();
+    let nextStep;
+    if (lower.includes('preliminary questionnaire')) nextStep = `completed your Preliminary Questionnaire. <a href="${OL.INTRO_QUESTIONNAIRE_URL}">Here's the link again for your convenience</a>.`;
+    else if (lower.includes('introductory call') || lower.includes('introductory meeting')) nextStep = `booked your introductory meeting. <a href="${OL.INTRO_CALL_URL}">Here's the link again for your convenience</a>.`;
+    else throw new Error(`Draft reply: "${m.subject || m.id}" mentions neither the questionnaire nor the intro call.`);
+
+    const fill = (str) => String(str)
+        .replace(/\{salutation\}/g, salutation).replace(/\{firstName\}/g, salutation)
+        .replace(/\{lastName\}/g, lastName).replace(/\{referrerFirst\}/g, referrerFirst)
+        .replace(/\{nextStep\}/g, '\u0000NEXT\u0000');
+    const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const bodyHtml = escHtml(fill(template)).split('\u0000NEXT\u0000').join(nextStep).replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>');
+
+    const subj = String(m.subject || '');
+    return {
+        to: to.map(x => x.email).join(', '),
+        cc: cc.map(x => x.email).join(', '),
+        subject: /^re:/i.test(subj) ? subj : `Re: ${subj}`,
+        bodyHtml: `<p>${bodyHtml}</p>`,
+        threadId: m.thread_id || null,
+        replyToMessageId: m.id,
+        salutation, lastName, referrerFirst,
+        createdAt: new Date().toISOString()
+    };
+};
+
+OL.openReplyDraft = function(clientId, taskId) {
+    const t = (state.clients?.[clientId]?.projectData?.clientTasks || []).find(x => x.id === taskId);
+    const d = t?.replyDraft;
+    if (!d) throw new Error('This task has no reply draft.');
+    OL.openComposeEmailModal({
+        title: 'Reply draft', to: d.to, cc: d.cc, subject: d.subject, bodyHtml: d.bodyHtml,
+        threadId: d.threadId, replyToMessageId: d.replyToMessageId,
+        linked_client_id: clientId, linked_task_id: taskId,
+        onSent: () => {
+            updateAndSync(() => { t.replyDraft.sentAt = new Date().toISOString(); }, clientId);
+            if (typeof OL.fetchLiveGmailMessages === 'function') OL.fetchLiveGmailMessages();
+        }
+    });
 };

@@ -1387,6 +1387,7 @@ OL.renderTaskRowHTML = function(t, todayStr, enableBulkSelect = true) {
          style="min-width:0; max-width:100%; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; padding:10px 14px; margin-left:${t.parentTaskId ? '28px' : '0'}; background:${isTimerRunning ? 'rgba(56, 189, 248, 0.08)' : 'rgba(255,255,255,0.01)'}; border-bottom:1px solid var(--line); border-radius:4px; cursor:pointer; ${t.parentTaskId ? 'border-left:2px solid var(--accent);' : ''}"
          onclick="OL.handleTaskRowClick(event, '${t.clientId}', '${t.id}')">
         ${t.parentTaskId ? `<div class="tiny muted" style="display:flex; align-items:center; gap:4px;"><i data-lucide="corner-down-right" style="width:11px;height:11px;"></i> Sub-task${t.automationRuleId ? ' · auto-created' : ''}</div>` : ''}
+        ${t.replyDraft ? `<div><button class="btn tiny ${t.replyDraft.sentAt ? 'soft' : 'primary'}" onclick="event.stopPropagation(); OL.openReplyDraft('${t.clientId}', '${t.id}')"><i data-lucide="mail" style="width:11px;height:11px;"></i> ${t.replyDraft.sentAt ? 'Reply sent - open again' : 'Open reply draft'}</button></div>` : ''}
         <!-- LINE 1: Status Dot + Expanded Task Title + Workspace Badge -->
         <div style="display:flex; align-items:center; gap:10px; width:100%;">
             <!-- Bulk Select Checkbox — only on views that actually have the
