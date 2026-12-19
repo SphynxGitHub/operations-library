@@ -62,6 +62,7 @@ const REQUEST_ACTIVATED_FIELDS = [
 const EMAIL_SENT_FIELDS = [
     { key: 'emailSubject', label: 'Email Subject' },
     { key: 'emailBody', label: 'Email Body' },
+    { key: 'emailFrom', label: 'Sent From' },
     { key: 'emailTo', label: 'Sent To (To / Cc)' }
 ];
 
@@ -131,6 +132,7 @@ OL.runAutomationRules = function(triggerType, ctx, opts = {}) {
             const expected = String(c.value ?? '');
             if (c.op === 'not_equals') return actualStr !== expected;
             if (c.op === 'contains') return actualStr.toLowerCase().includes(expected.toLowerCase());
+            if (c.op === 'not_contains') return !actualStr.toLowerCase().includes(expected.toLowerCase());
             if (c.op === 'contains_any') {
                 const words = expected.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
                 return words.some(w => actualStr.toLowerCase().includes(w));
@@ -478,6 +480,7 @@ OL.openAutomationRuleModal = function(ruleId) {
                 <option value="equals" ${(!c.op || c.op === 'equals') ? 'selected' : ''}>is</option>
                 <option value="not_equals" ${c.op === 'not_equals' ? 'selected' : ''}>is not</option>
                 <option value="contains" ${c.op === 'contains' ? 'selected' : ''}>contains</option>
+                <option value="not_contains" ${c.op === 'not_contains' ? 'selected' : ''}>does not contain</option>
                 <option value="contains_any" ${c.op === 'contains_any' ? 'selected' : ''}>contains any of (comma separated)</option>
             </select>
             <span class="cond-value-cell">${OL.renderAutomationConditionValueControl(c.field, c.value)}</span>
@@ -821,7 +824,7 @@ OL.runSentEmailAutomations = async function() {
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
         .update({ automations_run_at: new Date().toISOString() })
         .in('id', pending.map(p => p.id)).is('automations_run_at', null)
-        .select('id, subject, body, snippet, recipient_to, recipient_cc, linked_client_id');
+        .select('id, sender, subject, body, snippet, recipient_to, recipient_cc, linked_client_id');
     if (claimErr) throw new Error('Could not claim sent emails for automations: ' + claimErr.message);
     if (!claimed?.length) return 0;
 
@@ -840,6 +843,7 @@ OL.runSentEmailAutomations = async function() {
                     OL.runAutomationRules('email_sent', {
                         client,
                         emailSubject: m.subject || '',
+                        emailFrom: m.sender || '',
                         emailBody: m.body || m.snippet || '',
                         emailTo: [m.recipient_to, m.recipient_cc].filter(Boolean).join(', '),
                         title: m.subject || '',
