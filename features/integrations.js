@@ -15,7 +15,7 @@
 // export), so the dead first definition was dropped — this changes
 // nothing about actual behavior, since it never ran anyway.
 
-import { state, esc, uid, getActiveClient, persist, loadFullClient, markClientDirty, db } from '../core/data.js';
+import { state, esc, uid, getActiveClient, persist, loadFullClient, markClientDirty, db, updateAndSync } from '../core/data.js';
 import { createZapImport } from './zap-import-ui.js';
 import {
     parseClickUpMinutes, parseClickUpDate, parseClickUpAssignees, parseClickUpBillable, applyImportedTime, guessClientFromFileName,
@@ -601,7 +601,7 @@ const needsSetup = (msg) => Object.assign(new Error(msg), { skip: true });   // 
 function refreshAfterPull(client) {
     setTimeout(() => {
         try {
-            if (state.activeClientId !== client.id) return;
+            if (!client.isVault && state.activeClientId !== client.id) return;
             if (typeof OL.syncResourceLibraryFilters === 'function') OL.syncResourceLibraryFilters();
             // only redraw a page that is actually on screen
             if (document.getElementById('resource-library-results') && typeof OL.renderResourceManager === 'function') OL.renderResourceManager(client);
@@ -627,13 +627,13 @@ function applyServiceApp(client, source) {
 
 function commitPull(client, source, items, extra = {}) {
     if (!client.projectData.localResources) client.projectData.localResources = [];
-    const summary = reconcileExternal(client.projectData.localResources, source, items);
+    const summary = reconcileExternal(client.projectData.localResources, source, items, extra.reconcileOpts || {});
     (extra.logicChanged || []).forEach((n) => { if (!summary.changed.includes(n)) summary.changed.push(n); });   // a form whose logic changed counts as changed
     logExternalPull(client.projectData, summary);
     if (typeof extra.afterReconcile === 'function') extra.afterReconcile(client.projectData.localResources);
     applyServiceApp(client, source);
     tieExternalToZaps(client.projectData.localResources);
-    markClientDirty(client.id);
+    if (!client.isVault) markClientDirty(client.id);   // the Master Vault saves with the master row, not as a project
     refreshAfterPull(client);
     return summary;
 }
@@ -964,6 +964,9 @@ export function openImportHub() {
                 <div class="ih-group">
                     <div class="ih-group-title">${g.title}</div>
                     <div class="ih-grid">${g.items.map(tile).join('')}</div>
+                    ${client && g.items.some((it) => it.key === 'jotform') && hasKey(getCredsForApp(client, 'jotform')) ? `<div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
+                        <span class="tiny muted">Jotform imports: <b>${esc(folderSummary(client))}</b></span>
+                        <button type="button" class="btn small soft" ${st.busy ? 'disabled' : ''} onclick="OL.openJotformFolderPicker('project')">Choose folders</button></div>` : ''}
                 </div>`).join('')}
             ${issueHtml}
             ${logHtml}
@@ -1422,6 +1425,126 @@ async function readJotformForm(client, creds, form) {
     return { v: JF_DETAILS_V, at: new Date().toISOString(), fields, tagIds: tags.map((t) => t.id), emails, logic: { norm, fp: logicFingerprint(norm) } };
 }
 
+// ---- Jotform folders: import only the folders that were chosen -------------------------------------------------------------
+// Jotform's folder list is a tree: each folder has the forms in it and its sub-folders. Choosing a folder includes its sub-folders.
+// The choice is kept on the project (importFilters.jotform.folders) or, for the Master Vault, in the shared settings
+// (olSettings.jotformFolders). An empty choice means every form, as before. Anything unexpected in Jotform's answer throws
+// instead of quietly importing everything.
+export function jotformFolderTree(raw) {
+    const content = raw && (raw.content !== undefined ? raw.content : raw.data !== undefined ? raw.data : raw);
+    const folders = [], byId = new Map();
+    let sawFormsList = false;
+    const formIdOf = (f) => String(f !== null && typeof f === 'object' ? (f.id ?? f.form_id ?? '') : (f ?? ''));
+    const kids = (n) => [].concat(n.subfolders || n.folders || n.children || []);
+    const add = (node, parentId, depth, trail) => {
+        if (!node || typeof node !== 'object' || node.id == null || !String(node.name || '').trim()) return;
+        const id = String(node.id), name = String(node.name).trim(), path = trail ? `${trail} / ${name}` : name;
+        if (Array.isArray(node.forms)) sawFormsList = true;
+        const f = { id, name, path, depth, parentId, formIds: (Array.isArray(node.forms) ? node.forms : []).map(formIdOf).filter(Boolean), childIds: [] };
+        folders.push(f); byId.set(id, f);
+        if (parentId && byId.has(parentId)) byId.get(parentId).childIds.push(id);
+        kids(node).forEach((k) => add(k, id, depth + 1, path));
+    };
+    if (Array.isArray(content)) content.forEach((n) => add(n, '', 0, ''));
+    else if (content && typeof content === 'object') kids(content).forEach((n) => add(n, '', 0, ''));   // the top object is the account's root, not a folder
+    if (!folders.length) throw new Error('This Jotform account has no folders to choose from. Make a folder in Jotform and move the forms into it first.');
+    if (!sawFormsList) throw new Error("Jotform's folder list did not say which forms are in each folder, so folders cannot be used to choose forms.");
+    return { folders, byId };
+}
+export function jotformFormIdsIn(tree, folderIds) {
+    const out = new Set(), seen = new Set();
+    const visit = (id) => { if (seen.has(id)) return; seen.add(id); const f = tree.byId.get(id); if (!f) return; f.formIds.forEach((x) => out.add(x)); f.childIds.forEach(visit); };
+    folderIds.forEach((id) => visit(String(id)));
+    return out;
+}
+const MASTER_PSEUDO_ID = '_master';
+// The Master Vault, shaped like a project so the same importer can fill it. The key comes from the vault's own Apps and Access.
+function vaultClient() {
+    const m = state.master;
+    ['resources', 'datapoints', 'accessRegistry', 'apps'].forEach((k) => { if (!Array.isArray(m[k])) m[k] = []; });
+    return { id: MASTER_PSEUDO_ID, isVault: true, meta: { name: 'Master Vault' },
+        projectData: { accessRegistry: m.accessRegistry, localApps: m.apps, localResources: m.resources, localDatapoints: m.datapoints, integrationSync: {}, integrationLog: [] } };
+}
+function jotformFolderChoice(client) {
+    const list = client.isVault ? (state.master.olSettings && state.master.olSettings.jotformFolders) : (client.projectData.importFilters && client.projectData.importFilters.jotform && client.projectData.importFilters.jotform.folders);
+    return Array.isArray(list) ? list.filter((x) => x && x.id != null) : [];
+}
+async function saveJotformFolderChoice(client, list) {
+    if (client.isVault) {
+        if (!state.masterHasOlSettings) throw new Error('The shared settings column is not available, so the vault folder choice cannot be saved.');
+        await updateAndSync(() => { state.master.olSettings = { ...(state.master.olSettings || {}), jotformFolders: list }; });
+    } else {
+        const pd = client.projectData;
+        pd.importFilters = { ...(pd.importFilters || {}), jotform: { folders: list } };
+        markClientDirty(client.id);
+        await OL.persist();
+    }
+}
+const folderSummary = (client) => { const c = jotformFolderChoice(client); return c.length ? c.map((x) => x.name).join(', ') : 'all folders'; };
+
+// The picker: every folder (indented by level) with a tick box. Save keeps the choice; for the vault there is also Import now.
+async function openJotformFolderPicker(scope) {
+    const client = scope === 'vault' ? vaultClient() : getActiveClient();
+    if (!client) throw new Error('No active project selected.');
+    const creds = OL.getCredsForApp(client, 'jotform');
+    if (!hasKey(creds)) throw new Error(scope === 'vault' ? "The Master Vault has no Jotform API key. Add a Jotform app with the key under Apps, Access, then try again." : 'Jotform API key missing for this project.');
+    OL._jfPick = { scope, loading: true };
+    renderJotformPicker();
+    try {
+        await secureEntry(client, creds);
+        const tree = jotformFolderTree(await importFrom('jotform', client.id, creds.id, { region: jotformRegionOf(creds), folders: true }));
+        OL._jfPick = { scope, tree, selected: new Set(jotformFolderChoice(client).map((c) => String(c.id))) };
+    } catch (e) { OL._jfPick = { scope, error: String(e && e.message || e) }; }
+    renderJotformPicker();
+}
+function renderJotformPicker() {
+    const st = OL._jfPick; if (!st) return;
+    const vault = st.scope === 'vault';
+    const body = st.loading ? '<p class="muted">Reading your Jotform folders...</p>'
+        : st.error ? `<div class="ih-note ih-note-error" style="white-space:pre-line;">${esc(st.error)}</div>`
+        : `<p class="tiny muted" style="margin-top:0;">Tick the folders to import. A folder includes the folders inside it. Leave everything unticked to import every form.</p>
+            <div style="display:flex;flex-direction:column;gap:2px;max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;">
+              ${st.tree.folders.map((f) => `<label style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px ${8 + f.depth * 20}px;cursor:pointer;font-size:13px;">
+                <input type="checkbox" ${st.selected.has(f.id) ? 'checked' : ''} onchange="OL.jfPickToggle('${esc(f.id)}', this.checked)"><span>${esc(f.name)}</span>
+                <span class="tiny muted">${f.formIds.length} form${f.formIds.length === 1 ? '' : 's'}</span></label>`).join('')}
+            </div>`;
+    openModal(`<div class="modal-head"><div class="modal-title-text">Jotform folders${vault ? ': Master Vault' : ''}</div><div class="spacer"></div>
+        <button class="btn small soft" onclick="OL.jfPickClose()">Close</button></div>
+        <div class="modal-body" style="width:100%;box-sizing:border-box;">${body}
+          ${st.tree ? `<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;flex-wrap:wrap;">
+            <button class="btn small soft" onclick="OL.jfPickSave(false)">Save choice</button>
+            <button class="btn small primary" onclick="OL.jfPickSave(true)">${vault ? 'Save and import now' : 'Save and sync Jotform'}</button></div>` : ''}
+        </div>`);
+    if (window.lucide) window.lucide.createIcons();
+}
+function jfPickToggle(id, on) { const st = OL._jfPick; if (!st || !st.selected) return; if (on) st.selected.add(String(id)); else st.selected.delete(String(id)); }
+function jfPickClose() { const scope = OL._jfPick && OL._jfPick.scope; OL._jfPick = null; OL.closeModal(); if (scope === 'project') openImportHub(); }
+async function jfPickSave(thenImport) {
+    const st = OL._jfPick; if (!st || !st.tree) return;
+    const client = st.scope === 'vault' ? vaultClient() : getActiveClient();
+    const list = st.tree.folders.filter((f) => st.selected.has(f.id)).map((f) => ({ id: f.id, name: f.path }));
+    await saveJotformFolderChoice(client, list);
+    OL._jfPick = null; OL.closeModal();
+    if (thenImport) {
+        if (st.scope === 'vault') await importJotformToVault();
+        else await OL.syncExternalIntegrations('jotform');
+    } else if (st.scope === 'project') openImportHub();
+}
+// Imports the chosen Jotform folders into the Master Vault as form cards (the same cards a project import makes).
+export async function importJotformToVault() {
+    const client = vaultClient();
+    const summary = await importJotform(client, {});
+    await OL.persist();
+    const bits = [];
+    if (summary.added.length) bits.push(`${summary.added.length} new`);
+    if (summary.renamed.length + summary.changed.length) bits.push(`${summary.renamed.length + summary.changed.length} changed`);
+    if (summary.missing.length) bits.push(`${summary.missing.length} removed upstream`);
+    alert(`Master Vault: Jotform import finished (${folderSummary(client)}).\n${bits.length ? bits.join(', ') : 'Nothing changed.'}`);
+    if (document.getElementById('resource-library-results') && typeof OL.renderResourceManager === 'function') OL.renderResourceManager(getActiveClient());
+    return summary;
+}
+async function openVaultJotformImport() { return openJotformFolderPicker('vault'); }
+
 export async function importJotform(client, opts = {}) {
     const creds = OL.getCredsForApp(client, 'jotform');
     if (!hasKey(creds)) throw new Error("Jotform API Key missing.");
@@ -1429,7 +1552,19 @@ export async function importJotform(client, opts = {}) {
 
     const jfRegion = jotformRegionOf(creds);
     const data = await importFrom('jotform', client.id, creds.id, { region: jfRegion });
-    const forms = data.content || data.data || (Array.isArray(data) ? data : []);
+    let forms = data.content || data.data || (Array.isArray(data) ? data : []);
+    // Only the chosen Jotform folders (and their sub-folders), if any were chosen. Forms outside them are left alone: they are
+    // not imported and not flagged as removed.
+    const chosen = jotformFolderChoice(client);
+    let reconcileOpts = {};
+    if (chosen.length) {
+        const tree = jotformFolderTree(await importFrom('jotform', client.id, creds.id, { region: jfRegion, folders: true }));
+        const gone = chosen.filter((c) => !tree.byId.has(String(c.id)));
+        if (gone.length) throw new Error(`Jotform no longer has the folder${gone.length === 1 ? '' : 's'} ${gone.map((g) => `"${g.name}"`).join(', ')}. Choose the folders to import again.`);
+        const allowed = jotformFormIdsIn(tree, chosen.map((c) => String(c.id)));
+        forms = forms.filter((f) => f && allowed.has(String(f.id)));
+        reconcileOpts = { outOfScope: (r) => !allowed.has(String(r.externalId)) };
+    }
     const library = client.projectData.localResources || (client.projectData.localResources = []);
     const cardOf = (id) => library.find((r) => r && r.source === 'jotform' && String(r.externalId) === String(id));
 
@@ -1497,7 +1632,7 @@ export async function importJotform(client, opts = {}) {
             });
         });
     });
-    const summary = commitPull(client, 'jotform', items, { afterReconcile: (lib) => linkSeededFlow(lib, 'jotform') });
+    const summary = commitPull(client, 'jotform', items, { reconcileOpts, afterReconcile: (lib) => linkSeededFlow(lib, 'jotform') });
 
     // keep what was read on each form's card (and its logic, for the "Form logic" callout)
     fresh.forEach((d, id) => {
@@ -2103,7 +2238,7 @@ Object.assign(window.OL, zapImport.api);
 Object.assign(window.OL, {
     processZapLogic, bulkImportZaps, syncWealthbox, openImportHub,
     upsertExternalResource, cleanLegacyResourceNames, syncExternalIntegrations, importCalendly,
-    importYCBM, importActiveCampaign, importMailerLite, importMailchimp, importSlant, importKeap, importJotform, jotformRegionOf,
+    importYCBM, importActiveCampaign, importMailerLite, importMailchimp, importSlant, importKeap, importJotform, jotformRegionOf, openJotformFolderPicker, openVaultJotformImport, importJotformToVault, jfPickToggle, jfPickClose, jfPickSave,
     syncProcessStreet, syncRedtail, syncAllIntegrations, autoPullIntegrations, getCredsForApp, printFlowMap,
     _printIcon, _printFlowchartHtml, _printCard, _printListHtml, _printStepsHtml,
     openClickUpImportModal, handleClickUpCSVFile, renderClickUpImportStep,

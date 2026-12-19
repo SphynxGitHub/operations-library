@@ -6,7 +6,8 @@
 //                 longer holds the key or sends it in a web address. Supported: Wealthbox, Jotform,
 //                 Calendly, ActiveCampaign, MailerLite, YouCanBookMe, Redtail, Process Street. Each
 //                 returns the same shape the app already reads. Jotform with a formId returns that one
-//                 form's conditional logic (rules and questions) instead of the form list.
+//                 form's conditional logic (rules and questions) instead of the form list; with folders: true it
+//                 returns the account's folder tree.
 //
 // CALLED BY:      The Import Hub and the sync buttons in a client project.
 //
@@ -61,7 +62,7 @@ serve(async (req) => {
     key = String(stored);
 
     console.log(`integration-import: ${authz.role} ${authz.userId} ran ${service} for ${clientId}`);
-    const result = await runImport(service, key, { baseUrl: body?.baseUrl, page: Number(body?.page) || undefined, email: body?.email, formId: body?.formId, calendlyUser: body?.calendlyUser, region: body?.region }, fetch);
+    const result = await runImport(service, key, { baseUrl: body?.baseUrl, page: Number(body?.page) || undefined, email: body?.email, formId: body?.formId, folders: body?.folders === true, calendlyUser: body?.calendlyUser, region: body?.region }, fetch);
     return json(result);
 
   } catch (err: any) {

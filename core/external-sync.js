@@ -172,6 +172,7 @@ export function reconcileExternal(library, source, items, opts = {}) {
   } else {
     ours.forEach((r) => {
       if (claimed.has(r) || r.externalId == null || r.externalId === '') return;
+      if (typeof opts.outOfScope === 'function' && opts.outOfScope(r)) return;   // a pull limited to some folders says nothing about cards outside them
       if (!r.missingUpstream) { r.missingUpstream = { since: now }; summary.missing.push(r.name); }
     });
   }

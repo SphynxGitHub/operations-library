@@ -84,6 +84,9 @@ function _renderResourceManagerImpl() {
                 ${isVaultView ? (state.adminMode ? `
                     <button class="btn small soft" onclick="OL.openResourceTypeManager()" title="The master list of resource types and their icons" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="settings" style="width:14px; height:14px;"></i> Types
+                    </button>
+                    <button class="btn small soft" onclick="OL.openVaultJotformImport()" title="Import Jotform templates into the vault, from the folders you choose" style="display:flex; align-items:center; gap:6px;">
+                        <i data-lucide="file-input" style="width:14px; height:14px;"></i> Import Jotform
                     </button>` : '') : ((!window.IS_GUEST && (state.adminMode || state.teamMemberMode)) ? `
                     <button class="btn small soft" onclick="OL.openProjectTypePicker()" title="Choose which resource types this project offers under New Resource" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="list-checks" style="width:14px; height:14px;"></i> Types

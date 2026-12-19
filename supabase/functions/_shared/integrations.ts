@@ -92,7 +92,7 @@ export async function jotformFormLogic(formId: unknown, key: string, f: FetchFn,
   return { form_id: id, conditions, questions, emails };
 }
 
-export async function runImport(service: Service, key: string, opts: { baseUrl?: string; page?: number; email?: string; formId?: string; calendlyUser?: string; region?: string }, f: FetchFn): Promise<any> {
+export async function runImport(service: Service, key: string, opts: { baseUrl?: string; page?: number; email?: string; formId?: string; calendlyUser?: string; region?: string; folders?: boolean }, f: FetchFn): Promise<any> {
   switch (service) {
     case "wealthbox": {
       let all: any[] = [];
@@ -106,6 +106,8 @@ export async function runImport(service: Service, key: string, opts: { baseUrl?:
     }
     case "jotform": {
       if (opts.formId !== undefined && opts.formId !== null && opts.formId !== "") return await jotformFormLogic(opts.formId, key, f, opts.region);
+      // The account's folder tree (each folder with its forms and sub-folders), so the app can import only chosen folders.
+      if (opts.folders === true) return await getJson(f, `${jotformApiBase(opts.region)}/user/folders?apiKey=${encodeURIComponent(key)}`, {}, key);
       let all: any[] = [];
       const limit = 50;
       for (let offset = 0; offset < 500; offset += limit) {
