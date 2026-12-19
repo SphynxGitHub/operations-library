@@ -1639,6 +1639,7 @@ OL.renderBulkTaskToolbar = function() {
             <input type="date" id="bulk-set-duedate" class="modal-input tiny" style="width:auto;">
 
             <button class="btn tiny primary" onclick="OL.applyBulkTaskEdit()">Apply to Selected</button>
+            ${clientIds.length === 1 ? `<button class="btn tiny soft" onclick="OL.openBulkLinkRequestModal()" style="display:flex; align-items:center; gap:4px;"><i data-lucide="link" style="width:12px;height:12px;"></i> Add to request</button>` : ''}
             ${ids.length === 2 && clientIds.length === 1 ? `<button class="btn tiny soft" onclick="OL.openMergeTasksModal()" style="display:flex; align-items:center; gap:4px;"><i data-lucide="git-merge" style="width:12px;height:12px;"></i> Merge</button>` : ''}
             <button class="btn tiny danger soft" onclick="OL.bulkDeleteTasks()" style="display:flex; align-items:center; gap:4px;">
                 <i data-lucide="trash-2" style="width:12px;height:12px;"></i> Delete
@@ -1753,6 +1754,61 @@ OL.confirmMergeTasks = async function() {
     OL._mergeTasksState = null;
     OL.closeModal();
     OL.refreshTaskView();
+};
+
+// ADD SELECTED TASKS TO A REQUEST
+// Works when every selected task is on the same project. A task can be on several requests, so this only adds links.
+OL.openBulkLinkRequestModal = function() {
+    const ids = Object.keys(OL.bulkTaskSelection || {});
+    const clientIds = [...new Set(Object.values(OL.bulkTaskSelection || {}))];
+    if (!ids.length) { alert('Select at least one task first.'); return; }
+    if (clientIds.length !== 1) { alert('Select tasks from one project to add them to a request.'); return; }
+    const client = state.clients?.[clientIds[0]];
+    const items = (client?.projectData?.scopingSheets || []).flatMap(sh => sh?.lineItems || []).filter(Boolean);
+    if (!items.length) { alert('This project has no requests yet.'); return; }
+    const nameOf = (i) => (i.name && String(i.name).trim()) || (typeof OL.getResourceById === 'function' ? OL.getResourceById(i.resourceId)?.name : '') || 'Request';
+    const rows = items.map(i => ({ id: String(i.id), label: nameOf(i) + (String(i.status || '') === 'Backlog' ? ' (Pending)' : '') })).sort((x, y) => x.label.localeCompare(y.label));
+    OL._bulkLinkClient = clientIds[0];
+    OL.showOverlayModal(`
+        <div class="modal-head"><div class="modal-title-text">Add ${ids.length} task${ids.length === 1 ? '' : 's'} to a request</div><div class="spacer"></div>
+            <button class="btn small soft" onclick="OL.closeModal()">Cancel</button></div>
+        <div class="modal-body" style="width:100%; box-sizing:border-box;">
+            <div class="tiny muted" style="margin-bottom:8px;">${esc(client?.meta?.name || 'Project')}. The tasks keep any requests they are already on.</div>
+            <select id="bulk-link-request" class="modal-input" style="width:100%;">
+                <option value="">Choose a request...</option>
+                ${rows.map(r => `<option value="${esc(r.id)}">${esc(r.label)}</option>`).join('')}
+            </select>
+            <div style="display:flex; justify-content:flex-end; margin-top:14px;"><button class="btn primary" onclick="OL.applyBulkLinkRequest()">Add to request</button></div>
+        </div>`, { wide: true });
+};
+
+OL.applyBulkLinkRequest = async function() {
+    try {
+        const requestId = document.getElementById('bulk-link-request')?.value || '';
+        if (!requestId) throw new Error('Choose a request first.');
+        const clientId = OL._bulkLinkClient;
+        const taskIds = Object.keys(OL.bulkTaskSelection || {});
+        let mutErr = null, count = 0;
+        await updateAndSync(() => {
+            try {
+                const client = state.clients?.[clientId];
+                const list = client?.projectData?.clientTasks;
+                if (!list) throw new Error('The project could not be loaded.');
+                if (!(client.projectData.scopingSheets || []).some(sh => (sh?.lineItems || []).some(i => i && String(i.id) === String(requestId)))) throw new Error('That request no longer exists.');
+                taskIds.forEach(id => {
+                    const t = list.find(x => String(x.id) === String(id) || String(x.key) === String(id));
+                    if (!t) throw new Error('A selected task could not be found.');
+                    addLink(t, requestId, []);
+                    count++;
+                });
+            } catch (e) { mutErr = e; }
+        }, clientId);
+        if (mutErr) throw mutErr;
+        OL.closeModal();
+        OL.showToast?.(`Added ${count} task${count === 1 ? '' : 's'} to the request.`);
+        OL.bulkTaskSelection = {};
+        OL.refreshTaskView();
+    } catch (e) { OL.showToast?.(e.message || String(e)); throw e; }
 };
 
 OL.applyBulkTaskEdit = function() {
