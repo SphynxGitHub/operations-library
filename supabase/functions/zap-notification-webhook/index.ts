@@ -8,6 +8,10 @@
 //         is not already there), takes it off the flow map (out of every workflow) and archives it.
 //       - Any other name: creates the task "Zap turned off: <Zap title>", assigned to the person set in
 //         ZAP_TASK_ASSIGNEE, estimate 0.25 hours.
+//   event "zap_created" A new Zap was made.
+//       - Adds an empty Zap resource (its title, plus its Zapier link when sent) to the client's resource
+//         library. It is NOT placed on the flow map. Also creates the task "New Zap Created: <Zap title>",
+//         assigned the same way, estimate 0.5 hours. Both are saved together or not at all.
 //   event "usage_limit"  The Zapier task usage limit was reached or is close.
 //       - Creates the task "Zap usage limit reached", assigned the same way, estimate 0.25 hours.
 //
@@ -44,6 +48,7 @@ const corsHeaders = {
 };
 
 const TASK_HOURS = 0.25;
+const NEW_ZAP_TASK_HOURS = 0.5;
 const OPEN_STATUS = "Pending Sphynx Action"; // same as OPEN_STATUS in core/client-work-rules.js
 const MAX_WRITE_TRIES = 3;
 
@@ -97,9 +102,10 @@ function rootIdOf(body: any): string | null {
   return m ? m[1] : null;
 }
 
-function eventOf(body: any): "zap_off" | "usage_limit" {
+function eventOf(body: any): "zap_off" | "zap_created" | "usage_limit" {
   const raw = String(pick(body, "event", "type", "notification") || "").toLowerCase().replace(/[^a-z]+/g, "_");
   if (raw.includes("usage") || raw.includes("limit")) return "usage_limit";
+  if (raw.includes("creat") || raw.includes("new")) return "zap_created";
   if (raw.includes("off")) return "zap_off";
   if (raw) throw new HttpError(400, "unknown_event", `Unknown event "${raw}". Use zap_off or usage_limit.`);
   return pick(body, "title", "Title", "zap_name") || rootIdOf(body) ? "zap_off" : "usage_limit";
@@ -192,7 +198,7 @@ async function resolveAssignee(supabase: any): Promise<string> {
   return hit.name;
 }
 
-function addTask(pd: any, fields: { title: string; description: string; assignee: string }) {
+function addTask(pd: any, fields: { title: string; description: string; assignee: string; hours?: number }) {
   pd.clientTasks = pd.clientTasks || [];
   // A Zapier retry must not make a second task.
   const dupe = pd.clientTasks.find((t: any) => t && t.title === fields.title && t.createdBy === "automation" && !t.completedAt && !t.cancelledAt && t.status === OPEN_STATUS);
@@ -201,7 +207,7 @@ function addTask(pd: any, fields: { title: string; description: string; assignee
   const task = {
     id: uid(), title: fields.title, name: fields.title, description: fields.description,
     status: OPEN_STATUS, assignee: fields.assignee, isClientTask: false,
-    estimatedHours: TASK_HOURS, loggedHours: 0, parentTaskId: null, dueDate: now.slice(0, 10),
+    estimatedHours: fields.hours ?? TASK_HOURS, loggedHours: 0, parentTaskId: null, dueDate: now.slice(0, 10),
     links: [], createdBy: "automation", createdAt: now
   };
   pd.clientTasks.unshift(task);
@@ -270,6 +276,37 @@ async function handleZapOff(supabase: any, body: any) {
   return json(200, { success: true, action: "resource_archived", matchedClientId: clientId, ...result });
 }
 
+async function handleZapCreated(supabase: any, body: any) {
+  const title = pick(body, "title", "Title", "zap_name", "zapName", "name");
+  if (!title) throw new HttpError(400, "missing_title", "Missing required field: title (the Zap's name).");
+  const zapTitle = String(title);
+  const rootId = rootIdOf(body);
+  const zapLink = pick(body, "zap_link", "zapLink", "Zap Link", "external_url") || (rootId ? `https://zapier.com/editor/${rootId}` : null);
+
+  const clientId = await matchClientId(supabase, body);
+  if (!clientId) throw new HttpError(422, "no_client_match", "Couldn't match this to a project. Pass client_id, client_email or client_name.");
+  const assignee = await resolveAssignee(supabase);
+
+  const result = await updateProject(supabase, clientId, (pd) => {
+    // The shell: just the Zap's title (and its Zapier link, so errors and later notices can find it). Not on any workflow.
+    pd.localResources = pd.localResources || [];
+    const existing = pd.localResources.find((r: any) => r && (zapLink && r.externalUrl ? r.externalUrl === zapLink : stripBolt(r.name) === stripBolt(zapTitle)));
+    let resourceId: string;
+    if (existing) resourceId = existing.id;
+    else {
+      resourceId = uid();
+      pd.localResources.push({ id: resourceId, name: zapTitle, type: "Zap", archetype: "Multi-Step", category: "Flows", visible: true, steps: [], ...(zapLink ? { externalUrl: zapLink } : {}) });
+    }
+    const task = addTask(pd, {
+      title: `New Zap Created: ${zapTitle}`, assignee, hours: NEW_ZAP_TASK_HOURS,
+      description: `A new Zap, "${zapTitle}", was created.${zapLink ? `\nZap: ${zapLink}` : ""}\nAn empty resource was added to the resource library (not on the flow map). Fill in its steps and place it when ready.`
+    });
+    if (existing && task.alreadyExisted) return { skipSave: true, resourceId, resourceAlreadyExisted: true, taskId: task.taskId, alreadyExisted: true };
+    return { resourceId, resourceAlreadyExisted: !!existing, taskId: task.taskId, taskAlreadyExisted: task.alreadyExisted };
+  });
+  return json(200, { success: true, action: "resource_and_task_created", matchedClientId: clientId, assignee, ...result });
+}
+
 async function handleUsageLimit(supabase: any, body: any) {
   const account = pick(body, "account", "account_name", "plan");
   const message = pick(body, "message", "Message", "body", "detail");
@@ -293,7 +330,10 @@ serve(async (req) => {
     try { body = await req.json(); } catch { throw new HttpError(400, "bad_json", "Body must be valid JSON"); }
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    return eventOf(body) === "zap_off" ? await handleZapOff(supabase, body) : await handleUsageLimit(supabase, body);
+    const event = eventOf(body);
+    if (event === "zap_off") return await handleZapOff(supabase, body);
+    if (event === "zap_created") return await handleZapCreated(supabase, body);
+    return await handleUsageLimit(supabase, body);
   } catch (err: any) {
     if (err instanceof HttpError) {
       console.error(`zap-notification-webhook ${err.code}:`, err.message);
