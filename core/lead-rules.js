@@ -74,7 +74,20 @@ export function createLeadTask(client, kind, ctx, { dueInDays = 2, note } = {}) 
 }
 
 // Pre-client = still in the general holding stage.
-export const isPreClient = (client) => ['New Lead', 'Discovery'].includes(String(client?.meta?.status || ''));
+export const isPreClient = (client) => ['New Lead', 'Discovery', 'Scoping'].includes(String(client?.meta?.status || ''));
+
+// Once a lead has a working round on its scoping sheet (a request placed in round 1 or later; the Backlog is round 0), a New Lead
+// or Discovery project moves to Scoping. Projects already past that stage (White Glove, Coaching, maintenance, former) are never touched.
+export function reconcileScopingStatus(client, ctx) {
+    const from = client.meta?.status;
+    if (from !== 'New Lead' && from !== 'Discovery') return [];
+    const hasRound = (client.projectData?.scopingSheets || []).some((sheet) => sheet && sheet.kind !== 'maintenance' && sheet.id !== 'maintenance'
+        && (sheet.lineItems || []).some((i) => i && !isBlank(i.round) && String(i.status || '') !== 'Backlog'));
+    if (!hasRound) return [];
+    client.meta.status = 'Scoping';
+    recordStatusChange(client.meta, from, 'Scoping', ctx.now);
+    return ['Scoping'];
+}
 
 // Every working round has been Declined and the project is still pre-client -> Former Prospect.
 // A project with no rounds, or any round that is not Declined (Drafting, Approved, On Hold, Complete), stays where it is.

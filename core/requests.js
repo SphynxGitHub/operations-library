@@ -29,7 +29,7 @@ export const CONSOLIDATED_REQUEST_TYPES = { audit: 'revision', troubleshoot: 're
 
 // Where a working round stands. Anything pre-approval collapses into Drafting — there's no separate
 // "presented to the client" or "revising the scope" state to track any more.
-export const SHEET_STATUSES = ['Drafting', 'Approved', 'Declined', 'On Hold', 'Complete'];
+export const SHEET_STATUSES = ['Drafting', 'Sent', 'Approved', 'Declined', 'On Hold', 'Complete'];
 // Old statuses a round might still carry from before this consolidation, and what they fold into.
 export const CONSOLIDATED_SHEET_STATUSES = { 'Awaiting Go-Ahead': 'Drafting', 'Presented': 'Drafting', 'Revising': 'Drafting', 'Confirming Final Scope': 'Drafting' };
 

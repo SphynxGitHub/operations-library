@@ -19,7 +19,7 @@ export function recordStatusChange(meta, from, to, at = new Date().toISOString()
     return entry;
 }
 
-const PRE_CLIENT = ['New Lead', 'Discovery'];
+const PRE_CLIENT = ['New Lead', 'Discovery', 'Scoping'];
 export function computeStatusKpis(clients, now = new Date().toISOString(), { windowDays = 30 } = {}) {
     const list = (clients || []).filter((c) => c && c.meta && c.meta.status !== 'Partner');
     const current = {};

@@ -73,7 +73,7 @@ export function nextResourceStatus(client, resource, ctx = {}) {
     if (!reqs.length) return current;
     const closed = ctx.closedNames && ctx.closedNames.length ? ctx.closedNames : ['Done'];
 
-    const reviseOpen = reqs.some((q) => q.type === 'revision' && q.status === 'Do Now' && ['Drafting', 'Approved'].includes(q.roundStatus));
+    const reviseOpen = reqs.some((q) => q.type === 'revision' && q.status === 'Do Now' && ['Drafting', 'Sent', 'Approved'].includes(q.roundStatus));
     const inApprovedRound = reqs.some((q) => q.status === 'Do Now' && q.roundStatus === 'Approved');
     const builtNow = reqs.some((q) => {
         if (q.type === 'revision' || q.type === 'training') return false;

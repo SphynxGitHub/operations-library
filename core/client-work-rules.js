@@ -40,7 +40,7 @@ import { state, uid } from './data.js';
 import { nextAvailableDayKey } from './scheduling.js';
 import { markSystemChange } from './task-history.js';
 import { getOlSettings, fillTemplate } from './ol-settings.js';
-import { quoteTaskState, reconcileLostLead, createLeadTask } from './lead-rules.js';
+import { quoteTaskState, reconcileLostLead, reconcileScopingStatus, createLeadTask } from './lead-rules.js';
 
 export const BLOCKED_STATUS = 'Pending Client Action';   // the default waiting status; any "Pending Client ..." status counts
 export const OPEN_STATUS = 'Pending Sphynx Action';
@@ -97,7 +97,7 @@ function requestIsFollowUpEligible(client, item) {
     if (!item || isBlank(item.round)) return false;
     const sheet = (client?.projectData?.scopingSheets || []).find((sh) => sh && (sh.lineItems || []).some((i) => i === item));
     if (!sheet) return false;
-    return ['Drafting', 'Approved'].includes(roundStatusOf(sheet, item.round));
+    return ['Drafting', 'Sent', 'Approved'].includes(roundStatusOf(sheet, item.round));
 }
 const requestTitle = (client, item) => (item && !isBlank(item.name) ? String(item.name).trim() : 'Request');
 const resourceName = (client, id) => {
@@ -825,7 +825,7 @@ function reconcileDraftingRounds(client, ctx) {
         if (!sheet || sheet.kind === 'maintenance' || sheet.id === 'maintenance') return;
         const rounds = new Set((sheet.lineItems || []).filter((i) => i && !isBlank(i.round)).map((i) => String(i.round)));
         rounds.forEach((round) => {
-            if (roundStatusOf(sheet, round) !== 'Drafting') return;
+            if (!['Drafting', 'Sent'].includes(roundStatusOf(sheet, round))) return;   // a Sent round is waiting on the client, so it gets the same follow-up clock
             let entry = sheet.roundApprovals?.[round];
             let since = day(entry?.statusChangedAt || (entry ? '' : sheet.statusChangedAt));
             if (!since) {
@@ -962,9 +962,10 @@ function runClientWorkRulesInner(client, ctx) {
     syncSharedProjects(client, ctx);
     reconcileQuarterlyCheckIns(client, ctx);
     const maintenance = reconcileMaintenance(client, ctx);
+    const scopingMove = reconcileScopingStatus(client, ctx);
     const lostLead = reconcileLostLead(client, ctx, roundStatusOf);
     const drafting = reconcileDraftingRounds(client, ctx);
-    return { blocked, followUp, maintenance, drafting, lostLead };
+    return { blocked, followUp, maintenance, drafting, lostLead, scopingMove };
 }
 
 // ------------------------------------------------------------------------------------------

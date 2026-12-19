@@ -128,7 +128,7 @@ export function newLeads({ clients, today }) {
 export function leadsWaiting({ clients, closedNames, today, roundStatusOf }) {
     const names = closedList(closedNames);
     const out = [];
-    loaded(clients).filter((c) => ['New Lead', 'Discovery'].includes(c.meta?.status)).forEach((c) => {
+    loaded(clients).filter((c) => ['New Lead', 'Discovery', 'Scoping'].includes(c.meta?.status)).forEach((c) => {
         const open = (c.projectData.clientTasks || []).filter((t) => t && t.leadTaskKind && !isTaskClosed(t, names));
         if (open.length) {
             const t = open.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0];
@@ -137,8 +137,12 @@ export function leadsWaiting({ clients, closedNames, today, roundStatusOf }) {
             return;
         }
         const drafting = (c.projectData.scopingSheets || []).some((s) => s && s.kind !== 'maintenance' && s.id !== 'maintenance'
-            && [...new Set((s.lineItems || []).map((i) => i && i.round).filter((r) => r !== undefined && r !== null && r !== ''))].some((r) => roundStatusOf(s, String(r)) === 'Drafting'));
-        if (drafting) out.push({ clientId: c.id, client: nameOf(c), waitingOn: 'client', what: 'Quote in Drafting', age: 0, late: false });
+            && [...new Set((s.lineItems || []).map((i) => i && i.round).filter((r) => r !== undefined && r !== null && r !== ''))].some((r) => ['Drafting', 'Sent'].includes(roundStatusOf(s, String(r)))));
+        if (drafting) {
+            const sent = (c.projectData.scopingSheets || []).some((s) => s && s.kind !== 'maintenance' && s.id !== 'maintenance'
+                && [...new Set((s.lineItems || []).map((i) => i && i.round).filter((r) => r !== undefined && r !== null && r !== ''))].some((r) => roundStatusOf(s, String(r)) === 'Sent'));
+            out.push({ clientId: c.id, client: nameOf(c), waitingOn: 'client', what: sent ? 'Quote sent' : 'Quote in Drafting', age: 0, late: false });
+        }
     });
     return out.sort((a, b) => (a.waitingOn === b.waitingOn ? b.age - a.age : a.waitingOn === 'us' ? -1 : 1));
 }

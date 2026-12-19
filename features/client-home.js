@@ -126,7 +126,8 @@ function openScopingRounds(client) {
         const rounds = new Map();
         (sheet.lineItems || []).forEach((i) => { const r = String(i.round || 1); rounds.set(r, (rounds.get(r) || 0) + 1); });
         rounds.forEach((count, round) => {
-            if (roundStatusOf(sheet, round) === 'Drafting') out.push({ name: sheet.name || sheet.title || 'Scoping sheet', round, count });
+            const rs = roundStatusOf(sheet, round);
+            if (rs === 'Drafting' || rs === 'Sent') out.push({ name: sheet.name || sheet.title || 'Scoping sheet', round, count, status: rs });
         });
     });
     return out;
@@ -182,7 +183,7 @@ function sectionData(key, client) {
     }
     if (key === 'scoping') {
         const list = openScopingRounds(client);
-        return { count: list.length, rows: list.map((x) => rowShell(`${nameBlock(`${x.name} - Round ${x.round}`, `${x.count} item${x.count === 1 ? '' : 's'}`)}${pill('Drafting', '#fbbf24')}`)).join('') || none('No scoping sheets are open.'), more: 0 };
+        return { count: list.length, rows: list.map((x) => rowShell(`${nameBlock(`${x.name} - Round ${x.round}`, `${x.count} item${x.count === 1 ? '' : 's'}`)}${pill(x.status || 'Drafting', '#fbbf24')}`)).join('') || none('No scoping sheets are open.'), more: 0 };
     }
     if (key === 'analyses') {
         const list = analysesFor(client, state.master.analyses).filter((a) => isAnalysisOpen(client, a.id));
