@@ -52,7 +52,7 @@ OL._refreshAfterGmailAction = function() {
     }
 };
 
-OL.renderBusinessCommunications = function() {
+OL._renderBusinessCommunicationsInner = function() {
     const main = document.getElementById("mainContent");
     if (!main) return;
 
@@ -129,6 +129,15 @@ OL.reRenderPreservingFocus = function(renderFn) {
     if (start !== null && typeof el.setSelectionRange === 'function') {
         try { el.setSelectionRange(start, end); } catch (e) { /* not a text-selectable input, ignore */ }
     }
+};
+
+// Every redraw of this tab (the auto-sync, a finished load, a referral or automation check...) rebuilds the page, which
+// used to drop the cursor out of the search box mid-typing. All callers now go through this wrapper, which puts the
+// cursor (and selection) back in whichever field had it.
+OL.renderBusinessCommunications = function(...args) {
+    let result;
+    OL.reRenderPreservingFocus(() => { result = OL._renderBusinessCommunicationsInner.apply(this, args); });
+    return result;
 };
 
 // -------------------------------------------------------------
