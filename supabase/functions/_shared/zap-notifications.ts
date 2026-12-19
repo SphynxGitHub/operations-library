@@ -1,5 +1,5 @@
 // ================================================================================================
-// FUNCTION: zap-notification-webhook
+// SHARED CODE FOR: off-webhook, on-webhook, usage-webhook (each is a thin function that calls handleZapNotification)
 //
 // WHAT IT DOES:   Handles two Zapier account notifications.
 //
@@ -15,8 +15,10 @@
 //   event "usage_limit"  The Zapier task usage limit was reached or is close.
 //       - Creates the task "Zap usage limit reached", assigned the same way, estimate 0.25 hours.
 //
-// CALLED BY:      A Zapier Zap that watches the Zapier notification emails (or Zapier Manager), followed
-//                 by a Webhooks by Zapier POST step.
+// CALLED BY:      A Zapier Manager Zap ("Add Notification to Sphynx App" step, Webhooks by Zapier POST):
+//                   off-webhook   -> zap_off
+//                   on-webhook    -> zap_created
+//                   usage-webhook -> usage_limit
 //
 // WHO CAN CALL:   Another system (Zapier, Make or Zoom) sending the header x-webhook-secret.
 //                 Enforcement is switched on with WEBHOOK_ENFORCE=true; until then a call without it
@@ -36,10 +38,9 @@
 //                 failed. Nothing reports success unless the change was saved.
 // ================================================================================================
 
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { checkWebhookSecret } from "../_shared/webhook-auth.ts";
-import { loadClientTeams } from "../_shared/project-rules.ts";
+import { checkWebhookSecret } from "./webhook-auth.ts";
+import { loadClientTeams } from "./project-rules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -56,7 +57,6 @@ const MAX_WRITE_TRIES = 3;
 //
 // Zap off:
 // {
-//   "event": "zap_off",                       // optional: guessed from the fields when left out
 //   "title": "OFF Create Wealthbox Note",     // the Zap's name
 //   "root_id": "231798906",                   // or zap_link: https://zapier.com/editor/231798906
 //   "zap_link": "https://zapier.com/editor/231798906",
@@ -64,7 +64,6 @@ const MAX_WRITE_TRIES = 3;
 // }
 // Usage limit:
 // {
-//   "event": "usage_limit",
 //   "message": "You have used 100% of your monthly tasks",   // optional, goes in the task description
 //   "account": "Sphynx Automation"                           // optional, added to the title
 // }
@@ -102,14 +101,7 @@ function rootIdOf(body: any): string | null {
   return m ? m[1] : null;
 }
 
-function eventOf(body: any): "zap_off" | "zap_created" | "usage_limit" {
-  const raw = String(pick(body, "event", "type", "notification") || "").toLowerCase().replace(/[^a-z]+/g, "_");
-  if (raw.includes("usage") || raw.includes("limit")) return "usage_limit";
-  if (raw.includes("creat") || raw.includes("new")) return "zap_created";
-  if (raw.includes("off")) return "zap_off";
-  if (raw) throw new HttpError(400, "unknown_event", `Unknown event "${raw}". Use zap_off or usage_limit.`);
-  return pick(body, "title", "Title", "zap_name") || rootIdOf(body) ? "zap_off" : "usage_limit";
-}
+type ZapEvent = "zap_off" | "zap_created" | "usage_limit";
 
 async function matchClientId(supabase: any, body: any): Promise<string | null> {
   const explicitId = pick(body, "client_id", "clientId", "project_id", "projectId");
@@ -307,30 +299,76 @@ async function handleZapCreated(supabase: any, body: any) {
   return json(200, { success: true, action: "resource_and_task_created", matchedClientId: clientId, assignee, ...result });
 }
 
+const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/,/g, "")); return v !== null && v !== undefined && String(v).trim() !== "" && Number.isFinite(n) ? n : null; };
+const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const pct1 = (n: number) => `${Math.round(n * 10) / 10}%`;
+
 async function handleUsageLimit(supabase: any, body: any) {
-  const account = pick(body, "account", "account_name", "plan");
-  const message = pick(body, "message", "Message", "body", "detail");
+  const limit = num(pick(body, "limit", "Limit"));
+  const used = num(pick(body, "used", "count", "Count"));
+  const pctRaw = num(pick(body, "percentage", "percent", "Percent"));
+  const usedPct = pctRaw ?? (limit && used !== null ? (used / limit) * 100 : null);
+  const remaining = pick(body, "remaining", "Remaining");
+  const message = pick(body, "message", "Message");
+
+  // How much of the billing cycle is left, from the cycle's start and end and the time of the notice.
+  const startRaw = pick(body, "start", "start_period", "Start Period");
+  const endRaw = pick(body, "end", "end_period", "End Period");
+  let cycle: { leftPct: number; elapsedPct: number; start: Date; end: Date } | null = null;
+  if (startRaw || endRaw) {
+    const start = new Date(String(startRaw)), end = new Date(String(endRaw));
+    if (!startRaw || !endRaw || isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+      throw new HttpError(400, "bad_billing_cycle", "start and end must both be valid dates, with end after start.");
+    }
+    const atRaw = pick(body, "occurred_at", "occurredAt");
+    const at = atRaw ? new Date(String(atRaw)) : new Date();
+    if (isNaN(at.getTime())) throw new HttpError(400, "bad_occurred_at", "occurred_at is not a valid date.");
+    const elapsed = Math.min(1, Math.max(0, (at.getTime() - start.getTime()) / (end.getTime() - start.getTime())));
+    cycle = { leftPct: (1 - elapsed) * 100, elapsedPct: elapsed * 100, start, end };
+  }
+
+  const lines: string[] = [];
+  if (used !== null || limit !== null || usedPct !== null) {
+    lines.push(`Used: ${used !== null ? used.toLocaleString("en-US") : "?"}${limit !== null ? ` of ${limit.toLocaleString("en-US")}` : ""} tasks${usedPct !== null ? ` (${pct1(usedPct)})` : ""}`);
+  }
+  if (cycle) {
+    lines.push(`Billing cycle: ${fmtDay(cycle.start)} to ${fmtDay(cycle.end)}. ${remaining ? `${remaining} left, ` : ""}${pct1(cycle.leftPct)} of the cycle left (${pct1(cycle.elapsedPct)} gone)`);
+    if (limit !== null && used !== null && cycle.elapsedPct >= 5) {
+      const projected = Math.round(used / (cycle.elapsedPct / 100));
+      lines.push(`At this pace: about ${projected.toLocaleString("en-US")} tasks by the end of the cycle (${pct1((projected / limit) * 100)} of the limit)`);
+    }
+  } else if (remaining) {
+    lines.push(`Time left in the cycle: ${remaining}`);
+  }
+  if (message) lines.push(String(message));
+
   const clientId = await matchClientId(supabase, body);
+  const title = used !== null && limit !== null
+    ? `Zap usage limit: ${used.toLocaleString("en-US")} of ${limit.toLocaleString("en-US")} tasks used${usedPct !== null ? ` (${Math.round(usedPct)}%)` : ""}`
+    : "Zap usage limit";
   const task = await createTask(supabase, clientId, {
-    title: `Zap usage limit reached${account ? `: ${account}` : ""}`,
-    description: `Zapier reported the task usage limit.${message ? `\n\n${message}` : ""}\nCheck usage in Zapier, then upgrade the plan, pause heavy Zaps or turn on pay-per-task.`
+    title,
+    description: `${lines.join("\n")}${lines.length ? "\n\n" : ""}Check usage in Zapier, then upgrade the plan, pause heavy Zaps or turn on pay-per-task.`
   });
-  return json(200, { success: true, action: "task_created", ...task });
+  return json(200, {
+    success: true, action: "task_created", ...task,
+    usage: { used, limit, usedPercent: usedPct, cycleLeftPercent: cycle ? Math.round(cycle.leftPct * 10) / 10 : null, cycleElapsedPercent: cycle ? Math.round(cycle.elapsedPct * 10) / 10 : null }
+  });
 }
 
-serve(async (req) => {
+export async function handleZapNotification(req: Request, forced: ZapEvent): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json(405, { error: "Use POST" });
 
   try {
-    const hook = checkWebhookSecret(req, { secret: Deno.env.get("WEBHOOK_SECRET"), enforce: Deno.env.get("WEBHOOK_ENFORCE") }, "zap-notification-webhook");
+    const hook = checkWebhookSecret(req, { secret: Deno.env.get("WEBHOOK_SECRET"), enforce: Deno.env.get("WEBHOOK_ENFORCE") }, "zap-notification-webhook:" + forced);
     if (!hook.ok) return json(hook.status, { error: hook.error, message: hook.message });
 
     let body: any;
     try { body = await req.json(); } catch { throw new HttpError(400, "bad_json", "Body must be valid JSON"); }
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const event = eventOf(body);
+    const event = forced;
     if (event === "zap_off") return await handleZapOff(supabase, body);
     if (event === "zap_created") return await handleZapCreated(supabase, body);
     return await handleUsageLimit(supabase, body);
@@ -342,4 +380,4 @@ serve(async (req) => {
     console.error("zap-notification-webhook failed:", err.message);
     return json(500, { error: "server_error", message: err.message });
   }
-});
+}
