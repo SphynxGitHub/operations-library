@@ -360,7 +360,15 @@ function staleTasks(client, ctx) {
     const days = ctx.staleDays || DEFAULT_STALE_DAYS;
     return (client?.projectData?.clientTasks || []).filter((t) => t && isOpen(t, ctx) && !isClientWaitingStatus(t.status)
         && (isImplementationTask(t, ctx) || (isOffsiteWaitingStatus(t.status) && isSphynxWork(t, ctx)))
-        && t.statusChangedAt && daysBetween(day(t.statusChangedAt), ctx.today) >= days);
+        && t.statusChangedAt && daysBetween(day(t.statusChangedAt), ctx.today) >= days
+        && !isScheduledFarAhead(t, ctx));
+}
+
+// Work scheduled for later is not stale: no status note until its due date is within two weeks (overdue still counts).
+const STATUS_NOTE_LEAD_DAYS = 14;
+function isScheduledFarAhead(t, ctx) {
+    const due = day(t.dueDate);
+    return !!due && daysBetween(ctx.today, due) > STATUS_NOTE_LEAD_DAYS;
 }
 
 function lastCommentText(task) {
