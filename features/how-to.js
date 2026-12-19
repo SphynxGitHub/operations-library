@@ -2478,7 +2478,8 @@ export function filterTaskHowToSearch(taskId, query, isVault, clientId) {
         ? [...(state.master.howToLibrary || []), ...(isVault ? [] : (client?.projectData?.localHowTo || []))]
         : [...(state.master.howToLibrary || []).filter(g => isGuideVisibleInProject(g, client)), ...(client?.projectData?.localHowTo || [])];
     const results = pool.filter(guide => {
-        const matches = (guide.name || "").toLowerCase().includes(q);
+        // Typing matches the guide's name or its category, so "billing" finds every guide in a Billing category.
+        const matches = (guide.name || "").toLowerCase().includes(q) || (guide.category || 'General').toLowerCase().includes(q);
         const alreadyLinked = existingIds.includes(guide.id);
         return matches && !alreadyLinked && !guide.isArchived;
     });
@@ -2488,11 +2489,17 @@ export function filterTaskHowToSearch(taskId, query, isVault, clientId) {
         return;
     }
 
-    container.innerHTML = results.map(guide => `
+    // Grouped by category (General last), guides A to Z inside each group.
+    const byCategory = {};
+    results.forEach(guide => { (byCategory[guide.category || 'General'] = byCategory[guide.category || 'General'] || []).push(guide); });
+    const categories = Object.keys(byCategory).sort((x, y) => (x === 'General') - (y === 'General') || x.localeCompare(y));
+    container.innerHTML = categories.map(cat => `
+        <div class="small muted" style="padding:6px 10px 2px; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; cursor:default;">${esc(cat)}</div>
+        ${byCategory[cat].sort((x, y) => (x.name || '').localeCompare(y.name || '')).map(guide => `
         <div class="search-result-item is-clickable" 
              onmousedown="OL.toggleTaskHowTo(event, '${taskId}', '${guide.id}', ${isVault}, '${clientId || ''}')">
             ${esc(guide.name)}
-        </div>
+        </div>`).join('')}
     `).join('');
 };
 
