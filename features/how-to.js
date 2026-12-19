@@ -24,6 +24,7 @@ function guideHaystack(ht) {
     return [ht.name, ht.summary, ht.category, ...plainText(ht.blocks)].filter(Boolean).join(' ').toLowerCase();
 }
 let howToFavsOnly = false;
+let howToInternalOnly = false;   // Master Vault quick view: only guides nobody outside Sphynx can see
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
 let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
 let howToShowArchived = false;   // archived guides are hidden from the library unless this is on
@@ -33,6 +34,7 @@ const guideCategory = (ht) => ht.category || 'General';
 function filterGuides(guides) {
     if (howToCategory) guides = guides.filter((ht) => guideCategory(ht) === howToCategory);
     if (howToSource) guides = guides.filter((ht) => (howToSource === 'local') === isLocalGuide(ht));
+    if (howToInternalOnly) guides = guides.filter((ht) => guideAudience(ht) === 'internal');
     if (howToFavsOnly && typeof OL.guideFavSet === 'function') { const favs = OL.guideFavSet(true); guides = guides.filter((ht) => favs.has(String(ht.id))); }
     const words = howToQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return guides;
@@ -51,7 +53,7 @@ function howToResultsHtml(all, client, isVaultView) {
     all = listedGuides(all);
     if (!all.length) return '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>';
     const shown = filterGuides(all);
-    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly || howToShowArchived;
+    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly || howToInternalOnly || howToShowArchived;
     const count = filtered ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} shown${howToQuery.trim() ? ` for "${esc(howToQuery.trim())}"` : ''}</div>` : '';
     if (!shown.length) return `${count}<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.6;">No guides match. Try fewer filters or different words.</div>`;
     return count + renderHowToGroupedByCategory(shown, client, isVaultView);
@@ -98,6 +100,10 @@ export function setHowToGroup(mode) {
     howToGroup = mode;
     renderHowToLibrary();
 }
+export function setHowToInternalOnly(on) {
+    howToInternalOnly = !!on;
+    renderHowToLibrary();
+}
 export function setHowToFavsOnly(on) {
     howToFavsOnly = !!on;
     renderHowToLibrary();
@@ -138,8 +144,10 @@ export function renderHowToLibrary() {
         ? masterLibrary 
         : [...masterLibrary.filter(ht => isGuideVisibleInProject(ht, client)), ...localLibrary]);
 
-    const favIds = (!isVaultView && typeof OL.guideFavSet === 'function') ? OL.guideFavSet(true) : new Set();
+    const favIds = (typeof OL.guideFavSet === 'function') ? OL.guideFavSet(true) : new Set();
     const favCount = visibleGuides.filter((ht) => favIds.has(String(ht.id))).length;
+    const internalCount = visibleGuides.filter((ht) => guideAudience(ht) === 'internal').length;
+    const quickOn = 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);';
     const categories = [...new Set(visibleGuides.map(guideCategory))].sort((x, y) => x === 'General' ? 1 : y === 'General' ? -1 : x.localeCompare(y));
     const sel = (id, label, body, onchange) => `
         <div style="display:flex; flex-direction:column; gap:4px; min-width:150px; flex:1 1 150px;">
@@ -157,7 +165,8 @@ export function renderHowToLibrary() {
             </div>
             
             <div class="header-actions" style="display: flex !important; gap: 10px !important; align-items: center; flex: none;">
-                ${isVaultView ? '' : `<button type="button" id="howto-favs-btn" class="btn small soft" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})" style="display:flex;align-items:center;gap:6px;${howToFavsOnly ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites ${favCount ? `<span class="pill tiny">${favCount}</span>` : ''}</button>`}
+                ${isVaultView ? `<button type="button" id="howto-internal-btn" class="btn small soft" title="Show only guides that are Internal Only" onclick="OL.setHowToInternalOnly(!${howToInternalOnly})" style="display:flex;align-items:center;gap:6px;${howToInternalOnly ? quickOn : ''}"><i data-lucide="lock" style="width:14px;height:14px;"></i> Internal Only ${internalCount ? `<span class="pill tiny">${internalCount}</span>` : ''}</button>` : ''}
+                <button type="button" id="howto-favs-btn" class="btn small soft" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})" style="display:flex;align-items:center;gap:6px;${howToFavsOnly ? quickOn : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites ${favCount ? `<span class="pill tiny">${favCount}</span>` : ''}</button>
                 ${isVaultView && isAdmin ? `
                     <button class="btn primary" style="background: var(--accent) !important; color: black !important; font-weight: bold; display: flex; align-items: center; gap: 6px;" 
                             onclick="OL.openHowToEditorModal()">
@@ -2659,7 +2668,7 @@ export function toggleSOPToResource(sopId, resId) {
 // ---- bridge: keep OL.*/window.* calls working until callers import directly ----
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    searchHowTo, setHowToFavsOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
+    searchHowTo, setHowToFavsOnly, setHowToInternalOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,
