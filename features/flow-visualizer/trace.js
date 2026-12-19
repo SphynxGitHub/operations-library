@@ -118,6 +118,79 @@ function dataTagsOf(m) {
   return [...tags.values()].sort((a, b) => b.entries.length - a.entries.length || a.name.localeCompare(b.name));
 }
 
+// ---- milestones: what leads up to it, and what comes after --------------------------------------------------------------
+// Every step flagged as a milestone, grouped by type (and detail). For one milestone: the steps before it in its own automation, the
+// automations that hand off into it, and (for "after") the steps that follow it and the automations it hands off to.
+function milestoneGroups(m) {
+  const groups = new Map();
+  m.res.forEach((r) => (r.steps || []).forEach((s, i) => {
+    if (!s || !s.milestone || s.isArchived) return;
+    const t = OL().milestoneTypeOf ? OL().milestoneTypeOf(s) : null;
+    const key = t ? `${t.id}|${s.milestoneSub || ''}` : '|';
+    if (!groups.has(key)) groups.set(key, { key, type: t, sub: s.milestoneSub || '', label: t ? (s.milestoneSub ? `${t.name}: ${s.milestoneSub}` : t.name) : 'No type set', family: t ? (t.family || 'Other') : 'No type', entries: [] });
+    groups.get(key).entries.push({ res: r, step: s, n: i });
+  }));
+  const famOrder = OL().milestoneFamilies ? OL().milestoneFamilies() : [];
+  const typeOrder = OL().milestoneTypes ? OL().milestoneTypes().map((t) => t.id) : [];
+  const list = [...groups.values()];
+  list.forEach((g) => g.entries.sort((a, b) => m.order(a.res) - m.order(b.res) || a.n - b.n));
+  return list.sort((a, b) => {
+    const fa = famOrder.indexOf(a.family), fb = famOrder.indexOf(b.family);
+    return (fa < 0 ? 99 : fa) - (fb < 0 ? 99 : fb) || (typeOrder.indexOf(a.type && a.type.id) - typeOrder.indexOf(b.type && b.type.id)) || a.sub.localeCompare(b.sub);
+  });
+}
+function stepKeyOut(res, step) {
+  const outs = typeof OL()._fvGetEffectiveOut === 'function' ? OL()._fvGetEffectiveOut(step, res) : ((step.logic && step.logic.out) || []);
+  return (outs || []).map((o) => String(o.targetId || '')).filter((t) => t.startsWith(`${res.id}-`)).map((t) => t.slice(String(res.id).length + 1));
+}
+// Steps of one automation before (dir = -1) or after (dir = 1) a step, following its connections; in step order.
+function stepsAround(res, step, dir) {
+  const steps = res.steps || [], byId = new Map(steps.map((x) => [String(x.id), x]));
+  const next = new Map(); steps.forEach((x) => next.set(String(x.id), stepKeyOut(res, x)));
+  const prev = new Map(); steps.forEach((x) => (next.get(String(x.id)) || []).forEach((t) => { if (!prev.has(t)) prev.set(t, []); prev.get(t).push(String(x.id)); }));
+  const edges = dir > 0 ? next : prev;
+  const seen = new Set([String(step.id)]), queue = [String(step.id)], out = [];
+  while (queue.length) { const id = queue.shift(); (edges.get(id) || []).forEach((n) => { if (!seen.has(n) && byId.has(n)) { seen.add(n); queue.push(n); out.push(n); } }); }
+  return out.map((id) => ({ step: byId.get(id), n: steps.indexOf(byId.get(id)) })).sort((a, b) => a.n - b.n);
+}
+// Automations that hand off into `res`, nearest first.
+function feedersOf(m, res) {
+  const seen = new Set([String(res.id)]), out = [];
+  let level = [res];
+  for (let d = 0; d < MAX_DEPTH && level.length; d += 1) {
+    const nextLevel = [];
+    m.res.forEach((r) => {
+      if (seen.has(String(r.id))) return;
+      const hit = level.find((t) => handoffs(m, r).some(([rid]) => rid === String(t.id)));
+      if (hit) { seen.add(String(r.id)); out.push({ res: r, into: hit, depth: d + 1 }); nextLevel.push(r); }
+    });
+    level = nextLevel;
+  }
+  return out.sort((a, b) => a.depth - b.depth || m.order(a.res) - m.order(b.res));
+}
+function milestoneResult(m, g) {
+  const hot = new Set(g.entries.map((e) => m.stageOf(e.res)).filter(Boolean).map((x) => x.id));
+  const mini = (e) => `<div class="fvq-row"><div class="fvq-n">${e.n + 1}</div><div><div>${esc(e.step.name || 'Untitled step')}${stepApp(e.step) ? `<span class="fvq-tag">${esc(stepApp(e.step))}</span>` : ''}</div></div><div>${jumpBtn(e.res, e.step)}</div></div>`;
+  const body = g.entries.map((e) => {
+    const before = stepsAround(e.res, e.step, -1), after = stepsAround(e.res, e.step, 1);
+    const feeders = feedersOf(m, e.res), downstream = chainOf(m, [e.res]).slice(1);
+    const trig = (e.res.steps || [])[0];
+    return `<div class="fvq-block">
+      <div class="fvq-bh"><b>${esc(e.step.milestoneName || e.step.name || 'Untitled step')}</b> in ${esc(e.res.name)}${m.wfName(e.res) ? `<span class="fvq-tag">${esc(m.wfName(e.res))}</span>` : ''}${stageTag(m, e.res)}</div>
+      <div class="fvq-sub" style="margin-bottom:6px">${jumpBtn(e.res, e.step)}</div>
+      <div class="fvq-h" style="font-size:13px;margin-top:8px">What leads up to it</div>
+      ${feeders.length ? `<div class="fvq-sub">Handed off from: ${feeders.map((f) => `${esc(f.res.name)}${f.depth > 1 ? ` (${f.depth} hand-offs back)` : ''}`).join(', ')}</div>` : ''}
+      ${trig && trig !== e.step && isTrigger(trig, 0) ? `<div class="fvq-sub">Starts when: ${esc(trig.name || 'its trigger')}${stepApp(trig) ? ` (${esc(stepApp(trig))})` : ''}</div>` : ''}
+      ${before.map(mini).join('') || '<div class="fvq-sub">Nothing comes before it in this automation.</div>'}
+      <div class="fvq-h" style="font-size:13px;margin-top:12px">What comes after it</div>
+      ${after.map(mini).join('') || '<div class="fvq-sub">Nothing comes after it in this automation.</div>'}
+      ${downstream.length ? `<div class="fvq-sub" style="margin-top:6px">Then hands off to: ${downstream.map((b) => esc(b.res.name)).join(', ')}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `${rail(m, hot)}<div class="fvq-h">${esc(g.label)}${g.type && OL().milestoneColor ? `<span class="fvq-tag" style="border:1px solid ${OL().milestoneColor(g.type)};color:${OL().milestoneColor(g.type)};background:transparent">${esc(g.family)}</span>` : ''}</div>
+    <div class="fvq-sub" style="margin-bottom:10px">${g.entries.length} milestone step${g.entries.length === 1 ? '' : 's'} like this, in journey order.</div>${body}`;
+}
+
 // ---- drawing -------------------------------------------------------------------------------------------------------------
 const S = () => (OL()._fv._trace = OL()._fv._trace || { view: 'event', sel: '', q: '' });
 const stageTag = (m, r) => { const st = m.stageOf(r); return st ? `<span class="fvq-tag">${esc(st.name)}</span>` : ''; };
@@ -208,6 +281,13 @@ function render() {
     list = items.map((r) => { const h = r.type !== last ? `<div class="fvq-grp">${esc(r.type)}</div>` : ''; last = r.type; return `${h}<button type="button" class="fvq-item${String(r.id) === st.sel ? ' on' : ''}" onclick="OL.fvTraceSelect('${esc(r.id)}')">${esc(r.name.replace(/^\[Discovered\]\s*/, ''))}</button>`; }).join('');
     const t = m.byId.get(st.sel);
     result = t ? usedResult(m, t) : '<div class="fvq-sub">No resource matches.</div>';
+  } else if (st.view === 'milestone') {
+    const gs = milestoneGroups(m).filter((g) => !q || norm(`${g.label} ${g.family} ${g.entries.map((e) => e.step.milestoneName || e.step.name).join(' ')}`).includes(q));
+    if (!gs.some((g) => g.key === st.sel)) st.sel = gs[0] ? gs[0].key : '';
+    let last = null;
+    list = gs.map((g) => { const h = g.family !== last ? `<div class="fvq-grp">${esc(g.family)}</div>` : ''; last = g.family; return `${h}<button type="button" class="fvq-item${g.key === st.sel ? ' on' : ''}" onclick="OL.fvTraceSelect(${JSON.stringify(g.key).replace(/"/g, '&quot;')})">${esc(g.label)}<span class="fvq-tag">${g.entries.length}</span></button>`; }).join('');
+    const g = gs.find((x) => x.key === st.sel);
+    result = g ? milestoneResult(m, g) : '<div class="fvq-sub" style="max-width:520px">No milestones are flagged yet. Open a step, turn on Milestone and choose its type, and it will be listed here with what leads up to it and what comes after.</div>';
   } else {
     const tags = dataTagsOf(m).filter((t) => !q || t.key.includes(q));
     if (!tags.some((t) => t.key === st.sel)) st.sel = tags[0] ? tags[0].key : '';
@@ -218,7 +298,7 @@ function render() {
   const tab = (k, label) => `<button type="button" class="fvq-tab${st.view === k ? ' on' : ''}" onclick="OL.fvTraceView('${k}')">${label}</button>`;
   host.innerHTML = `<style>${CSS}</style>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div class="fvq-tabs">${tab('event', 'When this happens')}${tab('used', 'Where is this used')}${tab('data', 'Where does data go')}</div>
+      <div class="fvq-tabs">${tab('event', 'When this happens')}${tab('milestone', 'Milestones')}${tab('used', 'Where is this used')}${tab('data', 'Where does data go')}</div>
       <button type="button" class="fvq-open" onclick="OL.fvTraceClose()">Back to the map</button>
     </div>
     <div class="fvq-grid"><div><input class="fvq-q" id="fvq-q" placeholder="Search" value="${esc(st.q)}" oninput="OL.fvTraceSearch(this.value)" autocomplete="off"><div class="fvq-list">${list || '<div class="fvq-sub" style="padding:10px 12px">Nothing to show.</div>'}</div></div><div>${result}</div></div>`;
