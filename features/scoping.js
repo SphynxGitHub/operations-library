@@ -282,6 +282,7 @@ function renderBacklogSection(client, sheet, showUnits) {
                     ${renderScopingRow(item, idx, showUnits)}
                     <div style="display:flex; align-items:center; gap:8px; padding:4px 14px 8px 34px; flex-wrap:wrap;">
                         ${isStaffUser() ? `<button class="btn tiny soft" onclick="OL.togglePendingTasks('${esc(item.id)}')"><i data-lucide="${isOpen ? 'chevron-down' : 'chevron-right'}" style="width:11px;height:11px;"></i> Prepared tasks (${tasks.length - asks} + ${asks} client ask${asks === 1 ? '' : 's'})</button>` : ''}
+                        <button class="btn tiny soft" title="Paste or type several tasks, one per line" onclick="OL.openBulkTasksModal('${esc(item.id)}')">Add several tasks</button>
                         <button class="btn tiny soft" title="Link existing tasks (including client tasks) to this request" onclick="OL.openLinkTasksModal('${esc(item.id)}')">Link tasks${tasksLinked(client, item) ? ` (${tasksLinked(client, item)})` : ''}</button>
                         ${isStaffUser() ? `<button class="btn tiny primary" style="margin-left:auto;" onclick="OL.addBacklogItemToSheet('${esc(item.id)}')">Add to scoping sheet</button>` : ''}
                     </div>
@@ -2201,6 +2202,7 @@ export function openRequestLineModal(itemId) {
                         </select>
                         <input id="rq-task-due" type="date" class="modal-input tiny" style="width:auto;">
                         <button type="button" class="btn tiny soft" onclick="OL.rqAddTask('${esc(String(item.id))}')">Add task</button>
+                        <button type="button" class="btn tiny soft" title="Paste or type several tasks, one per line" onclick="OL.openBulkTasksModal('${esc(String(item.id))}')">Add several…</button>
                         <button type="button" class="btn tiny soft" title="Link tasks that already exist, including the client's" onclick="OL.rqLinkExisting('${esc(String(item.id))}')">Link existing…</button>
                     </div>
                 </div>` : ''}
