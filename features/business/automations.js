@@ -61,7 +61,8 @@ const REQUEST_ACTIVATED_FIELDS = [
 
 const EMAIL_SENT_FIELDS = [
     { key: 'emailSubject', label: 'Email Subject' },
-    { key: 'emailBody', label: 'Email Body' },
+    { key: 'emailNewText', label: 'Email Body (new text only, quoted replies removed)' },
+    { key: 'emailBody', label: 'Email Body (everything, including quoted replies)' },
     { key: 'emailFrom', label: 'Sent From' },
     { key: 'emailTo', label: 'Sent To (To / Cc)' }
 ];
@@ -845,6 +846,7 @@ OL.runSentEmailAutomations = async function() {
                         emailSubject: m.subject || '',
                         emailFrom: m.sender || '',
                         emailBody: m.body || m.snippet || '',
+                        emailNewText: OL.stripQuotedEmailText(m.body || m.snippet || ''),
                         emailTo: [m.recipient_to, m.recipient_cc].filter(Boolean).join(', '),
                         title: m.subject || '',
                         resourceName: m.subject || ''
@@ -863,4 +865,28 @@ OL.runSentEmailAutomations = async function() {
     }
     if (errors.length) throw new Error('Sent-email automations: ' + errors.join(' | '));
     return fired;
+};
+
+
+// Returns only what the sender newly wrote: cuts everything from the first
+// reply marker ("On <date> ... wrote:", "-----Original Message-----", a
+// "From:/Sent:" header block, Outlook's "________") and drops any quoted
+// ">" lines. A reply that merely sits under an earlier invite no longer
+// matches that invite's wording; a reply that newly retypes it still does.
+OL.stripQuotedEmailText = function(body) {
+    const text = String(body || '').replace(/\r\n/g, '\n');
+    const lines = text.split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const t = l.trim();
+        if (/^On .{5,200}wrote:\s*$/i.test(t)) break;
+        if (/^On .{5,200}$/i.test(t) && /wrote:\s*$/i.test((lines[i + 1] || '').trim())) break;
+        if (/^-{2,}\s*(original message|forwarded message)\s*-{2,}$/i.test(t)) break;
+        if (/^_{10,}$/.test(t)) break;
+        if (/^From:\s.+/i.test(t) && /^(Sent|Date):\s/i.test((lines[i + 1] || '').trim())) break;
+        if (t.startsWith('>')) continue;
+        out.push(l);
+    }
+    return out.join('\n').trim();
 };
