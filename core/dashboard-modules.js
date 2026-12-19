@@ -132,7 +132,7 @@ export function leadsWaiting({ clients, closedNames, today, roundStatusOf }) {
         const open = (c.projectData.clientTasks || []).filter((t) => t && t.leadTaskKind && !isTaskClosed(t, names));
         if (open.length) {
             const t = open.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0];
-            out.push({ clientId: c.id, client: nameOf(c), waitingOn: 'us', what: t.leadTaskKind === 'prepare_quote' ? 'Prepare quote' : 'Offer paid scoping',
+            out.push({ clientId: c.id, client: nameOf(c), waitingOn: 'us', what: ({ prepare_quote: 'Prepare quote', scope_project: 'Scope project', follow_up_intro: 'Follow up with lead' })[t.leadTaskKind] || 'Offer paid scoping',
                        age: t.createdAt ? Math.max(0, daysBetween(dayOf(t.createdAt), today)) : 0, late: !!(t.dueDate && t.dueDate < today) });
             return;
         }

@@ -16,6 +16,7 @@ import {
 import { saveNote } from '../core/captures.js';
 import { reopenTimeBucket } from '../core/status-moves.js';
 import { SCOPING_OUTCOMES, isPreClient } from '../core/lead-rules.js';
+import { introResultHtml } from './intro-results.js';
 
 const RECENT_DAYS = 7;
 const RECENT_MAX = 10;
@@ -111,15 +112,11 @@ function leadStripHtml(client) {
     const names = closedNames();
     const tasks = client.projectData?.clientTasks || [];
     const has = (kind) => tasks.some((t) => t && t.leadTaskKind === kind && !isTaskClosed(t, names));
-    const intro = tasks.find((t) => t && t.introCallEventId && !isTaskClosed(t, names) && !t.scopingOutcome);
     const btn = (kind, label, icon) => `<button class="btn tiny soft" ${has(kind) ? 'disabled title="Already open"' : ''} onclick="OL.crLeadTask('${esc(client.id)}','${kind}')" style="display:inline-flex;gap:5px;align-items:center;"><i data-lucide="${icon}" style="width:12px;height:12px;"></i>${label}</button>`;
-    const outcome = intro ? `
-        <select class="modal-input tiny" style="width:auto;" onchange="OL.crIntroOutcome('${esc(client.id)}','${esc(String(intro.id))}', this.value)">
-            <option value="">Intro call outcome...</option>${SCOPING_OUTCOMES.map((o) => `<option value="${o.key}">${esc(o.label)}</option>`).join('')}
-        </select>` : '';
+    const outcome = introResultHtml(client);
     return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line);">
         <i data-lucide="user-plus" style="width:15px;height:15px;color:var(--accent);"></i><b style="font-size:14px;">Lead</b>
-        <span class="tiny muted">Still in Discovery. A task is the record of what is owed.</span>
+        <span class="tiny muted">Not a client yet. A task is the record of what is owed.</span>
         <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${outcome}${btn('prepare_quote', 'Prepare quote', 'file-text')}${btn('offer_paid_scoping', 'Offer paid scoping', 'search')}</span></div>`;
 }
 

@@ -18,6 +18,8 @@ import { recordStatusChange } from './status-kpis.js';
 export const LEAD_TASK_KINDS = {
     prepare_quote: { title: 'Prepare quote: {client}', description: 'The lead wants a quote. Prepare the scoping sheet and send it. Follow-ups on the sheet start once this task is closed.' },
     offer_paid_scoping: { title: 'Offer paid scoping: {client}', description: 'The lead wants workflow review and recommendations. Offer a paid scoping engagement.' },
+    scope_project: { title: 'Scope project: {client}', description: 'The intro call ended with White Glove as the outcome. Scope the project: create the scoping sheet and its first working round.' },
+    follow_up_intro: { title: 'Follow up with {client} after the intro call', description: 'A follow-up call was marked as needed after the intro call. Reach out to the lead to set it up.' },
 };
 
 // Intent read from a lead's message, in the order they are offered to the person confirming it.
