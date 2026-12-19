@@ -93,20 +93,44 @@ function verifiedEmail(candidate, haystack) {
     return haystack.includes(e) ? e : '';
 }
 
+
+// ---- Mailchimp Experts brief: read straight from the email's fixed layout (no AI needed) ----
+// Each field is an <h3> label followed by a <p> value ("Name", "Company / Organization", "Email", ...).
+export function parseMailchimpBrief(html) {
+    const h = String(html || '');
+    const strip = (t) => t.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+        .replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&bull;/g, '•').replace(/\s+/g, ' ').trim();
+    const field = (label) => {
+        const re = new RegExp('<h3[^>]*>\\s*' + label + '\\s*</h3>\\s*<p[^>]*>([\\s\\S]*?)</p>', 'i');
+        const m = h.match(re);
+        return m ? strip(m[1]) : '';
+    };
+    const email = (field('Email').match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/) || [''])[0].toLowerCase();
+    const brief = {
+        name: field('Name'), company: field('Company / Organization'), email, phone: field('Phone number'),
+        timeline: field('Timeline'), budget: field('Budget'), services: field('Services needed'),
+        description: field('Project description'), country: field('Country'), city: field('City'),
+        industry: field('Industry'), size: field('Number of people in organization')
+    };
+    if (!brief.name && !brief.company) throw new Error('The Mailchimp brief layout was not recognised (no Name or Company found).');
+    return brief;
+}
+
 // Checks each new incoming email once. Returns how many introductions were found. Throws on any failure.
 OL.scanReferralEmails = async function () {
-    if (featureMode('referral') !== 'suggest') return 0;
+    const aiOn = featureMode('referral') === 'suggest';
     const since = new Date(Date.now() - 7 * 86400000).toISOString();
     const { data: pending, error: pendErr } = await db.from('gmail_messages')
-        .select('id, sender').eq('is_sent', false).is('referral_checked_at', null).eq('archived', false).gte('date', since).limit(40);
+        .select('id, sender, subject').eq('is_sent', false).is('referral_checked_at', null).eq('archived', false).gte('date', since).limit(40);
     if (pendErr) throw new Error('Could not check incoming emails for referrals: ' + pendErr.message);
-    const ids = (pending || []).filter((p) => incomingFromOutsideOrArielle(p.sender)).map((p) => p.id);
+    // Mailchimp briefs are read without the AI, so they work even while the AI feature is off; everything else needs it on.
+    const ids = (pending || []).filter((p) => incomingFromOutsideOrArielle(p.sender) && (aiOn || /received a new brief/i.test(p.subject || ''))).map((p) => p.id);
     if (!ids.length) return 0;
 
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
         .update({ referral_checked_at: new Date().toISOString() })
         .in('id', ids).is('referral_checked_at', null)
-        .select('id, thread_id, sender, recipient_to, recipient_cc, subject, body, snippet, linked_client_id');
+        .select('id, thread_id, sender, recipient_to, recipient_cc, subject, body, body_html, snippet, linked_client_id');
     if (claimErr) throw new Error('Could not claim emails for the referral check: ' + claimErr.message);
 
     const phrases = phraseList();
@@ -114,6 +138,18 @@ OL.scanReferralEmails = async function () {
     let found = 0;
     for (const m of (claimed || [])) {
         const text = String(m.body || m.snippet || '');
+        if (/received a new brief/i.test(m.subject || '') && /mailchimp/i.test(m.sender || '')) {
+            let brief;
+            try { brief = parseMailchimpBrief(m.body_html || m.body); }
+            catch (e) { errors.push(`${m.subject || m.id}: ${e.message}`); await db.from('gmail_messages').update({ referral_checked_at: null }).eq('id', m.id); continue; }
+            const referral = { status: 'detected', source: 'mailchimp_brief', lead: { name: brief.name, email: brief.email }, referrer: { name: '', email: '' },
+                brief, summary: [brief.services, brief.description].filter(Boolean).join(': ').slice(0, 300), confidence: 'high', quote: '', detectedAt: new Date().toISOString() };
+            const { error: bErr } = await db.from('gmail_messages').update({ referral }).eq('id', m.id);
+            if (bErr) { errors.push(`${m.subject || m.id}: could not save the result (${bErr.message})`); continue; }
+            found++;
+            continue;
+        }
+        if (!aiOn) continue;
         if (!looksLikeLead(m, phrases)) continue;   // cheap checks narrow it down first
         const payload = { from: m.sender || '', to: m.recipient_to || '', cc: m.recipient_cc || '', subject: m.subject || '', body: text.slice(0, 6000) };
         const r = await runAi('referral_detect', payload, { clientId: m.linked_client_id, sourceKind: 'gmail_message', sourceId: m.id });
@@ -162,9 +198,10 @@ OL.referralMount = function (m, container) {
         card.innerHTML = `
             <div style="font-weight:700;">${esc(LABEL[r.source || 'referral'])} detected <span class="muted" style="font-weight:400;">(${esc(r.confidence)} confidence)</span></div>
             ${r.summary ? `<div style="margin:3px 0;">${esc(r.summary)}</div>` : ''}
+            ${r.brief ? `<div class="tiny muted" style="margin:3px 0;">${esc([r.brief.company, r.brief.country, r.brief.budget && 'Budget: ' + r.brief.budget, r.brief.timeline && 'Timeline: ' + r.brief.timeline].filter(Boolean).join(' · '))}</div>` : ''}
             ${r.quote ? `<div class="muted" style="margin:3px 0; font-style:italic;">"${esc(r.quote)}"</div>` : ''}
             ${row('Lead', r.lead || {})}${(r.source || 'referral') === 'referral' ? row('Referrer', r.referrer || {}) : ''}
-            <div class="tiny muted" style="margin-top:6px;">Check the names above, then create. ${(r.source || 'referral') === 'referral' ? 'This makes the project, a task to send the welcome email, and a task to thank the referrer, each with its draft ready.' : 'This makes the project and a task to reply to the lead, with the draft ready.'} Nothing is sent.${(r.source === 'mailchimp_brief' || r.source === 'zapier_expert') ? ' If the lead\'s email is not in the message, leave it blank: the task still gets the draft to paste into the platform.' : ''}</div>
+            <div class="tiny muted" style="margin-top:6px;">Check the names above, then create. ${(r.source || 'referral') === 'referral' ? 'This makes the project, a task to send the welcome email, and a task to thank the referrer, each with its draft ready.' : 'This makes the project and a task to reply to the lead, with the draft ready.'} Nothing is sent.${(r.source === 'zapier_expert') ? ' If the lead\'s email is not in the message, leave it blank: the task still gets the draft to paste into the platform.' : ''}</div>
             <div style="display:flex; gap:8px; margin-top:8px;">
                 <button class="btn tiny primary" onclick="OL.createReferralLead('${esc(m.id)}')">Create project and tasks</button>
                 <button class="btn tiny soft" onclick="OL.dismissReferral('${esc(m.id)}')">Not a lead</button>
@@ -198,6 +235,7 @@ OL.createReferralLead = async function (messageId) {
     const { data: prior0, error: prior0Err } = await db.from('gmail_messages').select('referral').eq('id', messageId).single();
     if (prior0Err) throw new Error('Could not read the email: ' + prior0Err.message);
     const source = prior0?.referral?.source || 'referral';
+    const brief = prior0?.referral?.brief || null;
     const platform = source === 'mailchimp_brief' || source === 'zapier_expert';
     // Platform leads often have no email in the message; the draft is then pasted into the platform, so the address is optional there.
     if (!lead.email && !platform) throw new Error("Enter the lead's email address first, so the welcome draft has someone to go to.");
@@ -210,7 +248,7 @@ OL.createReferralLead = async function (messageId) {
 
     // Claim the card so a second click or a second person cannot create the project twice.
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
-        .update({ referral: { status: 'creating', source, summary: prior?.referral?.summary || '', lead, referrer, clientId: priorClientId } })
+        .update({ referral: { status: 'creating', source, brief, summary: prior?.referral?.summary || '', lead, referrer, clientId: priorClientId } })
         .eq('id', messageId).eq('referral->>status', 'detected').select('id, thread_id, subject, referral');
     if (claimErr) throw new Error('Could not start: ' + claimErr.message);
     if (!claimed?.length) throw new Error('This referral was already handled (or is being handled).');
@@ -219,13 +257,13 @@ OL.createReferralLead = async function (messageId) {
     let clientId = null;
     try {
         const priorId = priorClientId;
-        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: lead.name, contact: lead.name, email: lead.email || '', status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
+        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: (brief?.company || lead.name), contact: lead.name, email: lead.email || '', status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
         if (!clientId || !state.clients[clientId]) throw new Error('The project was not created.');
         const client = state.clients[clientId];
 
         const vars = { name: firstWord(lead.name) || lead.name, referrer: firstWord(referrer.name) || 'there' };
         const subject = /^re:/i.test(msg.subject || '') ? msg.subject : `Re: ${msg.subject || 'Introduction'}`;
-        const welcomeTpl = source === 'referral' ? (state.master?.referralWelcomeTemplate || OL.DEFAULT_WELCOME_REPLY) : (state.master?.firstContactTemplate || FIRST_CONTACT_REPLY);
+        const welcomeTpl = source === 'referral' ? (state.master?.referralWelcomeTemplate || OL.DEFAULT_WELCOME_REPLY) : (state.master?.firstContactTemplate || (source === 'mailchimp_brief' ? FIRST_CONTACT_REPLY.replace('Thank you for reaching out to Sphynx Automation!', 'Thank you for sending your project brief through Mailchimp Experts!') : FIRST_CONTACT_REPLY));
         const thanksTpl = state.master?.referralThanksTemplate || OL.DEFAULT_REFERRER_THANKS;
         const due = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
         const now = new Date().toISOString();
@@ -235,7 +273,7 @@ OL.createReferralLead = async function (messageId) {
         });
 
         const tasks = [
-            mkTask(platform ? `Reply to ${lead.name} on ${source === 'mailchimp_brief' ? 'Mailchimp Experts' : 'Zapier Experts'}` : `Send welcome email to ${lead.name}`, {
+            mkTask(platform ? (source === 'mailchimp_brief' && lead.email ? `Reply to ${lead.name}'s Mailchimp Experts brief` : `Reply to ${lead.name} on ${source === 'mailchimp_brief' ? 'Mailchimp Experts' : 'Zapier Experts'}`) : `Send welcome email to ${lead.name}`, {
                 to: lead.email || '', cc: source === 'referral' ? (referrer.email || '') : '',
                 subject: platform ? `Your ${source === 'mailchimp_brief' ? 'Mailchimp' : 'Zapier'} project` : subject,
                 bodyHtml: toHtml(fill(welcomeTpl, vars)),
@@ -253,6 +291,7 @@ OL.createReferralLead = async function (messageId) {
             try {
                 client.projectData.clientTasks.unshift(...tasks);
                 client.meta.leadSource = source;
+                if (brief) client.meta.leadBrief = brief;
                 if (source === 'referral') client.meta.referredBy = referrer.name || referrer.email || '';
                 client.meta.referralSourceEmailId = messageId;
             } catch (e) { mutErr = e; }
