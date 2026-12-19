@@ -25,7 +25,7 @@ import { state, db } from './data.js';
 import { getRequestTypes } from './requests.js';
 
 export const MEETING_CATEGORIES = ['Follow Up Call', 'Coaching Call', 'Introductory Call', 'General Call'];
-export const PIPELINE_STATUSES = ['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
+export const PIPELINE_STATUSES = ['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
 export const TASK_TYPES = ['Sphynx Task', 'Developer / 3rd Party Task', 'Client Task'];
 
 export const BILLABLE_RULE_OPS = { equals: 'is', not_equals: 'is not', in: 'is any of', contains: 'contains' };

@@ -14,7 +14,7 @@ import { linksForTask } from '../core/task-links.js';
 import { isOngoing } from '../core/maintenance.js';
 import { memberDayHours, dailyLoadHours, workdayGoneHours } from '../core/scheduling.js';
 import {
-    MODULES, DEFAULT_ON, TEAM_PRESET, easternDay, rollingDays, monthWeeks, availabilityGrid, pendingReviewRollup, readyNotSent, leadsWaiting,
+    MODULES, DEFAULT_ON, TEAM_PRESET, easternDay, rollingDays, monthWeeks, availabilityGrid, pendingReviewRollup, readyNotSent, leadsWaiting, newLeads,
     followUpsDue, waitingByAge, hoursBlocksNearing, reviewsEnding, plansExpiring,
 } from '../core/dashboard-modules.js';
 
@@ -180,6 +180,11 @@ function bodyFor(key) {
         const body = (rows.map((r) => row(r.client, r.clientId, `${r.open} waiting${r.sentBy ? ` · sent by ${r.sentBy}` : ''}${r.followUpOwner ? ` · follow-up ${r.followUpOwner}` : ''}`, r.age !== null ? chip(`Day ${r.age}`, '#a78bfa') : '')).join('')
             + stale.map((s) => row(s.client, s.clientId, `${s.count} closed item${s.count === 1 ? '' : 's'} not sent for review`, chip(`${s.age} days`, '#f5b942'))).join('')) || empty('Nothing waiting on a client review.');
         return { count: rows.length + stale.length, body, extra: '' };
+    }
+    if (key === 'new_leads') {
+        const list = newLeads(base);
+        const srcLabel = { referral: 'Referral', mailchimp_brief: 'Mailchimp Experts', zapier_expert: 'Zapier Experts', direct_inquiry: 'Direct inquiry', intro_call: 'Intro call booked' };
+        return { count: list.length, extra: '', body: list.map((l) => row(l.client, l.clientId, [srcLabel[l.source] || l.source, `${l.age} day${l.age === 1 ? '' : 's'} as a new lead`].filter(Boolean).join(' · '), l.age >= 3 ? chip('Follow up', '#f5b942') : '')).join('') || empty('No new leads.') };
     }
     if (key === 'leads') {
         const list = leadsWaiting({ ...base, roundStatusOf });

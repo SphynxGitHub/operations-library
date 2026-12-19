@@ -19,6 +19,7 @@ export function recordStatusChange(meta, from, to, at = new Date().toISOString()
     return entry;
 }
 
+const PRE_CLIENT = ['New Lead', 'Discovery'];
 export function computeStatusKpis(clients, now = new Date().toISOString(), { windowDays = 30 } = {}) {
     const list = (clients || []).filter((c) => c && c.meta && c.meta.status !== 'Partner');
     const current = {};
@@ -38,11 +39,11 @@ export function computeStatusKpis(clients, now = new Date().toISOString(), { win
             if (Date.parse(e.at) >= cutoff && e.from) changesInWindow++;
             const next = h[i + 1];
             if (next) (stays[e.to] = stays[e.to] || []).push(daysBetween(e.at, next.at));
-            if (e.to === 'Discovery' || e.from === 'Discovery') everDiscovery.add(c.id);
-            if (e.from === 'Discovery' && PAID_STATUSES.includes(e.to)) convertedFromDiscovery.add(c.id);
+            if (PRE_CLIENT.includes(e.to) || PRE_CLIENT.includes(e.from)) everDiscovery.add(c.id);
+            if (PRE_CLIENT.includes(e.from) && PAID_STATUSES.includes(e.to)) convertedFromDiscovery.add(c.id);
         });
         // a project still in Discovery today, with no history, still counts as having been in Discovery
-        if (c.meta.status === 'Discovery') everDiscovery.add(c.id);
+        if (PRE_CLIENT.includes(c.meta.status)) everDiscovery.add(c.id);
     });
 
     const averageDays = {};

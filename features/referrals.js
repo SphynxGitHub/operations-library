@@ -283,6 +283,11 @@ OL.createReferralLead = async function (messageId) {
     if (!lead.name) throw new Error("Enter the lead's name first.");
     const { data: prior0, error: prior0Err } = await db.from('gmail_messages').select('referral').eq('id', messageId).single();
     if (prior0Err) throw new Error('Could not read the email: ' + prior0Err.message);
+    // Tasks from a lead go to Anthony. Found on the Sphynx team list before anything is created, so a missing name stops cleanly.
+    const team = state.master?.sphynxTeam || [];
+    const anthony = team.find((x) => String(x.name || '').trim().toLowerCase() === 'anthony') || team.find((x) => String(x.name || '').trim().split(/\s+/)[0].toLowerCase() === 'anthony');
+    if (!anthony) throw new Error('Anthony is not on the Sphynx team list, so the lead tasks could not be assigned to him.');
+    const taskAssignee = anthony.name;
     const source = prior0?.referral?.source || 'referral';
     const brief = prior0?.referral?.brief || null;
     const company = prior0?.referral?.company || '';
@@ -309,7 +314,7 @@ OL.createReferralLead = async function (messageId) {
     let clientId = null;
     try {
         const priorId = priorClientId;
-        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: (brief?.company || company || lead.name), contact: lead.name, email: lead.email || '', status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
+        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: (brief?.company || company || lead.name), contact: lead.name, email: lead.email || '', status: 'New Lead', modules: ['checklist'], makeDrive: false, navigate: false });
         if (!clientId || !state.clients[clientId]) throw new Error('The project was not created.');
         const client = state.clients[clientId];
 
@@ -324,7 +329,7 @@ OL.createReferralLead = async function (messageId) {
         const due = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
         const now = new Date().toISOString();
         const mkTask = (title, draft, days) => ({
-            id: uid(), title, name: title, status: 'Pending Sphynx Action', assignee: 'Sphynx Task', dueDate: due(days),
+            id: uid(), title, name: title, status: 'Pending Sphynx Action', assignee: taskAssignee, dueDate: due(days),
             isClientTask: false, loggedHours: 0, timeLog: [], parentTaskId: null, createdBy: 'automation', createdAt: now, replyDraft: draft
         });
 
@@ -428,7 +433,7 @@ OL.createLeadsFromIntroCalls = async function () {
         const email = outside[0];
         const name = nameFromEvent(evt.title, email);
         try {
-            const clientId = await createNewClient({ name, contact: name, email, status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
+            const clientId = await createNewClient({ name, contact: name, email, status: 'New Lead', modules: ['checklist'], makeDrive: false, navigate: false });
             if (!clientId || !state.clients[clientId]) throw new Error('the project was not created');
             const client = state.clients[clientId];
             let mutErr = null;

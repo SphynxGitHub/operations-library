@@ -74,7 +74,7 @@ export function createLeadTask(client, kind, ctx, { dueInDays = 2, note } = {}) 
 }
 
 // Pre-client = still in the general holding stage.
-export const isPreClient = (client) => String(client?.meta?.status || '') === 'Discovery';
+export const isPreClient = (client) => ['New Lead', 'Discovery'].includes(String(client?.meta?.status || ''));
 
 // Every working round has been Declined and the project is still pre-client -> Former Prospect.
 // A project with no rounds, or any round that is not Declined (Drafting, Approved, On Hold, Complete), stays where it is.

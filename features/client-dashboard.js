@@ -37,7 +37,7 @@ export function renderClientDashboard() {
     // Partners can define their own pipeline stages instead of the fixed
     // Sphynx status list — stored on the partner's own client record so
     // it's scoped to that partner only. Falls back to the standard list.
-    const DEFAULT_PIPELINE_STATUSES = ['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
+    const DEFAULT_PIPELINE_STATUSES = ['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
     const partnerRecord = isPartnerViewer ? getActiveClient() : null;
     const pipelineStatuses = (partnerRecord?.meta?.pipelineStatuses?.length ? partnerRecord.meta.pipelineStatuses : DEFAULT_PIPELINE_STATUSES);
     // Custom statuses only apply to clients the partner created themselves.
@@ -348,7 +348,7 @@ const WIZARD_MODULES = [
     { id: 'how-to', label: 'How-To' }, { id: 'team', label: 'Team' },
 ];
 export function onboardNewClient() {
-    const statuses = ['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance'];
+    const statuses = ['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance'];
     const field = (label, inner) => `<div style="display:flex; flex-direction:column; gap:4px; margin-bottom:12px;"><label class="tiny muted" style="font-size:10px; font-weight:600;">${label}</label>${inner}</div>`;
     openModal(`
         <div class="modal-head"><div class="modal-title-text">New client</div><div class="spacer"></div>
@@ -834,7 +834,7 @@ export function openClientProfileModal(clientId) {
                         <div class="small" style="display:flex; align-items:center; gap:8px;">
                             Status:
                             <select class="modal-input tiny" style="width:auto; flex:1;" onchange="OL.updateClientStatus('${clientId}', this.value)">
-                                ${['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'].map(s => `
+                                ${['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'].map(s => `
                                     <option value="${s}" ${client.meta.status === s ? 'selected' : ''}>${s}</option>
                                 `).join('')}
                             </select>
@@ -1149,13 +1149,13 @@ export function setDashboardFilter(filterName) {
     window.renderClientDashboard();
 };
 
-const DEFAULT_PIPELINE_STATUSES = ['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
+const DEFAULT_PIPELINE_STATUSES = ['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
 
 // Pipeline KPIs (admins): where projects are now, how long they usually stay in each status, and how many that
 // started in Discovery became paying clients. Built from the status history logged on each project.
 export function openStatusKpis() {
     const k = computeStatusKpis(Object.values(state.clients || {}));
-    const order = ['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect'];
+    const order = ['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect'];
     const statuses = [...new Set([...order, ...Object.keys(k.current)])].filter((s) => k.current[s] || k.averageDays[s]);
     const rows = statuses.map((s) => `
         <tr><td style="padding:6px 8px;">${esc(s)}</td>
@@ -1234,7 +1234,7 @@ export function editPipelineStatuses() {
 
     const current = (partner.meta.pipelineStatuses && partner.meta.pipelineStatuses.length)
         ? partner.meta.pipelineStatuses
-        : ['Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
+        : ['New Lead', 'Discovery', 'White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
 
     const input = prompt("Edit your pipeline stages (comma-separated):", current.join(', '));
     if (input === null) return;

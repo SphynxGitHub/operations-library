@@ -10,6 +10,7 @@ import { isTaskClosed } from './work-status.js';
 export const MODULES = [
     { key: 'availability',   label: 'Availability',             icon: 'calendar-days', team: true  },
     { key: 'pending_review', label: 'Pending client review',    icon: 'send',          team: true  },
+    { key: 'new_leads',      label: 'New leads',                icon: 'user-round-plus', team: true },
     { key: 'leads',          label: 'Leads waiting on scoping', icon: 'user-plus',     team: true  },
     { key: 'follow_ups',     label: 'Client follow-ups due next 5 days', icon: 'bell',          team: false },
     { key: 'waiting_age',    label: 'Waiting on client by age', icon: 'hourglass',     team: true  },
@@ -18,7 +19,7 @@ export const MODULES = [
     { key: 'plans_expiring', label: 'Maintenance Expiring - 60 Days', icon: 'calendar-x',   team: false },
     { key: 'app_updates',    label: 'App updates',              icon: 'radar',         team: false },
 ];
-export const DEFAULT_ON = ['availability', 'pending_review', 'leads'];
+export const DEFAULT_ON = ['availability', 'pending_review', 'new_leads', 'leads'];
 export const TEAM_PRESET = MODULES.filter((m) => m.team).map((m) => m.key);
 
 const loaded = (clients) => (clients || []).filter((c) => c && c.projectData && !c._metaOnly);
@@ -109,13 +110,25 @@ export function readyNotSent({ clients, reviewedTaskIds, closedNames, today, min
     return out.sort((a, b) => b.age - a.age);
 }
 
+// ---- new leads: projects in the New Lead status (auto-detected or made with the lead button) ----------------------
+// age = days since the project entered New Lead (status history first, creation date as the fallback).
+export function newLeads({ clients, today }) {
+    const out = [];
+    loaded(clients).filter((c) => c.meta?.status === 'New Lead').forEach((c) => {
+        const hist = (c.meta.statusHistory || []).filter((e) => e && e.to === 'New Lead' && e.at).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        const since = hist[0]?.at || c.meta.createdDate || '';
+        out.push({ clientId: c.id, client: nameOf(c), source: c.meta.leadSource || '', age: since ? Math.max(0, daysBetween(dayOf(since), today)) : 0 });
+    });
+    return out.sort((a, b) => b.age - a.age);
+}
+
 // ---- leads waiting on scoping ------------------------------------------------------------------------------------
 // Pre-client projects (Discovery) with something owed. "us" = a lead task is open; "client" = the quote went out and the
 // sheet is in Drafting.
 export function leadsWaiting({ clients, closedNames, today, roundStatusOf }) {
     const names = closedList(closedNames);
     const out = [];
-    loaded(clients).filter((c) => c.meta?.status === 'Discovery').forEach((c) => {
+    loaded(clients).filter((c) => ['New Lead', 'Discovery'].includes(c.meta?.status)).forEach((c) => {
         const open = (c.projectData.clientTasks || []).filter((t) => t && t.leadTaskKind && !isTaskClosed(t, names));
         if (open.length) {
             const t = open.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0];
