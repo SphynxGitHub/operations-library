@@ -53,7 +53,9 @@ export function introResultHtml(client) {
     const cur = client.meta?.introResult;
     const opt = (o) => `<option value="${esc(o)}" ${cur?.outcome === o ? 'selected' : ''}>${esc(o)}</option>`;
     const when = cur?.recordedAt ? new Date(cur.recordedAt).toLocaleDateString() : '';
+    const qDone = client.projectData?.introQuestionnaire?.completedAt;
     return `<span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn tiny primary" onclick="OL.openIntroQuestionnaire('${id}')">${qDone ? 'Open intro call questionnaire' : 'Intro call questionnaire'}</button>
         <select id="ir-outcome-${id}" class="modal-input tiny" style="width:auto;" title="Intro call outcome">
             <option value="">Intro call outcome...</option>${INTRO_OUTCOMES.map(opt).join('')}
         </select>

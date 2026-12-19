@@ -1068,7 +1068,9 @@ function eventParts(evt) {
                             ${toolbarTail}
                         </div>` : '';
 
-    const info = `
+    const introBtn = (evt.linked_client_id && /intro(ductory)?\s+(call|meeting)|discovery call/i.test(evt.title || ''))
+        ? `<div style="margin:0 0 14px;"><button class="btn small primary" onclick="OL.openIntroQuestionnaire('${esc(String(evt.linked_client_id))}','${esc(String(evt.id))}')">Intro call questionnaire</button></div>` : '';
+    const info = `${introBtn}
                     <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px; background:rgba(0,0,0,0.15); padding:14px; border-radius:6px; border:1px solid var(--line);" class="tiny">
                         <div><strong class="muted">When:</strong> ${esc(startLabel)}${endLabel ? ` – ${esc(endLabel)}` : ''}</div>
                         <div>

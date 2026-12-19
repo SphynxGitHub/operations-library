@@ -20,6 +20,7 @@ import './features/client-home.js';
 import './features/type-migrate.js';
 import './features/referrals.js';
 import './features/intro-results.js';
+import './features/intro-questionnaire.js';
 import * as OLCredentials from './features/credentials.js';
 import * as OLDataManager from './features/data-manager.js';
 import * as OLScoping from './features/scoping.js';
