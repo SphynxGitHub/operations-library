@@ -219,9 +219,10 @@ OL.referralMount = function (m, container) {
     const r = m?.referral;
     if (!r || !r.status) {
         if (m && !m.is_sent && !/@sphynxautomation\.com/i.test(String(m.sender || '').replace(/arielle@sphynxautomation\.com/i, ''))) {
-            const b = document.createElement('div'); b.id = 'gmail-referral-card'; b.style.cssText = 'margin-bottom:10px;';
-            b.innerHTML = `<button class="btn tiny soft" onclick="OL.checkEmailForLead('${esc(m.id)}')">Check this email for a new lead</button>`;
+            const b = document.createElement('div'); b.id = 'gmail-referral-card'; b.style.cssText = 'margin-bottom:12px; padding:10px 12px; border:1px dashed var(--accent, #64c6a2); border-radius:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;';
+            b.innerHTML = `<span class="tiny" style="flex:1; min-width:200px;">Is this email a new lead or an introduction? Have the AI read it and prepare the project and reply drafts for your review.</span><button class="btn small primary" onclick="OL.checkEmailForLead('${esc(m.id)}')"><i data-lucide="user-plus" style="width:13px;height:13px;"></i> Check this email for a new lead</button>`;
             container.insertAdjacentElement('beforebegin', b);
+            try { window.lucide?.createIcons?.(); } catch (_) { /* icon only */ }
         }
         return;
     }

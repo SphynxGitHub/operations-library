@@ -19,6 +19,12 @@ export async function runAi(task, payload, ctx = {}, { force = false } = {}) {
     if (mode === 'off' && !force) return { ok: false, off: true, mode };
     try {
         const { data, error } = await db.functions.invoke('ol-ai', { body: { task, payload, mode: mode === 'shadow' ? 'shadow' : 'suggest', ctx } });
+        if (error && !data) {
+            // supabase-js hides the server's reply behind "non-2xx"; read it so the real reason is shown.
+            let detail = '';
+            try { const body = await error.context?.json?.(); detail = body?.message || body?.error || ''; } catch (_) { /* body unreadable */ }
+            return { ok: false, mode, error: detail ? `${error.message} (${detail})` : error.message };
+        }
         if (error || !data || data.error) return { ok: false, mode, error: data?.message || data?.error || error?.message || 'The AI could not answer.' };
         return { ok: true, mode, shadow: mode === 'shadow', result: data.result, runId: data.runId, secretsRemoved: Number(data.secretsRemoved) || 0 };
     } catch (e) { return { ok: false, mode, error: String(e?.message || e) }; }
