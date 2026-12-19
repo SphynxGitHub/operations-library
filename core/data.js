@@ -6,6 +6,7 @@ import { mirrorClientRequests } from './requests.js';
 import { isMaintenanceSheet } from './maintenance.js';
 import { realFetch, previewFetchGuard, isPreviewActive, notifyPreviewBlocked } from './preview.js';
 import { stampChangedResources } from './change-stamps.js';
+import { sweepArchivedFromFlowMap } from './archive-map-sync.js';
 import { BLOB_FIELDS, splitBlobs } from './resource-blobs.js';
 import { merge3 } from './merge3.js';
 import { stampNewTasks } from './task-creator.js';
@@ -249,6 +250,8 @@ function persistNow() {
     // checkPermission(); this function just performs the save.
     // Stamp resources/steps whose content changed (updatedAt / updatedBy) before the save is queued. See core/change-stamps.js.
     stampChangedResources();
+    // Archived project resources come off the flow map (core/archive-map-sync.js).
+    sweepArchivedFromFlowMap();
     if (window.saveTimeout) clearTimeout(window.saveTimeout);
     window.lastSyncHash = null;
     // Redraw the current page so the change shows everywhere right away

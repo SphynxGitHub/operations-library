@@ -86,6 +86,7 @@ export function buildModel(d) {
       (w.resourceIds || []).forEach((rid) => {
         const res = byId.get(String(rid));
         if (!res) { problems.push(`Workflow "${w.name || w.id}" lists resource ${rid}, which does not exist or was deleted.`); return; }
+        if (res.isArchived === true || res.archived === true) return;   // archived resources are not on the map (core/archive-map-sync.js removes them on save)
         placed.add(String(rid));
         routes.push({ key: `${w.id}|${res.id}`, wf: w, res, stage: st });
       });
