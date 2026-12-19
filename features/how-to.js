@@ -8,6 +8,7 @@
 
 import { state, esc, getActiveClient, persist } from '../core/data.js';
 import { evaluateCondition, renderConditionEditor } from '../core/field-schema.js';
+import { RESOURCE_STATUSES, RESOURCE_STATUS_COLORS } from '../core/resource-status.js';
 
 // ---- search ------------------------------------------------------------------------------------------------------------
 // Kept while the person moves around the app; matches every word typed against the name, summary, category and the text inside
@@ -24,7 +25,11 @@ function guideHaystack(ht) {
     return [ht.name, ht.summary, ht.category, ...plainText(ht.blocks)].filter(Boolean).join(' ').toLowerCase();
 }
 let howToFavsOnly = false;
-let howToStatus = '';   // Master Vault only: '' (all) or one of the guide statuses (internal | clients | partners | both). The Internal Only button sets it to 'internal'.
+let howToVisibility = '';   // Master Vault only: '' (all) or who can see the guide (internal | clients | partners | both). The Internal Only button sets it to 'internal'.
+let howToStatusFilter = '';  // Master Vault only: '' (all), one of RESOURCE_STATUSES, or 'none' (no status set)
+// A master guide's own status uses the same four as project resources (Pending, In Process, Built, In Review). Not set until someone picks one.
+const guideStatus = (ht) => (RESOURCE_STATUSES.includes(ht && ht.status) ? ht.status : '');
+const statusPill = (ht) => { const st = guideStatus(ht); return st ? `<span class="pill tiny soft" title="Guide status" style="font-size:8px; display:inline-flex; align-items:center; gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:${RESOURCE_STATUS_COLORS[st]};"></span>${esc(st)}</span>` : ''; };
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
 let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
 let howToShowArchived = false;   // archived guides are hidden from the library unless this is on
@@ -34,7 +39,10 @@ const guideCategory = (ht) => ht.category || 'General';
 function filterGuides(guides) {
     if (howToCategory) guides = guides.filter((ht) => guideCategory(ht) === howToCategory);
     if (howToSource) guides = guides.filter((ht) => (howToSource === 'local') === isLocalGuide(ht));
-    if (howToStatus && window.location.hash.startsWith('#/vault')) guides = guides.filter((ht) => guideAudience(ht) === howToStatus);
+    if (window.location.hash.startsWith('#/vault')) {
+        if (howToVisibility) guides = guides.filter((ht) => guideAudience(ht) === howToVisibility);
+        if (howToStatusFilter) guides = guides.filter((ht) => (howToStatusFilter === 'none' ? !guideStatus(ht) : guideStatus(ht) === howToStatusFilter));
+    }
     if (howToFavsOnly && typeof OL.guideFavSet === 'function') { const favs = OL.guideFavSet(true); guides = guides.filter((ht) => favs.has(String(ht.id))); }
     const words = howToQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return guides;
@@ -53,7 +61,7 @@ function howToResultsHtml(all, client, isVaultView) {
     all = listedGuides(all);
     if (!all.length) return '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>';
     const shown = filterGuides(all);
-    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly || howToStatus || howToShowArchived;
+    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly || howToVisibility || howToStatusFilter || howToShowArchived;
     const count = filtered ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} shown${howToQuery.trim() ? ` for "${esc(howToQuery.trim())}"` : ''}</div>` : '';
     if (!shown.length) return `${count}<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.6;">No guides match. Try fewer filters or different words.</div>`;
     return count + renderHowToGroupedByCategory(shown, client, isVaultView);
@@ -67,7 +75,7 @@ function currentHowToGuides() {
 }
 const rerunHowToSearch = () => searchHowTo(document.getElementById('howto-search')?.value ?? howToQuery);
 function paintHowToFilterBadge() {
-    const n = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0) + (howToStatus ? 1 : 0);
+    const n = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0) + (howToVisibility ? 1 : 0) + (howToStatusFilter ? 1 : 0);
     const b = document.getElementById('howto-filter-badge');
     if (b) { b.textContent = String(n); b.style.display = n ? '' : 'none'; }
 }
@@ -81,9 +89,13 @@ export function howToTogglePanel(name) {
 export function setHowToFilter(key, value) {
     if (key === 'category') howToCategory = String(value || '');
     else if (key === 'source') howToSource = ['master', 'local'].includes(value) ? value : '';
+    else if (key === 'visibility') {
+        if (value && !GUIDE_AUDIENCES[value]) throw new Error(`Unknown guide visibility: ${value}`);
+        howToVisibility = String(value || '');
+    }
     else if (key === 'status') {
-        if (value && !GUIDE_AUDIENCES[value]) throw new Error(`Unknown guide status: ${value}`);
-        howToStatus = String(value || '');
+        if (value && value !== 'none' && !RESOURCE_STATUSES.includes(value)) throw new Error(`Unknown guide status: ${value}`);
+        howToStatusFilter = String(value || '');
     }
     else if (key === 'archived') howToShowArchived = value === 'show';
     else throw new Error(`Unknown how-to filter: ${key}`);
@@ -91,7 +103,7 @@ export function setHowToFilter(key, value) {
     rerunHowToSearch();
 }
 export function clearHowToFilters() {
-    howToCategory = ''; howToSource = ''; howToStatus = '';
+    howToCategory = ''; howToSource = ''; howToVisibility = ''; howToStatusFilter = '';
     renderHowToLibrary();
 }
 export function setHowToLayout(mode) {
@@ -100,12 +112,12 @@ export function setHowToLayout(mode) {
     renderHowToLibrary();
 }
 export function setHowToGroup(mode) {
-    if (!['category', 'status', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
+    if (!['category', 'visibility', 'status', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
     howToGroup = mode;
     renderHowToLibrary();
 }
 export function setHowToInternalOnly(on) {
-    howToStatus = on ? 'internal' : '';
+    howToVisibility = on ? 'internal' : '';
     renderHowToLibrary();
 }
 export function setHowToFavsOnly(on) {
@@ -158,7 +170,7 @@ export function renderHowToLibrary() {
             <span class="tiny muted">${label}</span>
             <select id="${id}" class="modal-input tiny" style="width:100%;" onchange="${onchange}">${body}</select>
         </div>`;
-    const filterCount = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0) + (howToStatus ? 1 : 0);
+    const filterCount = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0) + (howToVisibility ? 1 : 0) + (howToStatusFilter ? 1 : 0);
     container.innerHTML = `
         <div class="lib-sticky-wrap">
         <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important; margin-bottom:0;">
@@ -169,7 +181,7 @@ export function renderHowToLibrary() {
             </div>
             
             <div class="header-actions" style="display: flex !important; gap: 10px !important; align-items: center; flex: none;">
-                ${isVaultView ? `<button type="button" id="howto-internal-btn" class="btn small soft" title="Show only guides that are Internal Only" onclick="OL.setHowToInternalOnly(${howToStatus !== 'internal'})" style="display:flex;align-items:center;gap:6px;${howToStatus === 'internal' ? quickOn : ''}"><i data-lucide="lock" style="width:14px;height:14px;"></i> Internal Only ${internalCount ? `<span class="pill tiny">${internalCount}</span>` : ''}</button>` : ''}
+                ${isVaultView ? `<button type="button" id="howto-internal-btn" class="btn small soft" title="Show only guides that are Internal Only" onclick="OL.setHowToInternalOnly(${howToVisibility !== 'internal'})" style="display:flex;align-items:center;gap:6px;${howToVisibility === 'internal' ? quickOn : ''}"><i data-lucide="lock" style="width:14px;height:14px;"></i> Internal Only ${internalCount ? `<span class="pill tiny">${internalCount}</span>` : ''}</button>` : ''}
                 <button type="button" id="howto-favs-btn" class="btn small soft" onclick="OL.setHowToFavsOnly(!${howToFavsOnly})" style="display:flex;align-items:center;gap:6px;${howToFavsOnly ? quickOn : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites ${favCount ? `<span class="pill tiny">${favCount}</span>` : ''}</button>
                 ${isVaultView && isAdmin ? `
                     <button class="btn primary" style="background: var(--accent) !important; color: black !important; font-weight: bold; display: flex; align-items: center; gap: 6px;" 
@@ -213,7 +225,8 @@ export function renderHowToLibrary() {
             <div id="howto-filters-panel" style="display:${howToPanel === 'filters' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                     ${sel('howto-filter-category', 'Category', `<option value="">All categories</option>${categories.map(c => `<option value="${esc(c)}" ${howToCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}`, "OL.setHowToFilter('category', this.value)")}
-                    ${isVaultView ? sel('howto-filter-status', 'Status', `<option value="">All statuses</option>${Object.keys(GUIDE_AUDIENCES).map(k => `<option value="${k}" ${howToStatus === k ? 'selected' : ''}>${GUIDE_AUDIENCES[k].label}</option>`).join('')}`, "OL.setHowToFilter('status', this.value)") : ''}
+                    ${isVaultView ? sel('howto-filter-visibility', 'Visibility', `<option value="">All visibility</option>${Object.keys(GUIDE_AUDIENCES).map(k => `<option value="${k}" ${howToVisibility === k ? 'selected' : ''}>${GUIDE_AUDIENCES[k].label}</option>`).join('')}`, "OL.setHowToFilter('visibility', this.value)") : ''}
+                    ${isVaultView ? sel('howto-filter-status', 'Status', `<option value="">All statuses</option>${RESOURCE_STATUSES.map(k => `<option value="${k}" ${howToStatusFilter === k ? 'selected' : ''}>${k}</option>`).join('')}<option value="none" ${howToStatusFilter === 'none' ? 'selected' : ''}>No status set</option>`, "OL.setHowToFilter('status', this.value)") : ''}
                     ${isVaultView ? '' : sel('howto-filter-source', 'Source', `<option value="">Master and local</option><option value="master" ${howToSource === 'master' ? 'selected' : ''}>Master guides</option><option value="local" ${howToSource === 'local' ? 'selected' : ''}>Local guides</option>`, "OL.setHowToFilter('source', this.value)")}
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -225,7 +238,7 @@ export function renderHowToLibrary() {
                 <div style="display:flex; gap:12px; flex-wrap:wrap;">
                     ${sel('howto-layout', 'Layout', `<option value="cards" ${OL.getViewMode('howto') !== 'list' ? 'selected' : ''}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option>`, "OL.setHowToLayout(this.value)")}
                     ${sel('howto-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
-                    ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option>${isVaultView ? `<option value="status" ${howToGroup === 'status' ? 'selected' : ''}>Status</option>` : ''}<option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
+                    ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option>${isVaultView ? `<option value="visibility" ${howToGroup === 'visibility' ? 'selected' : ''}>Visibility</option><option value="status" ${howToGroup === 'status' ? 'selected' : ''}>Status</option>` : ''}<option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
                 </div>
             </div>
         </div>
@@ -247,15 +260,18 @@ export function renderHowToLibrary() {
 function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const grouped = guides.reduce((acc, ht) => {
         const cat = howToGroup === 'none' ? 'All guides'
-            : (howToGroup === 'status' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
+            : (howToGroup === 'visibility' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
+            : (howToGroup === 'status' && isVaultView) ? (guideStatus(ht) || 'No status')
             : (ht.category || 'General');
         if (!acc[cat]) acc[cat] = [];
         acc[cat].push(ht);
         return acc;
     }, {});
 
-    const statusOrder = Object.values(GUIDE_AUDIENCES).map((a) => a.label);
+    const visibilityOrder = Object.values(GUIDE_AUDIENCES).map((a) => a.label);
+    const statusOrder = [...RESOURCE_STATUSES, 'No status'];
     const sortedCats = Object.keys(grouped).sort((a, b) => {
+        if (howToGroup === 'visibility' && isVaultView) return visibilityOrder.indexOf(a) - visibilityOrder.indexOf(b);
         if (howToGroup === 'status' && isVaultView) return statusOrder.indexOf(a) - statusOrder.indexOf(b);
         if (a === 'General') return 1;
         if (b === 'General') return -1;
@@ -297,7 +313,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                                         <div style="font-weight:600;font-size:13px;">${esc(ht.name||'Untitled Guide')}</div>
                                         ${ht.summary ? `<div style="font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ht.summary)}</div>` : ''}
                                     </div>
-                                    ${isVaultView && !String(ht.id).includes('local') ? guideScopePill(ht) : ''}
+                                    ${isVaultView && !String(ht.id).includes('local') ? statusPill(ht) + guideScopePill(ht) : ''}
                                     <span class="pill tiny ${String(ht.id).includes('local') ? 'soft' : 'vault'}" style="font-size:8px;">
                                         ${String(ht.id).includes('local') ? 'LOCAL' : 'MASTER'}
                                     </span>
@@ -489,6 +505,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
                     </span>
 
                     ${ht.isArchived ? '<span class="pill tiny danger" style="font-size: 8px;">ARCHIVED</span>' : ''}
+                    ${isVaultView && isMaster ? statusPill(ht) : ''}
                     ${!isClientView && isMaster ? guideScopePill(ht) : ''}
                 </div>
                 <p class="small muted" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; font-size: 11px;">
@@ -565,7 +582,10 @@ export function openGuideEditor(htId, draftObj = null) {
                 <div style="flex:1;"></div>
 
                 ${!isLocal && !String(ht.id).startsWith('draft') && (isAdmin || state.adminMode === true || state.teamMemberMode === true)
-                    ? guideScopePill(ht) : ''}
+                    ? `<select class="fvi-input" title="Guide status" style="width:auto; padding:4px 8px; font-size:11px;" onchange="OL.handleHowToSave('${ht.id}', 'status', this.value)">
+                           <option value="" ${guideStatus(ht) ? '' : 'selected'}>No status</option>
+                           ${RESOURCE_STATUSES.map((st) => `<option value="${st}" ${guideStatus(ht) === st ? 'selected' : ''}>${st}</option>`).join('')}
+                       </select>` + guideScopePill(ht) : ''}
 
                 ${canEdit && !String(ht.id).startsWith('draft') ? `
                     ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:9px;">ARCHIVED</span>' : ''}
