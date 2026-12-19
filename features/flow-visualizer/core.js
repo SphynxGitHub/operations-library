@@ -912,9 +912,9 @@ export function renderVisualizer() {
 
   const client    = getActiveClient();
   const data      = OL.getCurrentProjectData();
-  const stages    = data.stages || [];
+  const stages    = OL.fvMapStages ? OL.fvMapStages(data) : (data.stages || []);   // only the stages of the map being shown
   if (typeof OL.fvWrapCardBuilder === 'function') OL.fvWrapCardBuilder();
-  const resources = (data.resources || []).filter(r => !r.isDeleted && !r.isLocked);
+  const resources = (data.resources || []).filter(r => !r.isDeleted && !r.isLocked && (!OL.fvResourceOnMap || OL.fvResourceOnMap(r, data)));
   if (typeof OL.fvBuildVersionLabels === 'function') OL.fvBuildVersionLabels(resources);   // person tags on version cards
 
   if (!OL._fv) OL._fv = {
@@ -1065,6 +1065,7 @@ export function renderVisualizer() {
         </button>
 
         ${OL._fv.onlyRes ? `<button class="fv-toggle-btn on" title="Back to the whole map" onclick="OL._fv.onlyRes=''; OL.renderVisualizer();"><i data-lucide="x"></i><span>Only: ${esc(String(((OL.getCurrentProjectData && OL.getCurrentProjectData().resources) || []).find(r => String(r.id) === String(OL._fv.onlyRes))?.name || 'this Zap').slice(0, 30))}</span></button>` : ''}
+        ${OL.fvMapPickerHtml ? OL.fvMapPickerHtml() : ''}
         <!-- Stage filter -->
         <select id="fv-stage-filter" class="fv-select"
                 onchange="OL._fv.stageFilter = this.value; try{localStorage.setItem('fv_stage_filter_${client ? esc(client.id) : ''}', this.value)}catch(e){} OL.renderVisualizer();">
@@ -2528,7 +2529,7 @@ function fvFirstHome(res, workflows) {
 function fvRenderOverview(canvas, svg, resources) {
   OL._fvRenderOverview = fvRenderOverview;
   const data = OL.getCurrentProjectData();
-  const stages = data.stages || []; const wfs = (OL.getWorkflows() || []);
+  const stages = OL.fvMapStages ? OL.fvMapStages(data) : (data.stages || []); const wfs = (OL.fvMapWorkflows ? OL.fvMapWorkflows(data) : (OL.getWorkflows() || []));
   const byId = new Map((resources || []).map(r => [String(r.id), r]));
   const TYPE_ORDER = ['Zap', 'Event', 'Form', 'Email', 'Email Template', 'Spreadsheet', 'Workflow'];
   const counts = (wf) => {
@@ -2741,8 +2742,8 @@ export function _fvRenderSteps(resources) {
   const canvas    = document.getElementById('fv-content');
   const svg       = document.getElementById('fv-svg-layer');
   const data      = OL.getCurrentProjectData();
-  const stages    = data.stages || [];
-  const wfAll     = OL.getWorkflows() || [];
+  const stages    = OL.fvMapStages ? OL.fvMapStages(data) : (data.stages || []);
+  const wfAll     = OL.fvMapWorkflows ? OL.fvMapWorkflows(data) : (OL.getWorkflows() || []);
   const STEP_GAP  = 28;
   const LANE_GAP  = 60;   // imported Zaps: room between stacked cards for the arrow and the branch / filter label pill that sits on it
   const DRAFT_GAP = 56;   // processes made in Frame-out get more room between cards, so the arrows and the Yes / No words fit
@@ -5445,7 +5446,7 @@ export function _fvBuildListShell(stages, resources) {
     window._fvMergeSkip = new Map();
     const filter = OL._fv.stageFilter;
     const globalIds = new Set(resources.filter(r => r.isGlobal).map(r => String(r.id)));
-    const workflows = OL.getWorkflows() || [];
+    const workflows = OL.fvMapWorkflows ? OL.fvMapWorkflows() : (OL.getWorkflows() || []);
 
     const displayStages = [...stages];
 

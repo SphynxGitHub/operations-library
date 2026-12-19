@@ -460,14 +460,21 @@ OL.openResourcePlaceMenu = function(ev, resId) {
     const res = (data.resources || []).find(r => String(r.id) === String(resId));
     if (!res) throw new Error(`Resource ${resId} was not found in this project.`);
     if (typeof OL.getPlacements !== 'function' || typeof OL.setResourcePlacements !== 'function') throw new Error('The flow map placement tools are not loaded yet.');
-    const stages = data.stages || [], wfs = data.workflows || [];
+    const wfs = data.workflows || [];
+    // stages grouped by map (in the order the maps are listed), keeping each map's own stage order
+    const mapOrder = typeof OL.fvMaps === 'function' ? OL.fvMaps(data).map(m => m.id) : [];
+    const mapIdx = st => Math.max(0, mapOrder.indexOf(typeof OL.fvStageMapId === 'function' ? OL.fvStageMapId(st, data) : ''));
+    const stages = [...(data.stages || [])].map((st, i) => ({ st, i })).sort((a, b) => mapIdx(a.st) - mapIdx(b.st) || a.i - b.i).map(x => x.st);
     const here = OL.getPlacements(res);
     const inWf = new Set(here.map(p => String(p.workflowId || '')).filter(Boolean));
     const stageOnly = here.find(p => !p.workflowId && p.stageId);
     const row = (label, on, js, indent) => `<div class="res-place-row" data-label="${esc(String(label).toLowerCase())}" data-stage="${indent ? '' : '1'}" style="display:flex;align-items:center;gap:8px;padding:5px 12px 5px ${indent ? 26 : 12}px;cursor:pointer;font-size:12px;${on ? 'color:var(--accent);font-weight:600;' : ''}" onmouseover="this.style.background='var(--panel-soft)'" onmouseout="this.style.background=''" onclick="${js}"><span style="width:12px;display:inline-flex;">${on ? rIcon('check', 12) : ''}</span>${esc(label)}</div>`;
+    const manyMaps = typeof OL.fvHasManyMaps === 'function' && OL.fvHasManyMaps(data);
+    const mapHead = (st) => manyMaps ? `<div class="tiny muted" style="padding:4px 12px 0;font-weight:700;text-transform:uppercase;letter-spacing:.04em;">${esc((OL.fvMaps(data).find(m => m.id === OL.fvStageMapId(st, data)) || {}).name || '')}</div>` : '';
     const stageBlocks = stages.map(st => {
         const list = wfs.filter(w => String(w.stageId) === String(st.id));
         return `<div data-place-group style="padding:6px 0 2px;border-top:1px solid var(--line);">
+            ${mapHead(st)}
             ${row(st.name || 'Stage', !!(stageOnly && String(stageOnly.stageId) === String(st.id)), `OL.placeResourceFromCard('${esc(res.id)}','stage','${esc(st.id)}')`, false)}
             ${list.map(w => row(w.name || 'Workflow', inWf.has(String(w.id)), `OL.placeResourceFromCard('${esc(res.id)}','wf','${esc(w.id)}')`, true)).join('')}
         </div>`;

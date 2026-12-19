@@ -63,6 +63,7 @@ function stageBlock(s, si, n, wfs) {
         <span style="width:22px;height:22px;border-radius:6px;background:#3dd9c5;color:#06201c;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${si + 1}</span>
         <input style="${INPUT}font-weight:700;" value="${esc(s.name || '')}" placeholder="Stage name" onchange="OL.ssmRenameStage('${sid}', this.value)" onkeydown="if(event.key==='Enter')this.blur()">
         <span class="tiny muted" style="white-space:nowrap;">${wfs.length} workflow${wfs.length === 1 ? '' : 's'}</span>
+        ${(OL().fvMaps && OL().fvMaps(pd()).length > 1) ? `<select title="Move this stage, with its workflows, to another map" style="max-width:130px;font-size:11px;padding:3px 4px;border:1px solid var(--panel-border);border-radius:6px;background:var(--panel);color:inherit;" onchange="OL.ssmMoveStageToMap('${sid}', this.value)">${OL().fvMaps(pd()).map((m) => `<option value="${esc(m.id)}" ${m.id === OL().fvStageMapId(s, pd()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : ''}
         <button type="button" style="${BTN}" title="Move up" ${si === 0 ? 'disabled' : ''} onclick="OL.ssmMoveStage('${sid}',-1)">${ICON('chevron-up')}</button>
         <button type="button" style="${BTN}" title="Move down" ${si === n - 1 ? 'disabled' : ''} onclick="OL.ssmMoveStage('${sid}',1)">${ICON('chevron-down')}</button>
         <button type="button" style="${BTN}color:#ef4444;" title="Delete stage" onclick="OL.ssmDeleteStage('${sid}')">${ICON('trash-2')}</button>
@@ -74,11 +75,14 @@ function stageBlock(s, si, n, wfs) {
 
 function body() {
   const data = pd();
-  const stages = data.stages || [];
+  const stages = OL().fvMapStages ? OL().fvMapStages(data) : (data.stages || []);
   const wfs = data.workflows || [];
   const ids = stageIds();
+  const maps = OL().fvMaps ? OL().fvMaps(data) : [];
+  const mapName = maps.length > 1 ? (maps.find((m) => m.id === OL().fvActiveMapId(data)) || {}).name : '';
   const orphans = wfs.filter((w) => !ids.has(String(w.stageId)));
   return `
+    ${mapName ? `<p style="margin:0 0 6px;font-weight:700;">Map: ${esc(mapName)} <span class="tiny muted" style="font-weight:400;">(switch maps on the flow map toolbar)</span></p>` : ''}
     <p class="tiny muted" style="margin-top:0;">Drag the handle to re-arrange. Drop a workflow on another stage to move it there. The map follows this order.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;align-items:start;">
       ${stages.map((s, si) => stageBlock(s, si, stages.length, wfs.filter((w) => String(w.stageId) === String(s.id)))).join('')}
@@ -119,7 +123,9 @@ function renameWf(id, name) {
 function addStage() {
   const el = document.getElementById('ssm-newstage'); const name = el && el.value.trim(); if (!name) return;
   const d = pd(); if (!d.stages) d.stages = [];
-  d.stages.push({ id: `stage-${Date.now()}`, name, width: 400 });
+  const st = { id: `stage-${Date.now()}`, name, width: 400 };
+  if (OL().fvHasManyMaps && OL().fvHasManyMaps(d)) st.mapId = OL().fvActiveMapId(d);   // a new stage lands on the map being shown
+  d.stages.push(st);
   save();
 }
 function addWf(stageId) {
@@ -129,8 +135,13 @@ function addWf(stageId) {
   save();
 }
 function moveStage(id, delta) {
-  const st = pd().stages || []; const i = st.findIndex((s) => String(s.id) === String(id)); const j = i + delta;
-  if (i < 0 || j < 0 || j >= st.length) return;
+  const st = pd().stages || []; const i = st.findIndex((s) => String(s.id) === String(id));
+  if (i < 0) return;
+  // step over stages of other maps: swap with the next stage on the same map
+  const sameMap = (a, b) => !OL().fvStageMapId || OL().fvStageMapId(a, pd()) === OL().fvStageMapId(b, pd());
+  let j = i + delta;
+  while (j >= 0 && j < st.length && !sameMap(st[i], st[j])) j += delta;
+  if (j < 0 || j >= st.length) return;
   const [m] = st.splice(i, 1); st.splice(j, 0, m); save();
 }
 
@@ -200,5 +211,6 @@ window.OL = window.OL || {};
 Object.assign(window.OL, {
   openStageManager, ssmRenameStage: renameStage, ssmRenameWf: renameWf, ssmAddStage: addStage, ssmAddWf: addWf,
   ssmMoveStage: moveStage, ssmMoveWf: moveWf, ssmDeleteStage: delStage, ssmDeleteWf: delWf,
+  ssmMoveStageToMap: (stageId, mapId) => { OL().fvMoveStageToMap(stageId, mapId); render(); },
   ssmDragStart: dragStart, ssmDragEnd: dragEnd, ssmDragOver: dragOver, ssmDragLeave: dragLeave, ssmDrop: drop,
 });
