@@ -698,6 +698,15 @@ OL.loadGmailFeed = async function() {
     state.master.communications.threads = (data || []).filter(m => isInBusinessScope(m.linked_client_id));
 
     await OL.autoLinkGmailMessagesToTasks();
+
+    // Sent-email automations run here so they fire whenever the feed refreshes. A failure must be visible, not swallowed.
+    if (typeof OL.runSentEmailAutomations === 'function') {
+        try { await OL.runSentEmailAutomations(); }
+        catch (e) {
+            console.error(e);
+            if (typeof OL.showToast === 'function') OL.showToast(e.message || String(e));
+        }
+    }
     return true;
 };
 

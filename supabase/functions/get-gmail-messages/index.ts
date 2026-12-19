@@ -749,6 +749,8 @@ serve(async (req) => {
           date: parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null,
           participants: Array.from(participantEmails),
           linked_client_id: primaryLinkedClientId,
+          // Gmail's own SENT label: drives the "email sent" automation trigger.
+          is_sent: (detail.labelIds || []).includes("SENT"),
           ...(isDailyDigest ? { archived: true, link_locked: true } : {}),
           attachments
         });

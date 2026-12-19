@@ -28,7 +28,7 @@
 // with this trigger (including ones installed by installStarterRequestSops)
 // is now dead — it will never match again. See BUILD_NOTES.
 
-import { esc, uid, state, updateAndSync, persist } from '../../core/data.js';
+import { esc, uid, state, updateAndSync, persist, db } from '../../core/data.js';
 import { SHEET_STATUSES, getRequestTypes, listNewActivations } from '../../core/requests.js';
 import { commitActivationPlan, recordAskTemplateOverrides, DEFAULT_ASK_TEMPLATES } from '../../core/activation.js';
 import './meeting-summary.js';   // registers the meeting summary email feature
@@ -59,6 +59,12 @@ const REQUEST_ACTIVATED_FIELDS = [
     { key: 'round', label: 'Round' }
 ];
 
+const EMAIL_SENT_FIELDS = [
+    { key: 'emailSubject', label: 'Email Subject' },
+    { key: 'emailBody', label: 'Email Body' },
+    { key: 'emailTo', label: 'Sent To (To / Cc)' }
+];
+
 const CALENDAR_EVENT_FIELDS = [
     { key: 'eventTitle', label: 'Event Title' }
 ];
@@ -68,6 +74,7 @@ OL.getAutomationConditionFields = function(trigger) {
     if (trigger === 'scoping_sheet_status_change') return SHEET_STATUS_FIELDS;
     if (trigger === 'scoping_status_change') return SCOPING_STATUS_FIELDS;
     if (trigger === 'calendar_event_synced') return CALENDAR_EVENT_FIELDS;
+    if (trigger === 'email_sent') return EMAIL_SENT_FIELDS;
     return TASK_STATUS_FIELDS;
 };
 
@@ -112,8 +119,9 @@ OL.onAutomationConditionFieldChange = function(selectEl) {
 // ---- ENGINE: called from the hook points in tasks.js / scoping.js ----
 // IMPORTANT: this must be called from *inside* an updateAndSync mutationFn
 // so any tasks it creates are captured in the same dirty/persist cycle.
-OL.runAutomationRules = function(triggerType, ctx) {
+OL.runAutomationRules = function(triggerType, ctx, opts = {}) {
     const rules = (state.master.automationRules || []).filter(r => r.enabled && r.trigger === triggerType);
+    const failures = [];
 
     rules.forEach(rule => {
         const conditions = rule.conditions || [];
@@ -123,6 +131,10 @@ OL.runAutomationRules = function(triggerType, ctx) {
             const expected = String(c.value ?? '');
             if (c.op === 'not_equals') return actualStr !== expected;
             if (c.op === 'contains') return actualStr.toLowerCase().includes(expected.toLowerCase());
+            if (c.op === 'contains_any') {
+                const words = expected.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
+                return words.some(w => actualStr.toLowerCase().includes(w));
+            }
             return actualStr === expected;
         });
 
@@ -131,9 +143,12 @@ OL.runAutomationRules = function(triggerType, ctx) {
                 OL.executeAutomationAction(rule, ctx);
             } catch (e) {
                 console.error(`🤖 Automation "${rule.name}" failed to run:`, e);
+                failures.push(`"${rule.name}": ${e.message || e}`);
             }
         }
     });
+    // Callers that must not report false success (the sent-email runner) ask for failures to be thrown.
+    if (opts.throwOnError && failures.length) throw new Error('Automation failed: ' + failures.join('; '));
 };
 
 OL.executeAutomationAction = function(rule, ctx) {
@@ -201,6 +216,8 @@ OL.executeAutomationAction = function(rule, ctx) {
         .replace(/\{taskTitle\}/g, ctx.title || '')
         .replace(/\{clientName\}/g, client.meta?.name || '')
         .replace(/\{eventTitle\}/g, ctx.eventTitle || '')
+        .replace(/\{emailSubject\}/g, ctx.emailSubject || '')
+        .replace(/\{recipient\}/g, ctx.emailTo || '')
         .replace(/\{sheetStatus\}/g, ctx.sheetStatus || '')
         .replace(/\{requestTitle\}/g, ctx.requestTitle || '');
 
@@ -420,7 +437,7 @@ OL.renderAutomationBuilder = function() {
                             <strong style="font-size:13px;">${esc(rule.name || 'Untitled Rule')}</strong>
                         </div>
                         <div class="tiny muted" style="margin-top:4px;">
-                            When <b>${rule.trigger === 'scoping_request_activated' ? 'a request becomes active (retired — no longer fires)' : rule.trigger === 'scoping_sheet_status_change' ? 'the scoping sheet status changes' : (rule.trigger === 'scoping_status_change' ? 'a scoping item changes' : (rule.trigger === 'calendar_event_synced' ? 'a calendar event syncs' : 'a task status changes'))}</b>
+                            When <b>${rule.trigger === 'scoping_request_activated' ? 'a request becomes active (retired — no longer fires)' : rule.trigger === 'scoping_sheet_status_change' ? 'the scoping sheet status changes' : (rule.trigger === 'scoping_status_change' ? 'a scoping item changes' : (rule.trigger === 'calendar_event_synced' ? 'a calendar event syncs' : (rule.trigger === 'email_sent' ? 'an email you sent is linked to this project' : 'a task status changes')))}</b>
                             ${(rule.conditions || []).length ? ' and ' + rule.conditions.map(c => `<code>${esc(c.field)} ${c.op === 'not_equals' ? '≠' : (c.op === 'contains' ? 'contains' : '=')} ${esc(c.value)}</code>`).join(' and ') : ''}
                             → ${rule.action?.type === 'apply_blueprint'
                                 ? `apply blueprint <code>${esc((state.master.taskBlueprints || []).find(b => b.id === rule.action.blueprintId)?.title || '(deleted blueprint)')}</code>`
@@ -455,12 +472,13 @@ OL.openAutomationRuleModal = function(ruleId) {
     ).join('');
 
     const conditionRowHtml = (c = { field: '', op: 'equals', value: '' }, idx) => `
-        <div class="automation-condition-row" data-idx="${idx}" style="display:grid; grid-template-columns: 1fr 90px 1fr auto; gap:6px; margin-bottom:6px; align-items:center;">
+        <div class="automation-condition-row" data-idx="${idx}" style="display:grid; grid-template-columns: 1fr 190px 1fr auto; gap:6px; margin-bottom:6px; align-items:center;">
             <select class="modal-input tiny cond-field" onchange="OL.onAutomationConditionFieldChange(this)">${fieldOptions(c.field, trigger)}</select>
             <select class="modal-input tiny cond-op">
                 <option value="equals" ${(!c.op || c.op === 'equals') ? 'selected' : ''}>is</option>
                 <option value="not_equals" ${c.op === 'not_equals' ? 'selected' : ''}>is not</option>
                 <option value="contains" ${c.op === 'contains' ? 'selected' : ''}>contains</option>
+                <option value="contains_any" ${c.op === 'contains_any' ? 'selected' : ''}>contains any of (comma separated)</option>
             </select>
             <span class="cond-value-cell">${OL.renderAutomationConditionValueControl(c.field, c.value)}</span>
             <button type="button" class="btn tiny soft" onclick="this.closest('.automation-condition-row').remove()">✕</button>
@@ -484,6 +502,7 @@ OL.openAutomationRuleModal = function(ruleId) {
                 <option value="scoping_sheet_status_change" ${trigger === 'scoping_sheet_status_change' ? 'selected' : ''}>Scoping sheet status changes</option>
                 <option value="scoping_request_activated" disabled ${trigger === 'scoping_request_activated' ? 'selected' : ''}>A request becomes active — retired, no longer fires</option>
                 <option value="calendar_event_synced" ${trigger === 'calendar_event_synced' ? 'selected' : ''}>Calendar event syncs</option>
+                <option value="email_sent" ${trigger === 'email_sent' ? 'selected' : ''}>Email sent (matched to a project)</option>
             </select>
 
             <label class="modal-section-label">Conditions (all must match)</label>
@@ -777,3 +796,67 @@ Object.assign(window.OL, {
     openAssigneeDefaults: OL.openAssigneeDefaults,
     saveAssigneeDefaults: OL.saveAssigneeDefaults
 });
+
+
+// ---- SENT EMAIL TRIGGER ----------------------------------------------------
+// Runs the 'email_sent' rules once for each email YOU sent (Gmail SENT label)
+// that has been matched to a project. The sync (get-gmail-messages) stores
+// is_sent; this claims each pending message atomically (automations_run_at)
+// so two open tabs or two people never fire the same email twice. Only mail
+// from the last 7 days is considered, and every message found is claimed even
+// when no rule exists, so a rule created later never replays old mail.
+// Throws on any failure; a message whose project could not be loaded is
+// released so the next run retries it.
+OL.runSentEmailAutomations = async function() {
+    const since = new Date(Date.now() - 7 * 86400000).toISOString();
+    const { data: pending, error: pendErr } = await db.from('gmail_messages')
+        .select('id')
+        .eq('is_sent', true).is('automations_run_at', null)
+        .not('linked_client_id', 'is', null)
+        .gte('date', since)
+        .limit(50);
+    if (pendErr) throw new Error('Could not check sent emails for automations: ' + pendErr.message);
+    if (!pending?.length) return 0;
+
+    const { data: claimed, error: claimErr } = await db.from('gmail_messages')
+        .update({ automations_run_at: new Date().toISOString() })
+        .in('id', pending.map(p => p.id)).is('automations_run_at', null)
+        .select('id, subject, body, snippet, recipient_to, recipient_cc, linked_client_id');
+    if (claimErr) throw new Error('Could not claim sent emails for automations: ' + claimErr.message);
+    if (!claimed?.length) return 0;
+
+    const hasRules = (state.master?.automationRules || []).some(r => r.enabled && r.trigger === 'email_sent');
+    if (!hasRules) return 0;
+
+    const errors = [];
+    let fired = 0;
+    for (const m of claimed) {
+        try {
+            const client = await OL.loadFullClient(m.linked_client_id);
+            if (!client || client._metaOnly) throw new Error('project could not be loaded');
+            let ruleError = null;
+            await updateAndSync(() => {
+                try {
+                    OL.runAutomationRules('email_sent', {
+                        client,
+                        emailSubject: m.subject || '',
+                        emailBody: m.body || m.snippet || '',
+                        emailTo: [m.recipient_to, m.recipient_cc].filter(Boolean).join(', '),
+                        title: m.subject || '',
+                        resourceName: m.subject || ''
+                    }, { throwOnError: true });
+                } catch (e) { ruleError = e; }
+            }, client.id);
+            if (ruleError) throw ruleError;
+            fired++;
+        } catch (e) {
+            errors.push(`${m.subject || m.id}: ${e.message || e}`);
+            // Nothing ran for this message, so release it for the next attempt.
+            if (/could not be loaded/.test(String(e.message))) {
+                await db.from('gmail_messages').update({ automations_run_at: null }).eq('id', m.id);
+            }
+        }
+    }
+    if (errors.length) throw new Error('Sent-email automations: ' + errors.join(' | '));
+    return fired;
+};
