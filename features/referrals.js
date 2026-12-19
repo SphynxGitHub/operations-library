@@ -145,6 +145,12 @@ async function detectLead(m, text, { force = false, clientId = null } = {}) {
 
 // Manual check from the open email: works on old emails (stored before the scan existed) and with the AI feature off.
 OL.checkEmailForLead = async function (messageId) {
+    const btn = document.querySelector('#gmail-referral-card button');
+    if (btn) { if (btn.disabled) return; btn.disabled = true; btn.textContent = 'Checking... (about 10 seconds)'; }
+    try { await checkEmailForLeadInner(messageId); }
+    catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Check this email for a new lead'; } if (typeof OL.showToast === 'function') OL.showToast(e.message || String(e)); throw e; }
+};
+async function checkEmailForLeadInner(messageId) {
     const { data: m, error } = await db.from('gmail_messages').select('id, thread_id, sender, recipient_to, recipient_cc, subject, body, snippet, linked_client_id').eq('id', messageId).single();
     if (error) throw new Error('Could not read the email: ' + error.message);
     const det = await detectLead(m, String(m.body || m.snippet || ''), { force: true, clientId: m.linked_client_id });
@@ -158,7 +164,7 @@ OL.checkEmailForLead = async function (messageId) {
     const { error: saveErr } = await db.from('gmail_messages').update({ ...stamp, referral: det.referral }).eq('id', messageId);
     if (saveErr) throw new Error('Could not save the result: ' + saveErr.message);
     OL.openGmailMessageModal(messageId);
-};
+}
 
 // Checks each new incoming email once. Returns how many introductions were found. Throws on any failure.
 OL.scanReferralEmails = async function () {
