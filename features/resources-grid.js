@@ -464,21 +464,23 @@ OL.openResourcePlaceMenu = function(ev, resId) {
     const here = OL.getPlacements(res);
     const inWf = new Set(here.map(p => String(p.workflowId || '')).filter(Boolean));
     const stageOnly = here.find(p => !p.workflowId && p.stageId);
-    const row = (label, on, js, indent) => `<div class="res-place-row" style="display:flex;align-items:center;gap:8px;padding:5px 12px 5px ${indent ? 26 : 12}px;cursor:pointer;font-size:12px;${on ? 'color:var(--accent);font-weight:600;' : ''}" onmouseover="this.style.background='var(--panel-soft)'" onmouseout="this.style.background=''" onclick="${js}"><span style="width:12px;display:inline-flex;">${on ? rIcon('check', 12) : ''}</span>${esc(label)}</div>`;
+    const row = (label, on, js, indent) => `<div class="res-place-row" data-label="${esc(String(label).toLowerCase())}" data-stage="${indent ? '' : '1'}" style="display:flex;align-items:center;gap:8px;padding:5px 12px 5px ${indent ? 26 : 12}px;cursor:pointer;font-size:12px;${on ? 'color:var(--accent);font-weight:600;' : ''}" onmouseover="this.style.background='var(--panel-soft)'" onmouseout="this.style.background=''" onclick="${js}"><span style="width:12px;display:inline-flex;">${on ? rIcon('check', 12) : ''}</span>${esc(label)}</div>`;
     const stageBlocks = stages.map(st => {
         const list = wfs.filter(w => String(w.stageId) === String(st.id));
-        return `<div style="padding:6px 0 2px;border-top:1px solid var(--line);">
+        return `<div data-place-group style="padding:6px 0 2px;border-top:1px solid var(--line);">
             ${row(st.name || 'Stage', !!(stageOnly && String(stageOnly.stageId) === String(st.id)), `OL.placeResourceFromCard('${esc(res.id)}','stage','${esc(st.id)}')`, false)}
             ${list.map(w => row(w.name || 'Workflow', inWf.has(String(w.id)), `OL.placeResourceFromCard('${esc(res.id)}','wf','${esc(w.id)}')`, true)).join('')}
         </div>`;
     });
     const loose = wfs.filter(w => !stages.some(st => String(st.id) === String(w.stageId)));
-    if (loose.length) stageBlocks.push(`<div style="padding:6px 0 2px;border-top:1px solid var(--line);"><div class="tiny muted" style="padding:2px 12px;">No stage</div>${loose.map(w => row(w.name || 'Workflow', inWf.has(String(w.id)), `OL.placeResourceFromCard('${esc(res.id)}','wf','${esc(w.id)}')`, true)).join('')}</div>`);
+    if (loose.length) stageBlocks.push(`<div data-place-group style="padding:6px 0 2px;border-top:1px solid var(--line);"><div class="tiny muted" style="padding:2px 12px;">No stage</div>${loose.map(w => row(w.name || 'Workflow', inWf.has(String(w.id)), `OL.placeResourceFromCard('${esc(res.id)}','wf','${esc(w.id)}')`, true)).join('')}</div>`);
     const menu = document.createElement('div');
     menu.id = 'res-place-menu';
     menu.style.cssText = 'position:fixed;z-index:100000;min-width:240px;max-width:340px;max-height:min(420px,70vh);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:4px 0;';
-    menu.innerHTML = `<div class="tiny muted" style="padding:6px 12px;">Place "${esc(res.name)}" on the map</div>
+    menu.innerHTML = `<div class="tiny muted" style="padding:6px 12px 2px;">Place "${esc(res.name)}" on the map</div>
+        <div style="padding:4px 10px 6px;position:sticky;top:0;background:var(--panel);z-index:1;"><input id="res-place-search" type="text" autocomplete="off" placeholder="Search stages and workflows..." style="width:100%;box-sizing:border-box;font-size:12px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel-soft);color:inherit;" oninput="OL.filterResourcePlaceMenu(this.value)"></div>
         ${stageBlocks.join('') || '<div class="tiny muted" style="padding:8px 12px;">This project has no stages or workflows yet. Add them on the flow map first.</div>'}
+        <div id="res-place-none" class="tiny muted" style="display:none;padding:8px 12px;">No stage or workflow matches.</div>
         ${here.length ? `<div style="padding:4px 0;border-top:1px solid var(--line);">${row('Take off the map', false, `OL.placeResourceFromCard('${esc(res.id)}','none','')`, false)}</div>` : ''}
         <div style="padding:4px 0;border-top:1px solid var(--line);">${row('Open full resource...', false, `OL.closeResourcePlaceMenu();OL.openResourceModal('${esc(res.id)}')`, false)}</div>`;
     document.body.appendChild(menu);
@@ -486,6 +488,8 @@ OL.openResourcePlaceMenu = function(ev, resId) {
     const mw = menu.offsetWidth, mh = menu.offsetHeight;
     menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - mw - 8))}px`;
     menu.style.top = `${r.bottom + 6 + mh > window.innerHeight ? Math.max(8, r.top - mh - 6) : r.bottom + 6}px`;
+    const si = document.getElementById('res-place-search');
+    if (si) si.focus();
     OL._resPlaceOutside = (e) => { if (!menu.contains(e.target)) closeResourcePlaceMenu(); };
     OL._resPlaceKey = (e) => { if (e.key === 'Escape') closeResourcePlaceMenu(); };
     document.addEventListener('mousedown', OL._resPlaceOutside, true);
@@ -493,6 +497,28 @@ OL.openResourcePlaceMenu = function(ev, resId) {
     if (window.lucide) lucide.createIcons();
 };
 OL.closeResourcePlaceMenu = closeResourcePlaceMenu;
+// Typing narrows the list: a workflow shows when its own name matches; a stage group stays when the stage name matches (then
+// all its workflows show) or when any of its workflows match.
+OL.filterResourcePlaceMenu = function(q) {
+    const menu = document.getElementById('res-place-menu');
+    if (!menu) return;
+    const needle = String(q || '').trim().toLowerCase();
+    menu.querySelectorAll('[data-place-group]').forEach(g => {
+        const rows = [...g.querySelectorAll('.res-place-row')];
+        const stageRow = rows.find(r => r.dataset.stage === '1');
+        const stageHit = !needle || (stageRow && stageRow.dataset.label.includes(needle));
+        let any = stageHit;
+        rows.forEach(r => {
+            if (r === stageRow) { r.style.display = ''; return; }
+            const hit = stageHit || r.dataset.label.includes(needle);
+            r.style.display = hit ? '' : 'none';
+            if (hit) any = true;
+        });
+        g.style.display = any ? '' : 'none';
+    });
+    const none = menu.querySelector('#res-place-none');
+    if (none) none.style.display = [...menu.querySelectorAll('[data-place-group]')].some(g => g.style.display !== 'none') ? 'none' : '';
+};
 OL.placeResourceFromCard = function(resId, kind, targetId) {
     const data = OL.getCurrentProjectData();
     const res = (data.resources || []).find(r => String(r.id) === String(resId));
