@@ -9053,6 +9053,11 @@ export function _buildInspectorContent(resId, stepTarget, mode, panel, content, 
                     </label>
                     <input type="text" class="inspector-name-input" style="margin-top:6px;" value="${esc(step.milestoneName || '')}" placeholder="Milestone name (optional, defaults to the step name)"
                            onblur="OL.updateAtomicStep('${resId}','${step.id}','milestoneName',this.value)">
+                    ${step.milestone && OL.milestoneTypeOptionsHtml ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+                        <select class="inspector-name-input" title="What kind of milestone this is" onchange="OL.updateAtomicStep('${resId}','${step.id}','milestoneSub','');OL.updateAtomicStep('${resId}','${step.id}','milestoneType',this.value)">${OL.milestoneTypeOptionsHtml(step)}</select>
+                        ${OL.milestoneSubOptionsHtml(step) ? `<select class="inspector-name-input" onchange="OL.updateAtomicStep('${resId}','${step.id}','milestoneSub',this.value)">${OL.milestoneSubOptionsHtml(step)}</select>` : ''}
+                        <button type="button" class="btn small soft" style="align-self:flex-start;" onclick="OL.openMilestoneTypeManager()">Edit milestone types</button>
+                    </div>` : ''}
                 </div>
                 ${(res.type === 'Zap') ? `<div class="inspector-section">
                     <label class="section-label"><i data-lucide="split" style="width:11px;height:11px;"></i> MAP SECTION</label>

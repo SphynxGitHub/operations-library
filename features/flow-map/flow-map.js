@@ -300,7 +300,7 @@ function treeCard(route, st, others, apps, owners) {
   return `<div role="button" tabindex="0" data-fm2="step" data-wf="${esc(route.wf.id)}" data-res="${esc(route.res.id)}" data-step="${esc(st.id)}"${route.via ? ` data-via-res="${esc(route.via.resId)}" data-via-step="${esc(route.via.stepId)}" data-via-target="${esc(route.via.targetId)}"` : ''}
       style="box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:8px;border:${on ? '2px solid var(--accent)' : hit ? '2px solid #b7791f' : '1px solid #b7c3cc'};background:${on ? '#e6f4fb' : hit ? '#fff4d6' : '#ffffff'};color:#14212b;font-size:12px;line-height:15px;overflow-wrap:anywhere;">
     ${apps.length ? `<div style="font-size:11px;color:#4a5a68;">${apps.map(esc).join(' &middot; ')}</div>` : ''}
-    <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? ICON('flag', 12) : ''}<span>${esc(st.name || 'Untitled step')}</span></div>
+    <div style="display:flex;gap:6px;align-items:flex-start;">${st.milestone ? msFlag(st) : ''}<span>${esc(st.name || 'Untitled step')}</span>${st.milestone ? msTag(st) : ''}</div>
     ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:#0b6f99;display:flex;gap:4px;align-items:flex-start;">${ICON('link', 11)}<span>Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(resName(m.res))})`).join('; ')}</span></div>` : ''}
     ${cardChips(route, st)}
     ${owners.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${owners.slice(0, 2).map((o) => `<span style="display:inline-flex;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#e0eefa;color:#1f6fb5;">${esc(o)}</span>`).join('')}${owners.length > 2 ? `<span style="font-size:10px;font-weight:700;color:#4a5a68;">+${owners.length - 2}</span>` : ''}</div>` : ''}
@@ -318,7 +318,7 @@ function stepRow(route, f, opt = {}) {
       style="margin-left:${opt.tree ? 0 : Math.min(f.depth, 6) * 14}px;margin-top:${opt.tree ? 0 : 6}px;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'rgba(56,189,248,0.12)' : 'rgba(127,127,127,0.06)'};">
     ${f.rule && !opt.tree ? `<div style="font-size:10px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(f.rule)}</div>` : ''}
     <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
-      ${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>
+      ${st.milestone ? msFlag(st) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>${st.milestone ? msTag(st) : ''}
     </div>
     ${opt.tree ? '' : (() => { const cl = outLinks(route.res, f.step).filter((l) => l.cross); return cl.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:4px;">${ICON('corner-down-right', 11)}<span style="overflow-wrap:anywhere;">Continues to ${cl.map((c) => `${c.rule ? `${esc(c.rule)}: ` : ''}${esc(c.res ? resName(c.res) : 'a missing resource')}`).join(', ')}</span></div>` : ''; })()}
     ${others.length ? `<div style="margin-top:4px;font-size:10px;font-weight:700;color:var(--accent);display:flex;align-items:flex-start;gap:4px;">${ICON('link', 11)}<span style="overflow-wrap:anywhere;">Same step as ${others.map((m) => `${esc(m.step.name || 'Untitled step')} (${esc(resName(m.res))})`).join('; ')}</span></div>` : ''}
@@ -994,19 +994,42 @@ async function leaveGroup(resId, stepId) {
 }
 
 // ---- milestones ----------------------------------------------------------------------------------------------------------
+// The milestone flag takes its family's color, and a small tag names the type (and detail) when one is set.
+const msFlag = (st) => { const t = window.OL.milestoneTypeOf && window.OL.milestoneTypeOf(st); return t ? `<span style="color:${window.OL.milestoneColor(t)};display:inline-flex;">${ICON('flag', 12)}</span>` : ICON('flag', 12); };
+const msTag = (st) => (window.OL.milestoneTagHtml ? window.OL.milestoneTagHtml(st) : '');
 const milestoneNames = () => [...new Set((project().resources || []).flatMap((r) => (r.steps || []).filter((x) => x && !x.isArchived && x.milestone).map((x) => String(x.milestoneName || x.name || '').trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 async function setMilestone(resId, stepId, name) {   // name = null removes it
   const res = (project().resources || []).find((r) => String(r.id) === String(resId));
   const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
   if (!st) throw new Error('Could not save the milestone: that step was not found.');
   const before = [st.milestone, st.milestoneName];
-  if (name === null) { st.milestone = false; delete st.milestoneName; }
+  const beforeType = [st.milestoneType, st.milestoneSub];
+  if (name === null) { st.milestone = false; delete st.milestoneName; delete st.milestoneType; delete st.milestoneSub; }
   else {
     const text = String(name || '').trim();
     if (!text) throw new Error('Type a name for the milestone first.');
     st.milestone = true; if (text === (st.name || '')) delete st.milestoneName; else st.milestoneName = text;
   }
-  try { await save(); } catch (e) { st.milestone = before[0]; if (before[1] === undefined) delete st.milestoneName; else st.milestoneName = before[1]; throw e; }
+  try { await save(); } catch (e) {
+    st.milestone = before[0]; if (before[1] === undefined) delete st.milestoneName; else st.milestoneName = before[1];
+    if (beforeType[0] === undefined) delete st.milestoneType; else st.milestoneType = beforeType[0];
+    if (beforeType[1] === undefined) delete st.milestoneSub; else st.milestoneSub = beforeType[1];
+    throw e;
+  }
+}
+async function setMilestoneType(resId, stepId, typeId, sub) {
+  const res = (project().resources || []).find((r) => String(r.id) === String(resId));
+  const st = res && (res.steps || []).find((x) => String(x.id) === String(stepId));
+  if (!st) throw new Error('Could not save the milestone type: that step was not found.');
+  if (!st.milestone) throw new Error('Make this step a milestone first.');
+  const before = [st.milestoneType, st.milestoneSub];
+  if (typeId !== undefined) { if (typeId) st.milestoneType = typeId; else delete st.milestoneType; delete st.milestoneSub; }
+  if (sub !== undefined) { if (sub) st.milestoneSub = sub; else delete st.milestoneSub; }
+  try { await save(); } catch (e) {
+    if (before[0] === undefined) delete st.milestoneType; else st.milestoneType = before[0];
+    if (before[1] === undefined) delete st.milestoneSub; else st.milestoneSub = before[1];
+    throw e;
+  }
 }
 
 // ---- the Actions and "What happens next" blocks of the step panel ---------------------------------------------------------------
@@ -1032,6 +1055,10 @@ function actionsHtml(route, res, st, { FIELD, SEC, LBL }) {
       ${creating('group') ? `<div style="display:flex;gap:8px;"><input id="fm2-group-new" type="text" maxlength="80" placeholder="New group name" aria-label="New group name" style="${FIELD}"><button type="button" data-fm2="group-create" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}flex-shrink:0;">Create group</button></div>` : ''}</div>` : '';
   const msBox = open('ms') ? `<div style="${box}">
       ${st.milestone ? `<div style="font-size:13px;overflow-wrap:anywhere;"><span style="${LBL}">Milestone: </span><b>${esc(st.milestoneName || st.name || 'Untitled step')}</b> (shown on the Timeline)</div>
+        <label style="display:flex;flex-direction:column;gap:5px;${LBL}">Milestone type
+          <select id="fm2-ms-type" aria-label="Milestone type" style="${FIELD}">${window.OL.milestoneTypeOptionsHtml(st)}</select></label>
+        ${window.OL.milestoneSubOptionsHtml(st) ? `<select id="fm2-ms-sub" aria-label="Milestone detail" style="${FIELD}">${window.OL.milestoneSubOptionsHtml(st)}</select>` : ''}
+        <button type="button" data-fm2="ms-types" style="${BTN}align-self:flex-start;">Edit milestone types</button>
         <button type="button" data-fm2="ms-remove" data-res="${esc(res.id)}" data-step="${esc(st.id)}" style="${BTN}align-self:flex-start;">${ICON('x', 13)} Remove milestone</button>` : ''}
       <label style="display:flex;flex-direction:column;gap:5px;${LBL}">${st.milestone ? 'Use another milestone name' : 'Set as a milestone'}
         ${sel('fm2-ms-pick', '', 'Choose a milestone', ms.filter((n) => !st.milestone || n !== (st.milestoneName || st.name)).map((n) => [n, n]), '<option value="__new">+ New milestone...</option>')}</label>
@@ -2666,6 +2693,7 @@ function onClick(ev) {
   }
   if (kind === 'group-create') return run(async () => { const v = (document.getElementById('fm2-group-new') || {}).value; await createGroup(el.dataset.res, el.dataset.step, v); delete S.openUI[`group-new|${el.dataset.res}|${el.dataset.step}`]; });
   if (kind === 'ms-create') return run(async () => { const v = (document.getElementById('fm2-ms-new') || {}).value; await setMilestone(el.dataset.res, el.dataset.step, v); delete S.openUI[`ms-new|${el.dataset.res}|${el.dataset.step}`]; });
+  if (kind === 'ms-types') return window.OL.openMilestoneTypeManager();
   if (kind === 'ms-remove') return run(() => setMilestone(el.dataset.res, el.dataset.step, null));
   if (kind === 'open-toggle') { S.openUI[el.dataset.key] = !S.openUI[el.dataset.key]; return draw(); }
   if (kind === 'stop-here') return run(() => stopHere(el.dataset.wf, el.dataset.res, el.dataset.step));
@@ -2822,6 +2850,8 @@ function onChange(ev) {
     if (t.value === '__new') { S.openUI[`group-new|${resId}|${stepId}`] = true; return draw(); }
     return t.value ? run(() => joinGroup(resId, stepId, t.value)) : undefined;
   }
+  if (t.id === 'fm2-ms-type') return run(() => setMilestoneType(resId, stepId, t.value, undefined));
+  if (t.id === 'fm2-ms-sub') return run(() => setMilestoneType(resId, stepId, undefined, t.value));
   if (t.id === 'fm2-ms-pick') {
     if (t.value === '__new') { S.openUI[`ms-new|${resId}|${stepId}`] = true; return draw(); }
     return t.value ? run(() => setMilestone(resId, stepId, t.value)) : undefined;

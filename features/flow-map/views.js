@@ -64,7 +64,7 @@ export function createViews(deps) {
     const owners = showWho() ? ownersOf(st) : [], app = stepApp(st);
     return `<div role="button" tabindex="0" ${dataAttrs(route, st)}
         style="margin-top:6px;padding:7px 9px;border-radius:8px;cursor:pointer;border:${st.milestone ? '2px solid var(--accent)' : `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`};background:${on ? 'rgba(56,189,248,0.12)' : st.milestone ? 'rgba(56,189,248,0.07)' : 'rgba(127,127,127,0.06)'};">
-      <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">${st.milestone ? ICON('flag', 12) : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span></div>
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">${st.milestone ? (() => { const t = window.OL.milestoneTypeOf && window.OL.milestoneTypeOf(st); return t ? `<span style="color:${window.OL.milestoneColor(t)};display:inline-flex;">${ICON('flag', 12)}</span>` : ICON('flag', 12); })() : ''}<span style="min-width:0;overflow-wrap:anywhere;">${esc(st.name || 'Untitled step')}</span>${st.milestone && window.OL.milestoneTagHtml ? window.OL.milestoneTagHtml(st) : ''}</div>
       ${(extra.day !== undefined || extra.wait || app || owners.length) ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
         ${extra.day !== undefined ? `<span style="${CHIP}">${esc(dayText(extra.day))}</span>` : ''}
         ${extra.wait ? `<span style="${CHIP}">after ${esc(String(Math.round(extra.wait * 10) / 10))} ${extra.wait === 1 ? 'day' : 'days'}</span>` : ''}

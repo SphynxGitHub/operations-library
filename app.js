@@ -38,6 +38,7 @@ import * as OLFlowStepItems from './features/flow-visualizer/step-items.js';
 import * as OLFlowStepCallouts from './features/flow-visualizer/step-callouts.js';
 import * as OLFlowDuplicate from './features/flow-visualizer/duplicate.js';
 import * as OLFlowMaps from './core/flow-maps.js';
+import * as OLMilestoneTypes from './core/milestone-types.js';
 import * as OLFlowStageManager from './features/flow-visualizer/stage-manager.js';
 import * as OLFlowMap2 from './features/flow-map/flow-map.js';
 import * as OLFlowRename from './features/flow-visualizer/rename.js';
