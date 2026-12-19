@@ -5,7 +5,7 @@
 // the client profile modal (modules, partner assignment, share link,
 // delete), and the cross-client feature-sync ("Migration") action.
 
-import { state, esc, uid, db, getActiveClient, persist, updateAndSync, switchClient, loadFullClient } from '../core/data.js';
+import { state, esc, uid, db, getActiveClient, persist, updateAndSync, switchClient, loadFullClient, getCurrentUserName } from '../core/data.js';
 import { recordStatusChange, computeStatusKpis } from '../core/status-kpis.js';
 import { applyNewProjectRoles } from '../core/default-roles.js';
 
@@ -85,6 +85,7 @@ export function renderClientDashboard() {
         }
     }
 
+    const scopedClients = clients;   // counts on the status cards ignore the status filter and the search box
     // Apply Status Filter
     if (activeFilter !== 'All') {
         clients = clients.filter(c => shownStatusFor(c) === activeFilter);
@@ -145,15 +146,34 @@ export function renderClientDashboard() {
             <div id="global-search-results" class="search-results-overlay"></div>
         </div>
 
-        <div class="filter-bar">
-            ${['All', ...pipelineStatuses].map(f => `
-                <span class="pill tiny ${activeFilter === f ? 'accent' : 'soft'}" 
-                      style="border: 1px solid ${activeFilter === f ? 'var(--accent)' : 'transparent'}; padding: 4px 12px; border-radius: 20px;"
-                      onclick="OL.setDashboardFilter('${f}')">
-                    ${f}
-                </span>
-            `).join('')}
-        </div>
+        ${(() => {
+            // Counter cards: one per visible status, click to filter. Which ones show is a per-person setting.
+            const hiddenKey = `ol_status_cards_hidden_v1:${getCurrentUserName() || 'me'}`;
+            let hidden;
+            try { const v = JSON.parse(localStorage.getItem(hiddenKey) || 'null'); hidden = Array.isArray(v) ? v : null; } catch (e) { hidden = null; }
+            if (!hidden) hidden = isPartnerViewer ? [] : ['Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
+            const counts = {};
+            scopedClients.forEach((c) => { const st = shownStatusFor(c); counts[st] = (counts[st] || 0) + 1; });
+            const shown = pipelineStatuses.filter((st) => !hidden.includes(st) || st === activeFilter);
+            const card = (label, n, active, click) => `
+                <button type="button" onclick="${click}" title="${esc(label)}"
+                        style="min-width:112px;padding:10px 14px;border-radius:12px;text-align:left;cursor:pointer;font:inherit;color:inherit;background:var(--panel);border:1px solid ${active ? 'var(--accent)' : 'var(--line)'};${active ? 'box-shadow:0 0 0 1px var(--accent);' : ''}display:flex;flex-direction:column;gap:2px;">
+                    <span style="font-size:22px;font-weight:700;line-height:1.1;">${n}</span>
+                    <span class="tiny muted" style="white-space:nowrap;">${esc(label)}</span>
+                </button>`;
+            const panel = state.statusCardsPanelOpen ? `
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;">
+                    <span class="tiny muted" style="margin-right:4px;">Show cards for:</span>
+                    ${pipelineStatuses.map((st) => `<label class="tiny" style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" ${hidden.includes(st) ? '' : 'checked'} onchange="OL.toggleStatusCard('${esc(st)}')"> ${esc(st)}</label>`).join('')}
+                </div>` : '';
+            return `<div class="filter-bar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;">
+                ${card('All', scopedClients.length, activeFilter === 'All', "OL.setDashboardFilter('All')")}
+                ${shown.map((st) => card(st, counts[st] || 0, activeFilter === st, `OL.setDashboardFilter('${esc(st)}')`)).join('')}
+                <button type="button" class="btn small soft" onclick="OL.toggleStatusCardsPanel()" title="Choose which status cards show" style="align-self:center;display:flex;align-items:center;gap:6px;">
+                    <i data-lucide="${state.statusCardsPanelOpen ? 'eye-off' : 'eye'}" style="width:14px;height:14px;"></i> ${state.statusCardsPanelOpen ? 'Done' : 'Show / hide'}
+                </button>
+            </div>${panel}`;
+        })()}
 
         ${activeView === 'list' ? `
         <div style="display:flex;flex-direction:column;gap:2px;margin-top:10px;">
@@ -1143,6 +1163,18 @@ export function copyShareLink(token) {
     alert("Share link copied to clipboard!");
 };
 
+export function toggleStatusCardsPanel() { state.statusCardsPanelOpen = !state.statusCardsPanelOpen; window.renderClientDashboard(); }
+export function toggleStatusCard(status) {
+    const hiddenKey = `ol_status_cards_hidden_v1:${getCurrentUserName() || 'me'}`;
+    let hidden = null;
+    try { const v = JSON.parse(localStorage.getItem(hiddenKey) || 'null'); hidden = Array.isArray(v) ? v : null; } catch (e) { hidden = null; }
+    if (!hidden) hidden = ['Ad Hoc Maintenance', 'Former Client', 'Former Prospect', 'Partner'];
+    const next = hidden.includes(status) ? hidden.filter((x) => x !== status) : [...hidden, status];
+    try { localStorage.setItem(hiddenKey, JSON.stringify(next)); }
+    catch (e) { throw new Error('Could not save which status cards to show: ' + e.message); }
+    window.renderClientDashboard();
+}
+
 export function setDashboardFilter(filterName) {
     state.dashboardFilter = filterName;
     // We don't necessarily need to persist this to Firebase (local session is fine)
@@ -1507,7 +1539,7 @@ Object.assign(window.OL, {
     onboardNewClient, provisionSphynxTemplates, backfillReferenceResources, getDynamicPartners,
     openClientProfileModal, toggleClientModule, isClientModuleOn, clientHomeHref, toggleClientBusinessModule, copyShareLink,
     openPartnerClientModulesModal, openPushLocalItemToClientModal, pushLocalItemToClient,
-    setDashboardFilter, updateClientStatus, updateClientNameInline,
+    setDashboardFilter, toggleStatusCardsPanel, toggleStatusCard, updateClientStatus, updateClientNameInline,
     deleteClient, pushFeaturesToAllClients, updatePartnerStatus, openStatusKpis, submitNewClientWizard, createNewClient,
     toggleGmailLabelForClient, updateGmailLabelName, updateErrorSheetId,
     editPipelineStatuses
