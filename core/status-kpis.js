@@ -3,7 +3,7 @@
 // From those logs: how many projects sit in each status now, how long projects typically stay in each, and
 // how many that started in Discovery went on to become paying clients. Pure functions.
 
-export const PAID_STATUSES = ['White Glove', 'Coaching', 'Ongoing Maintenance', 'Ad Hoc Maintenance'];
+export const PAID_STATUSES = ['Coaching', 'White Glove', 'Review Period', 'Ongoing Maintenance', 'Ad Hoc Maintenance'];
 
 const validIso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 const daysBetween = (a, b) => Math.max(0, (Date.parse(b) - Date.parse(a)) / 86400000);
