@@ -12,7 +12,8 @@
 //
 // Counts as incoming: not sent by you, and not from a Sphynx address, except arielle@ (a forward).
 
-import { state, db, updateAndSync, uid, esc } from '../core/data.js';
+import { state, db, updateAndSync, uid, esc, loadFullClient } from '../core/data.js';
+import { recordStatusChange } from '../core/status-kpis.js';
 import { runAi, featureMode } from '../core/ai-client.js';
 import { createNewClient } from './client-dashboard.js';
 import { getOlSettings } from '../core/ol-settings.js';
@@ -433,7 +434,7 @@ OL.createLeadsFromIntroCalls = async function () {
         const email = outside[0];
         const name = nameFromEvent(evt.title, email);
         try {
-            const clientId = await createNewClient({ name, contact: name, email, status: 'New Lead', modules: ['checklist'], makeDrive: false, navigate: false });
+            const clientId = await createNewClient({ name, contact: name, email, status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
             if (!clientId || !state.clients[clientId]) throw new Error('the project was not created');
             const client = state.clients[clientId];
             let mutErr = null;
@@ -456,4 +457,41 @@ OL.createLeadsFromIntroCalls = async function () {
     if (created && typeof OL.showToast === 'function') OL.showToast(`${created} new lead project${created === 1 ? '' : 's'} created from booked intro calls.`);
     if (errors.length) throw new Error('Intro-call leads: ' + errors.join(' | '));
     return created;
+};
+
+
+// A New Lead whose intro call gets booked moves to Discovery. Looks at calendar events with an intro-call title that are
+// linked to a project; each event moves a project once (remembered on the project), so moving it back by hand sticks.
+OL.advanceLeadsOnIntroCall = async function () {
+    const cfg = getOlSettings(state.master)?.introCall || {};
+    const words = [...BUILT_IN_INTRO_WORDS, ...String(cfg.titleKeywords || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean)];
+    const since = new Date(Date.now() - 2 * 86400000).toISOString();
+    const { data: events, error } = await db.from('calendar_events')
+        .select('id, title, linked_client_id').not('linked_client_id', 'is', null).gte('start', since).limit(200);
+    if (error) throw new Error('Could not check booked intro calls: ' + error.message);
+    const hits = (events || []).filter((e) => words.some((w) => String(e.title || '').toLowerCase().includes(w)));
+    const errors = []; let moved = 0;
+    for (const evt of hits) {
+        const c0 = state.clients?.[evt.linked_client_id];
+        if (!c0 || c0.meta?.status !== 'New Lead') continue;
+        if ((c0.meta.introMovedEvents || []).includes(evt.id)) continue;
+        try {
+            await loadFullClient(evt.linked_client_id);
+            const client = state.clients[evt.linked_client_id];
+            if (!client || client.meta?.status !== 'New Lead') continue;
+            let mutErr = null;
+            await updateAndSync(() => {
+                try {
+                    recordStatusChange(client.meta, client.meta.status, 'Discovery');
+                    client.meta.status = 'Discovery';
+                    client.meta.introMovedEvents = [...(client.meta.introMovedEvents || []), evt.id];
+                } catch (e) { mutErr = e; }
+            }, evt.linked_client_id);
+            if (mutErr) throw mutErr;
+            moved++;
+        } catch (e) { errors.push(`${evt.title}: ${e.message || e}`); }
+    }
+    if (moved && typeof OL.showToast === 'function') OL.showToast(`${moved} lead${moved === 1 ? '' : 's'} moved to Discovery (intro call booked).`);
+    if (errors.length) throw new Error('Moving leads to Discovery: ' + errors.join(' | '));
+    return moved;
 };

@@ -2139,6 +2139,9 @@ OL.fetchLiveGoogleCalendar = async function() {
         // A booked intro call from someone with no project yet creates their lead project first, so the automations below see it.
         try { await OL.createLeadsFromIntroCalls?.(); }
         catch (e) { console.error(e); OL.showToast?.(e.message || String(e)); }
+        // A New Lead with an intro call on the calendar moves to Discovery.
+        try { await OL.advanceLeadsOnIntroCall?.(); }
+        catch (e) { console.error(e); OL.showToast?.(e.message || String(e)); }
         await OL.processCalendarAutomations();
         await OL.rollOverFullDays();   // a new meeting can push a day to the limit
 
