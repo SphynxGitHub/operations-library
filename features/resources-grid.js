@@ -429,13 +429,90 @@ const rpill = (inner, tone) => {
     return `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid ${bd};color:${c};white-space:nowrap;line-height:1.4;">${inner}</span>`;
 };
 const rIcon = (n, s = 11) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;"></i>`;
+// The workflow, stage and "Not on map" pills open a small placement menu right on the card or row, instead of the full resource
+// window. Not offered for archived resources, references, workflows or the Master Vault (no flow map there).
+const canPlaceFromCard = (res, info) => !(res.isArchived || res.archived) && !info.ref && res.type !== 'Workflow' && !window.location.hash.includes('vault');
 OL.resourcePillsHtml = function(res, info) {
     const out = [];
-    (info.workflows || []).slice(0, 1).forEach(w => out.push(rpill(`${rIcon('route')}${esc(w)}`)));
-    if (info.stage) out.push(rpill(esc(info.stage)));
+    const pick = canPlaceFromCard(res, info);
+    const place = (inner, tone) => pick
+        ? `<span title="Click to choose where this goes on the map" style="cursor:pointer;" onclick="event.stopPropagation();OL.openResourcePlaceMenu(event, '${esc(res.id)}')">${rpill(`${inner}${rIcon('chevron-down', 10)}`, tone)}</span>`
+        : rpill(inner, tone);
+    (info.workflows || []).slice(0, 1).forEach(w => out.push(place(`${rIcon('route')}${esc(w)}`)));
+    if (info.stage) out.push(place(esc(info.stage)));
     if (res.folder) out.push(rpill(`${rIcon('folder')}${esc(res.subGroup ? `${res.folder} / ${res.subGroup}` : res.folder)}`));
-    info.flags.forEach(f => out.push(rpill(`${rIcon(f.icon)}${f.text}`, f.tone)));
+    info.flags.forEach(f => out.push(f.icon === 'map-pin-off' ? place(`${rIcon(f.icon)}${f.text}`, f.tone) : rpill(`${rIcon(f.icon)}${f.text}`, f.tone)));
     return out.join('');
+};
+
+// ── PLACEMENT MENU ───────────────────────────────────────────────────────────────────────────────────────────────
+// Every workflow, grouped by its stage. A tick means the resource is in that workflow; clicking a workflow adds or removes it
+// (a resource can sit in several). Clicking a stage name puts the resource in that stage only, with no workflow.
+function closeResourcePlaceMenu() {
+    const m = document.getElementById('res-place-menu');
+    if (m) m.remove();
+    document.removeEventListener('mousedown', OL._resPlaceOutside, true);
+    document.removeEventListener('keydown', OL._resPlaceKey, true);
+}
+OL.openResourcePlaceMenu = function(ev, resId) {
+    closeResourcePlaceMenu();
+    const data = OL.getCurrentProjectData();
+    const res = (data.resources || []).find(r => String(r.id) === String(resId));
+    if (!res) throw new Error(`Resource ${resId} was not found in this project.`);
+    if (typeof OL.getPlacements !== 'function' || typeof OL.setResourcePlacements !== 'function') throw new Error('The flow map placement tools are not loaded yet.');
+    const stages = data.stages || [], wfs = data.workflows || [];
+    const here = OL.getPlacements(res);
+    const inWf = new Set(here.map(p => String(p.workflowId || '')).filter(Boolean));
+    const stageOnly = here.find(p => !p.workflowId && p.stageId);
+    const row = (label, on, js, indent) => `<div class="res-place-row" style="display:flex;align-items:center;gap:8px;padding:5px 12px 5px ${indent ? 26 : 12}px;cursor:pointer;font-size:12px;${on ? 'color:var(--accent);font-weight:600;' : ''}" onmouseover="this.style.background='var(--panel-soft)'" onmouseout="this.style.background=''" onclick="${js}"><span style="width:12px;display:inline-flex;">${on ? rIcon('check', 12) : ''}</span>${esc(label)}</div>`;
+    const stageBlocks = stages.map(st => {
+        const list = wfs.filter(w => String(w.stageId) === String(st.id));
+        return `<div style="padding:6px 0 2px;border-top:1px solid var(--line);">
+            ${row(st.name || 'Stage', !!(stageOnly && String(stageOnly.stageId) === String(st.id)), `OL.placeResourceFromCard('${esc(res.id)}','stage','${esc(st.id)}')`, false)}
+            ${list.map(w => row(w.name || 'Workflow', inWf.has(String(w.id)), `OL.placeResourceFromCard('${esc(res.id)}','wf','${esc(w.id)}')`, true)).join('')}
+        </div>`;
+    });
+    const loose = wfs.filter(w => !stages.some(st => String(st.id) === String(w.stageId)));
+    if (loose.length) stageBlocks.push(`<div style="padding:6px 0 2px;border-top:1px solid var(--line);"><div class="tiny muted" style="padding:2px 12px;">No stage</div>${loose.map(w => row(w.name || 'Workflow', inWf.has(String(w.id)), `OL.placeResourceFromCard('${esc(res.id)}','wf','${esc(w.id)}')`, true)).join('')}</div>`);
+    const menu = document.createElement('div');
+    menu.id = 'res-place-menu';
+    menu.style.cssText = 'position:fixed;z-index:100000;min-width:240px;max-width:340px;max-height:min(420px,70vh);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:4px 0;';
+    menu.innerHTML = `<div class="tiny muted" style="padding:6px 12px;">Place "${esc(res.name)}" on the map</div>
+        ${stageBlocks.join('') || '<div class="tiny muted" style="padding:8px 12px;">This project has no stages or workflows yet. Add them on the flow map first.</div>'}
+        ${here.length ? `<div style="padding:4px 0;border-top:1px solid var(--line);">${row('Take off the map', false, `OL.placeResourceFromCard('${esc(res.id)}','none','')`, false)}</div>` : ''}
+        <div style="padding:4px 0;border-top:1px solid var(--line);">${row('Open full resource...', false, `OL.closeResourcePlaceMenu();OL.openResourceModal('${esc(res.id)}')`, false)}</div>`;
+    document.body.appendChild(menu);
+    const r = (ev.currentTarget || ev.target).getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - mw - 8))}px`;
+    menu.style.top = `${r.bottom + 6 + mh > window.innerHeight ? Math.max(8, r.top - mh - 6) : r.bottom + 6}px`;
+    OL._resPlaceOutside = (e) => { if (!menu.contains(e.target)) closeResourcePlaceMenu(); };
+    OL._resPlaceKey = (e) => { if (e.key === 'Escape') closeResourcePlaceMenu(); };
+    document.addEventListener('mousedown', OL._resPlaceOutside, true);
+    document.addEventListener('keydown', OL._resPlaceKey, true);
+    if (window.lucide) lucide.createIcons();
+};
+OL.closeResourcePlaceMenu = closeResourcePlaceMenu;
+OL.placeResourceFromCard = function(resId, kind, targetId) {
+    const data = OL.getCurrentProjectData();
+    const res = (data.resources || []).find(r => String(r.id) === String(resId));
+    if (!res) throw new Error(`Resource ${resId} was not found in this project.`);
+    let next = OL.getPlacements(res).map(p => ({ ...p }));
+    if (kind === 'none') next = [];
+    else if (kind === 'stage') {
+        if (!(data.stages || []).some(st => String(st.id) === String(targetId))) throw new Error(`Stage ${targetId} was not found.`);
+        next = [{ workflowId: '', stageId: String(targetId), label: '', when: null }];
+    } else if (kind === 'wf') {
+        const w = (data.workflows || []).find(x => String(x.id) === String(targetId));
+        if (!w) throw new Error(`Workflow ${targetId} was not found.`);
+        next = next.filter(p => p.workflowId);                        // a stage-only placement gives way to a workflow
+        const at = next.findIndex(p => String(p.workflowId) === String(targetId));
+        if (at >= 0) next.splice(at, 1); else next.push({ workflowId: String(targetId), stageId: String(w.stageId || ''), label: '', when: null });
+    } else throw new Error(`Unknown placement choice: ${kind}`);
+    OL.setResourcePlacements(resId, next);
+    closeResourcePlaceMenu();
+    OL.persist();
+    if (typeof OL.showToast === 'function') OL.showToast(next.length ? 'Placement updated.' : 'Taken off the map.');
 };
 // Same-name versions (one per team member) show as one row or card with a chip per version; nothing is hidden or merged.
 // Option: a Calendly event's booking form and two emails sit inside the event's card instead of being listed on their own.
