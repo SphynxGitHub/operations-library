@@ -258,11 +258,14 @@ async function handleZapOff(supabase: any, body: any) {
     res.isArchived = true;
     res.archived = true; // the resource row reads either flag
     let removedFrom = 0;
+    const places: { wf: string; index: number }[] = [];
     for (const w of pd.workflows || []) {
       const ids = w.resourceIds || [];
-      const next = ids.filter((x: any) => String(x) !== String(res.id));
-      if (next.length !== ids.length) { w.resourceIds = next; removedFrom++; }
+      const at = ids.findIndex((x: any) => String(x) === String(res.id));
+      if (at !== -1) { places.push({ wf: String(w.id), index: at }); w.resourceIds = ids.filter((x: any) => String(x) !== String(res.id)); removedFrom++; }
     }
+    // Remembered so unarchiving in the app puts it back where it was (core/archive-map-sync.js).
+    if (places.length) res.archivedMapPlaces = places;
     return { resourceId: res.id, renamedFrom: before.name !== res.name ? before.name : null, name: res.name, wasArchived: before.archived, removedFromWorkflows: removedFrom };
   });
   return json(200, { success: true, action: "resource_archived", matchedClientId: clientId, ...result });

@@ -351,7 +351,7 @@ export function zapToResource(zap, opts = {}) {
     externalUrl: zapEditorUrl(zap.zapId),
     isExpanded: true,
     // a Zap whose name starts with OFF is switched off in Zapier: archived on first import (unarchive by hand to keep it)
-    ...(/^\s*(?:⚡\s*)?off\b/i.test(String(zap.zapName || '')) ? { isArchived: true, autoArchived: true } : {}),
+    ...(isOffName(zap.zapName) ? { isArchived: true, autoArchived: true } : {}),
     steps,
     zapMeta: {
       editorState: zap.editorState || undefined,
@@ -365,6 +365,9 @@ export function zapToResource(zap, opts = {}) {
   };
 }
 
+// A Zap name that starts with OFF means the Zap is switched off in Zapier.
+const isOffName = (n) => /^\s*(?:⚡\s*)?off\b/i.test(String(n || ''));
+
 // Keeps everything a person did by hand on an existing card (status, description, notes, owner, position, tags...).
 // Only the fields the import itself owns are replaced.
 const IMPORT_OWNED = ['type', 'archetype', 'name', 'source', 'originalZapId', 'externalUrl', 'steps', 'zapMeta'];
@@ -372,6 +375,12 @@ export function mergeIntoExisting(oldRes, newRes) {
   const merged = { ...oldRes };
   for (const k of IMPORT_OWNED) if (newRes[k] !== undefined) merged[k] = newRes[k];
   if (merged.isExpanded === undefined) merged.isExpanded = newRes.isExpanded;
+  // The Zap's on/off switch (a name that starts with OFF). Only a change in the name moves the card: turned off in Zapier -> archived;
+  // turned back on -> unarchived, but only if the import archived it (autoArchived); an archive or unarchive done by hand stays.
+  // Archiving takes the card off the flow map and remembers where it was; unarchiving puts it back (core/archive-map-sync.js).
+  const wasOff = isOffName(oldRes.name), nowOff = isOffName(newRes.name);
+  if (nowOff && !wasOff && !merged.isArchived) { merged.isArchived = true; merged.autoArchived = true; }
+  else if (!nowOff && wasOff && merged.isArchived && merged.autoArchived) { merged.isArchived = false; merged.autoArchived = false; }
   if (newRes.folder && !String(merged.folder || '').trim()) { merged.folder = newRes.folder; if (newRes.subGroup && !String(merged.subGroup || '').trim()) merged.subGroup = newRes.subGroup; }
   const oldByZapId = new Map();
   const oldByName = new Map();
