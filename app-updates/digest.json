@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T10:23:56Z",
+  "updatedAt": "2026-12-19T15:49:25Z",
   "items": [
     {
       "app": "Claude",
@@ -736,6 +736,38 @@
       "summary": "Altruist now lets advisors send advisory agreements through the platform so clients can sign, open and fund an account in one digital session, with signature status visible to the advisor.",
       "sourceUrl": "https://ffnews.com/news/all-new-altruist-closing-out-2026-product-updates-altruist-be8739ce",
       "checkedAt": "2026-12-18"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Claude can save a login for a site once and reuse it in later browser tasks, so recurring web tasks no longer stall at sign-in (beta).",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-19"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-17",
+      "summary": "Claude Sheets is generally available: Claude builds a working spreadsheet (tracker, budget, model) that you, teammates and Claude can edit together.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-19"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-17",
+      "summary": "Dictate with quick write (beta) lets users speak into any app on macOS, Windows or Linux (X11) and have Claude type the text at the cursor.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-19"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-17",
+      "summary": "Claude Whiteboards is generally available, giving teams a shared board to brainstorm and map out processes with Claude.",
+      "sourceUrl": "https://claude.com/changelog",
+      "checkedAt": "2026-12-19"
     }
   ]
 }
