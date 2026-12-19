@@ -1494,6 +1494,7 @@ OL.openGmailMessageModal = async function(id, opts = {}) {
             </div>
             </div>
             <div id="gmail-thread-link-suggestion"></div>
+            <div id="gmail-referral-slot"></div>
             ${newerCount ? `
                 <div style="display:flex; align-items:center; gap:12px; padding:9px 14px; margin-bottom:12px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.4); border-radius:8px;">
                     <i data-lucide="messages-square" style="width:14px;height:14px;color:#f59e0b;flex-shrink:0;"></i>
@@ -1537,6 +1538,9 @@ OL.openGmailMessageModal = async function(id, opts = {}) {
     OL.attachExcerptSelectionHandler(m.id);
     if (!m.body_html) OL.markLinkedExcerpts(m, null);
     OL.loadThreadLinkSuggestion(m);
+    // Lead review card (or the manual "Check this email for a new lead" button) sits above the email body.
+    try { const slot = document.getElementById('gmail-referral-slot'); if (slot) OL.referralMount?.(m, slot); }
+    catch (e) { console.error(e); if (typeof OL.showToast === 'function') OL.showToast('Lead card failed: ' + (e.message || e)); }
     // No auto-extracted suggestions: linking is done by highlighting text in the email (latest message only).
 
     if (m.body_html) {
