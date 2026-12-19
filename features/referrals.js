@@ -15,6 +15,7 @@
 import { state, db, updateAndSync, uid, esc } from '../core/data.js';
 import { runAi, featureMode } from '../core/ai-client.js';
 import { createNewClient } from './client-dashboard.js';
+import { getOlSettings } from '../core/ol-settings.js';
 
 const OL = (window.OL = window.OL || {});
 
@@ -53,6 +54,7 @@ const LABEL = { referral: 'Referral introduction', mailchimp_brief: 'Mailchimp E
 const looksLikeLead = (m, phrases) => {
     const text = String(m.body || m.snippet || ''), lower = text.toLowerCase();
     if (phrases.some((p) => lower.includes(p))) return true;
+    if (/\bintroduc(e|ed|ing|tion)\b|\bmeet (arielle|anthony|the team|sphynx)|\bconnect(ing)? you\b|\bgo-to .{0,20}partner/i.test(`${m.subject || ''} ${text.slice(0, 4000)}`)) return true;
     if (PLATFORM_HINTS.some((h) => h.re.test(String(m[h.field] || '')) && (!h.alsoSubject || h.alsoSubject.test(String(m.subject || ''))))) return true;
     return !m.linked_client_id && INQUIRY_WORDS.test(`${m.subject || ''} ${text.slice(0, 3000)}`);
 };
@@ -116,6 +118,48 @@ export function parseMailchimpBrief(html) {
     return brief;
 }
 
+
+// Asks the AI whether one email brings a new lead. Returns { referral } (null when it is not a lead) or { error }.
+async function detectLead(m, text, { force = false, clientId = null } = {}) {
+    const payload = { from: m.sender || '', to: m.recipient_to || '', cc: m.recipient_cc || '', subject: m.subject || '', body: text.slice(0, 6000) };
+    const r = await runAi('referral_detect', payload, { clientId, sourceKind: 'gmail_message', sourceId: m.id }, { force });
+    if (!r.ok) return { error: r.error || 'the AI could not answer' };
+    const res = r.result || {};
+    const source = ['referral', 'mailchimp_brief', 'zapier_expert', 'direct_inquiry'].includes(res.source) ? res.source : null;
+    if (!res.isLead || !source) return { referral: null };
+    const hay = `${payload.from} ${payload.to} ${payload.cc} ${text}`.toLowerCase();
+    const person = (x) => ({ name: String(x?.name || '').slice(0, 120), email: verifiedEmail(x?.email, hay) });
+    const others = (Array.isArray(res.others) ? res.others : []).slice(0, 5).map(person).filter((o) => o.name || o.email);
+    return { referral: {
+        status: 'detected', source, summary: String(res.summary || '').slice(0, 300),
+        company: String(res.company || '').slice(0, 160), others,
+        lead: person(res.lead),
+        referrer: source === 'referral' ? person(res.referrer) : { name: '', email: '' },
+        movingForward: res.movingForward === true && !!String(res.replyDraft || '').trim(),
+        replyDraft: res.movingForward === true ? String(res.replyDraft || '').slice(0, 3000) : '',
+        confidence: ['low', 'medium', 'high'].includes(res.confidence) ? res.confidence : 'low',
+        quote: String(res.quote || '').slice(0, 400),
+        detectedAt: new Date().toISOString()
+    } };
+}
+
+// Manual check from the open email: works on old emails (stored before the scan existed) and with the AI feature off.
+OL.checkEmailForLead = async function (messageId) {
+    const { data: m, error } = await db.from('gmail_messages').select('id, thread_id, sender, recipient_to, recipient_cc, subject, body, snippet, linked_client_id').eq('id', messageId).single();
+    if (error) throw new Error('Could not read the email: ' + error.message);
+    const det = await detectLead(m, String(m.body || m.snippet || ''), { force: true, clientId: m.linked_client_id });
+    if (det.error) throw new Error('Lead check failed: ' + det.error);
+    const stamp = { referral_checked_at: new Date().toISOString() };
+    if (!det.referral) {
+        await db.from('gmail_messages').update(stamp).eq('id', messageId);
+        if (typeof OL.showToast === 'function') OL.showToast('The AI does not read this email as a new lead.');
+        return;
+    }
+    const { error: saveErr } = await db.from('gmail_messages').update({ ...stamp, referral: det.referral }).eq('id', messageId);
+    if (saveErr) throw new Error('Could not save the result: ' + saveErr.message);
+    OL.openGmailMessageModal(messageId);
+};
+
 // Checks each new incoming email once. Returns how many introductions were found. Throws on any failure.
 OL.scanReferralEmails = async function () {
     const aiOn = featureMode('referral') === 'suggest';
@@ -151,26 +195,15 @@ OL.scanReferralEmails = async function () {
         }
         if (!aiOn) continue;
         if (!looksLikeLead(m, phrases)) continue;   // cheap checks narrow it down first
-        const payload = { from: m.sender || '', to: m.recipient_to || '', cc: m.recipient_cc || '', subject: m.subject || '', body: text.slice(0, 6000) };
-        const r = await runAi('referral_detect', payload, { clientId: m.linked_client_id, sourceKind: 'gmail_message', sourceId: m.id });
-        if (!r.ok) {
+        const det = await detectLead(m, text, { clientId: m.linked_client_id });
+        if (det.error) {
             // Release it so the next refresh tries again; surface why.
             await db.from('gmail_messages').update({ referral_checked_at: null }).eq('id', m.id);
-            errors.push(`${m.subject || m.id}: ${r.error || 'the AI could not answer'}`);
+            errors.push(`${m.subject || m.id}: ${det.error}`);
             continue;
         }
-        const res = r.result || {};
-        const source = ['referral', 'mailchimp_brief', 'zapier_expert', 'direct_inquiry'].includes(res.source) ? res.source : null;
-        if (!res.isLead || !source) continue;
-        const hay = `${payload.from} ${payload.to} ${payload.cc} ${text}`.toLowerCase();
-        const referral = {
-            status: 'detected', source, summary: String(res.summary || '').slice(0, 300),
-            lead: { name: String(res.lead?.name || '').slice(0, 120), email: verifiedEmail(res.lead?.email, hay) },
-            referrer: source === 'referral' ? { name: String(res.referrer?.name || '').slice(0, 120), email: verifiedEmail(res.referrer?.email, hay) } : { name: '', email: '' },
-            confidence: ['low', 'medium', 'high'].includes(res.confidence) ? res.confidence : 'low',
-            quote: String(res.quote || '').slice(0, 400),
-            detectedAt: new Date().toISOString()
-        };
+        if (!det.referral) continue;
+        const referral = det.referral;
         const { error: saveErr } = await db.from('gmail_messages').update({ referral }).eq('id', m.id);
         if (saveErr) { errors.push(`${m.subject || m.id}: could not save the result (${saveErr.message})`); continue; }
         found++;
@@ -184,7 +217,14 @@ OL.scanReferralEmails = async function () {
 OL.referralMount = function (m, container) {
     document.getElementById('gmail-referral-card')?.remove();
     const r = m?.referral;
-    if (!r || !r.status) return;
+    if (!r || !r.status) {
+        if (m && !m.is_sent && !/@sphynxautomation\.com/i.test(String(m.sender || '').replace(/arielle@sphynxautomation\.com/i, ''))) {
+            const b = document.createElement('div'); b.id = 'gmail-referral-card'; b.style.cssText = 'margin-bottom:10px;';
+            b.innerHTML = `<button class="btn tiny soft" onclick="OL.checkEmailForLead('${esc(m.id)}')">Check this email for a new lead</button>`;
+            container.insertAdjacentElement('beforebegin', b);
+        }
+        return;
+    }
     const card = document.createElement('div');
     card.id = 'gmail-referral-card';
     card.style.cssText = 'border:1px solid var(--accent, #64c6a2); border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:12px;';
@@ -198,6 +238,8 @@ OL.referralMount = function (m, container) {
         card.innerHTML = `
             <div style="font-weight:700;">${esc(LABEL[r.source || 'referral'])} detected <span class="muted" style="font-weight:400;">(${esc(r.confidence)} confidence)</span></div>
             ${r.summary ? `<div style="margin:3px 0;">${esc(r.summary)}</div>` : ''}
+            ${(r.company || (r.others || []).length) ? `<div class="tiny muted" style="margin:3px 0;">${esc([r.company, (r.others || []).length ? 'Also: ' + r.others.map((o) => [o.name, o.email].filter(Boolean).join(' ')).join(', ') : ''].filter(Boolean).join(' · '))}</div>` : ''}
+            ${r.movingForward ? `<div class="tiny" style="margin:3px 0; color:var(--accent);">They already have a proposal and want to move forward, so the reply draft answers that instead of the intro-call text.</div>` : ''}
             ${r.brief ? `<div class="tiny muted" style="margin:3px 0;">${esc([r.brief.company, r.brief.country, r.brief.budget && 'Budget: ' + r.brief.budget, r.brief.timeline && 'Timeline: ' + r.brief.timeline].filter(Boolean).join(' · '))}</div>` : ''}
             ${r.quote ? `<div class="muted" style="margin:3px 0; font-style:italic;">"${esc(r.quote)}"</div>` : ''}
             ${row('Lead', r.lead || {})}${(r.source || 'referral') === 'referral' ? row('Referrer', r.referrer || {}) : ''}
@@ -236,6 +278,9 @@ OL.createReferralLead = async function (messageId) {
     if (prior0Err) throw new Error('Could not read the email: ' + prior0Err.message);
     const source = prior0?.referral?.source || 'referral';
     const brief = prior0?.referral?.brief || null;
+    const company = prior0?.referral?.company || '';
+    const others = prior0?.referral?.others || [];
+    const movingForward = !!prior0?.referral?.movingForward, replyDraft = prior0?.referral?.replyDraft || '';
     const platform = source === 'mailchimp_brief' || source === 'zapier_expert';
     // Platform leads often have no email in the message; the draft is then pasted into the platform, so the address is optional there.
     if (!lead.email && !platform) throw new Error("Enter the lead's email address first, so the welcome draft has someone to go to.");
@@ -248,7 +293,7 @@ OL.createReferralLead = async function (messageId) {
 
     // Claim the card so a second click or a second person cannot create the project twice.
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
-        .update({ referral: { status: 'creating', source, brief, summary: prior?.referral?.summary || '', lead, referrer, clientId: priorClientId } })
+        .update({ referral: { status: 'creating', source, brief, company, others, movingForward, replyDraft, summary: prior?.referral?.summary || '', lead, referrer, clientId: priorClientId } })
         .eq('id', messageId).eq('referral->>status', 'detected').select('id, thread_id, subject, referral');
     if (claimErr) throw new Error('Could not start: ' + claimErr.message);
     if (!claimed?.length) throw new Error('This referral was already handled (or is being handled).');
@@ -257,11 +302,15 @@ OL.createReferralLead = async function (messageId) {
     let clientId = null;
     try {
         const priorId = priorClientId;
-        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: (brief?.company || lead.name), contact: lead.name, email: lead.email || '', status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
+        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: (brief?.company || company || lead.name), contact: lead.name, email: lead.email || '', status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
         if (!clientId || !state.clients[clientId]) throw new Error('The project was not created.');
         const client = state.clients[clientId];
 
-        const vars = { name: firstWord(lead.name) || lead.name, referrer: firstWord(referrer.name) || 'there' };
+        const people = [lead, ...others].filter((p) => p.name);
+        const firsts = people.map((p) => firstWord(p.name)).filter(Boolean);
+        const greet = firsts.length > 1 ? firsts.slice(0, -1).join(', ') + ' and ' + firsts[firsts.length - 1] : (firsts[0] || lead.name);
+        const allTo = [lead.email, ...others.map((o) => o.email)].filter(Boolean).join(', ');
+        const vars = { name: greet, referrer: firstWord(referrer.name) || 'there' };
         const subject = /^re:/i.test(msg.subject || '') ? msg.subject : `Re: ${msg.subject || 'Introduction'}`;
         const welcomeTpl = source === 'referral' ? (state.master?.referralWelcomeTemplate || OL.DEFAULT_WELCOME_REPLY) : (state.master?.firstContactTemplate || (source === 'mailchimp_brief' ? FIRST_CONTACT_REPLY.replace('Thank you for reaching out to Sphynx Automation!', 'Thank you for sending your project brief through Mailchimp Experts!') : FIRST_CONTACT_REPLY));
         const thanksTpl = state.master?.referralThanksTemplate || OL.DEFAULT_REFERRER_THANKS;
@@ -273,10 +322,10 @@ OL.createReferralLead = async function (messageId) {
         });
 
         const tasks = [
-            mkTask(platform ? (source === 'mailchimp_brief' && lead.email ? `Reply to ${lead.name}'s Mailchimp Experts brief` : `Reply to ${lead.name} on ${source === 'mailchimp_brief' ? 'Mailchimp Experts' : 'Zapier Experts'}`) : `Send welcome email to ${lead.name}`, {
-                to: lead.email || '', cc: source === 'referral' ? (referrer.email || '') : '',
+            mkTask(platform ? (source === 'mailchimp_brief' && lead.email ? `Reply to ${lead.name}'s Mailchimp Experts brief` : `Reply to ${lead.name} on ${source === 'mailchimp_brief' ? 'Mailchimp Experts' : 'Zapier Experts'}`) : (movingForward ? `Reply to ${company || lead.name}: they want to move forward` : `Send welcome email to ${company || lead.name}`), {
+                to: allTo, cc: source === 'referral' ? (referrer.email || '') : '',
                 subject: platform ? `Your ${source === 'mailchimp_brief' ? 'Mailchimp' : 'Zapier'} project` : subject,
-                bodyHtml: toHtml(fill(welcomeTpl, vars)),
+                bodyHtml: (movingForward && replyDraft) ? toHtml(escHtml(replyDraft)) : toHtml(fill(welcomeTpl, vars)),
                 // A platform email came from the platform's own address, so a reply to it would go nowhere useful.
                 threadId: platform ? null : (msg.thread_id || null), replyToMessageId: platform ? null : messageId, createdAt: now
             }, 1)
@@ -291,6 +340,7 @@ OL.createReferralLead = async function (messageId) {
             try {
                 client.projectData.clientTasks.unshift(...tasks);
                 client.meta.leadSource = source;
+                if (others.length) client.projectData.teamMembers.push(...others.map((o) => ({ id: uid(), name: o.name || o.email, email: o.email, isPrimaryContact: false, roles: [] })));
                 if (brief) client.meta.leadBrief = brief;
                 if (source === 'referral') client.meta.referredBy = referrer.name || referrer.email || '';
                 client.meta.referralSourceEmailId = messageId;
@@ -310,4 +360,88 @@ OL.createReferralLead = async function (messageId) {
     }
     if (typeof OL.showToast === 'function') OL.showToast(`Project created for ${lead.name} with the reply draft task${source === 'referral' && referrer.email ? ' and the thank-you task' : ''}.`);
     if (typeof OL.openGmailMessageModal === 'function') OL.openGmailMessageModal(messageId);
+};
+
+
+// ================= INTRO CALL BOOKED, NO PROJECT YET =================
+// When a calendar event that looks like an introductory call has an outside invitee and NO project has that
+// email on its Team tab, a Discovery project is created for the invitee and the event is linked to it (so the
+// intro-call review task and the other calendar automations then run as usual). Each event is checked once
+// (calendar_events.lead_checked_at, claimed before anything is created), only events from the last 2 days onward
+// count, and an invitee whose email is already on any project never creates a duplicate.
+const BUILT_IN_INTRO_WORDS = ['introductory call', 'introductory meeting', 'intro call', 'intro meeting', 'discovery call'];
+
+function nameFromEvent(title, email) {
+    // "Introductory Call - Jane Doe" / "Intro call with Jane Doe": take what follows the separator when it looks like a name.
+    const m = String(title || '').match(/(?:\s[-–—:|]\s|\swith\s|\s\/\s)([A-Z][\w'’.-]+(?:\s+[A-Z][\w'’.-]+){0,3})\s*$/);
+    if (m) return m[1].trim();
+    const local = String(email || '').split('@')[0].replace(/[._+-]+/g, ' ').trim();
+    const generic = /^(info|contact|office|admin|hello|team|sales|support|mail)$/i.test(local);
+    if (!generic && local) return local.replace(/\b\w/g, (c) => c.toUpperCase());
+    const domain = String(email || '').split('@')[1] || '';
+    return domain.split('.')[0].replace(/\b\w/g, (c) => c.toUpperCase()) || email;
+}
+
+OL.createLeadsFromIntroCalls = async function () {
+    const cfg = getOlSettings(state.master)?.introCall || {};
+    const words = [...BUILT_IN_INTRO_WORDS, ...String(cfg.titleKeywords || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean)];
+    const since = new Date(Date.now() - 2 * 86400000).toISOString();
+    const { data: pending, error: pendErr } = await db.from('calendar_events')
+        .select('id, title').is('linked_client_id', null).is('lead_checked_at', null).gte('start', since).limit(50);
+    if (pendErr) throw new Error('Could not check calendar events for new leads: ' + pendErr.message);
+    const ids = (pending || []).filter((e) => words.some((w) => String(e.title || '').toLowerCase().includes(w))).map((e) => e.id);
+    if (!ids.length) return 0;
+
+    const { data: claimed, error: claimErr } = await db.from('calendar_events')
+        .update({ lead_checked_at: new Date().toISOString() }).in('id', ids).is('lead_checked_at', null)
+        .select('id, title, start, attendee_emails, linked_client_id');
+    if (claimErr) throw new Error('Could not claim calendar events for the lead check: ' + claimErr.message);
+    if (!claimed?.length) return 0;
+
+    // Every project's Team tab emails (narrow read: just the team list, not whole projects).
+    const { data: teams, error: teamErr } = await db.from('workspace_clients').select('id, team:project_data->teamMembers');
+    if (teamErr) {
+        await db.from('calendar_events').update({ lead_checked_at: null }).in('id', claimed.map((e) => e.id));
+        throw new Error('Could not read the projects\' Team tabs: ' + teamErr.message);
+    }
+    const known = new Map();
+    (teams || []).forEach((r) => (Array.isArray(r.team) ? r.team : []).forEach((t) => { const e = String(t?.email || '').trim().toLowerCase(); if (e) known.set(e, r.id); }));
+
+    const errors = []; let created = 0;
+    for (const evt of claimed) {
+        const outside = (evt.attendee_emails || []).map((e) => String(e).trim().toLowerCase())
+            .filter((e) => e.includes('@') && !isTeamAddress(e) && !/calendar\.google\.com$|resource\.calendar/i.test(e));
+        if (!outside.length) continue;                       // nothing to build a lead from
+        const existing = outside.map((e) => known.get(e)).find(Boolean);
+        if (existing) {                                      // a project already has this person: just link the event to it
+            const { error: linkErr } = await db.from('calendar_events').update({ linked_client_id: existing }).eq('id', evt.id).is('linked_client_id', null);
+            if (linkErr) errors.push(`${evt.title}: could not link to the existing project (${linkErr.message})`);
+            continue;
+        }
+        const email = outside[0];
+        const name = nameFromEvent(evt.title, email);
+        try {
+            const clientId = await createNewClient({ name, contact: name, email, status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
+            if (!clientId || !state.clients[clientId]) throw new Error('the project was not created');
+            const client = state.clients[clientId];
+            let mutErr = null;
+            await updateAndSync(() => {
+                try {
+                    client.meta.leadSource = 'intro_call';
+                    client.meta.introEventId = evt.id;
+                    outside.slice(1).forEach((e2) => { if (!known.has(e2)) client.projectData.teamMembers.push({ id: uid(), name: nameFromEvent('', e2), email: e2, isPrimaryContact: false, roles: [] }); });
+                } catch (e) { mutErr = e; }
+            }, clientId);
+            if (mutErr) throw mutErr;
+            const { error: linkErr } = await db.from('calendar_events').update({ linked_client_id: clientId }).eq('id', evt.id);
+            if (linkErr) throw new Error('the project was created but linking the event failed: ' + linkErr.message);
+            outside.forEach((e) => known.set(e, clientId));
+            created++;
+        } catch (e) {
+            errors.push(`${evt.title}: ${e.message || e}`);
+        }
+    }
+    if (created && typeof OL.showToast === 'function') OL.showToast(`${created} new lead project${created === 1 ? '' : 's'} created from booked intro calls.`);
+    if (errors.length) throw new Error('Intro-call leads: ' + errors.join(' | '));
+    return created;
 };

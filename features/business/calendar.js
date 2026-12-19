@@ -2136,6 +2136,9 @@ OL.fetchLiveGoogleCalendar = async function() {
         await OL.loadCalendarEvents();
         if (OL.calendarState.view === 'grid') await OL.loadCalendarGridMonth();
 
+        // A booked intro call from someone with no project yet creates their lead project first, so the automations below see it.
+        try { await OL.createLeadsFromIntroCalls?.(); }
+        catch (e) { console.error(e); OL.showToast?.(e.message || String(e)); }
         await OL.processCalendarAutomations();
         await OL.rollOverFullDays();   // a new meeting can push a day to the limit
 
