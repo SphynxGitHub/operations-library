@@ -41,6 +41,35 @@ Thank you so much for introducing us to {name}. We've reached out and sent along
 
 We'll keep you posted, and we really appreciate you thinking of us.`;
 
+// Platform lead emails are recognised by their subject or sender; direct inquiries by wording in a message
+// that is not tied to any project yet. The AI then decides (and can say "none").
+const PLATFORM_HINTS = [
+    { re: /received a new brief/i, field: 'subject' },
+    { re: /mailchimp/i, field: 'sender', alsoSubject: /brief|project|request|lead/i },
+    { re: /zapier/i, field: 'sender', alsoSubject: /lead|expert|project|request|proposal|quote|inquiry|enquiry/i }
+];
+const INQUIRY_WORDS = /\b(automat\w*|zapier|wealthbox|redtail|hubspot|crm|workflow|integration|quote|proposal|consult\w*|looking for (help|someone)|need help|can you help|your services)\b/i;
+const LABEL = { referral: 'Referral introduction', mailchimp_brief: 'Mailchimp Experts brief', zapier_expert: 'Zapier Experts lead', direct_inquiry: 'Direct inquiry' };
+const looksLikeLead = (m, phrases) => {
+    const text = String(m.body || m.snippet || ''), lower = text.toLowerCase();
+    if (phrases.some((p) => lower.includes(p))) return true;
+    if (PLATFORM_HINTS.some((h) => h.re.test(String(m[h.field] || '')) && (!h.alsoSubject || h.alsoSubject.test(String(m.subject || ''))))) return true;
+    return !m.linked_client_id && INQUIRY_WORDS.test(`${m.subject || ''} ${text.slice(0, 3000)}`);
+};
+
+const FIRST_CONTACT_REPLY = `Hi {name},
+
+Thank you for reaching out to Sphynx Automation!
+
+You can <a href="https://www.sphynxautomation.com/intro-call">use this link to book an introductory meeting</a> at your convenience. Once you book, you'll receive an email with a short questionnaire, which helps us tailor our conversation to your situation.
+
+During the call, we'll talk about what you're working with now, how our process works, and make sure it's a mutual good fit. If yes, we'll outline the next steps for moving forward together.
+
+To learn more in the meantime, please <a href="https://sphynxautomation.com/white-glove-automation">visit our website</a> or reply to this email with any questions.
+
+We look forward to speaking with you!`;
+OL.DEFAULT_FIRST_CONTACT_REPLY = FIRST_CONTACT_REPLY;
+
 const isTeamAddress = (addr) => /@sphynxautomation\.com$/i.test(String(addr || '').trim());
 const emailsIn = (header) => (String(header || '').match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map((e) => e.toLowerCase());
 const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -77,7 +106,7 @@ OL.scanReferralEmails = async function () {
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
         .update({ referral_checked_at: new Date().toISOString() })
         .in('id', ids).is('referral_checked_at', null)
-        .select('id, sender, recipient_to, recipient_cc, subject, body, snippet, linked_client_id');
+        .select('id, thread_id, sender, recipient_to, recipient_cc, subject, body, snippet, linked_client_id');
     if (claimErr) throw new Error('Could not claim emails for the referral check: ' + claimErr.message);
 
     const phrases = phraseList();
@@ -85,8 +114,7 @@ OL.scanReferralEmails = async function () {
     let found = 0;
     for (const m of (claimed || [])) {
         const text = String(m.body || m.snippet || '');
-        const lower = text.toLowerCase();
-        if (!phrases.some((p) => lower.includes(p))) continue;   // phrases narrow it down first
+        if (!looksLikeLead(m, phrases)) continue;   // cheap checks narrow it down first
         const payload = { from: m.sender || '', to: m.recipient_to || '', cc: m.recipient_cc || '', subject: m.subject || '', body: text.slice(0, 6000) };
         const r = await runAi('referral_detect', payload, { clientId: m.linked_client_id, sourceKind: 'gmail_message', sourceId: m.id });
         if (!r.ok) {
@@ -96,12 +124,13 @@ OL.scanReferralEmails = async function () {
             continue;
         }
         const res = r.result || {};
-        if (!res.isIntroduction) continue;
+        const source = ['referral', 'mailchimp_brief', 'zapier_expert', 'direct_inquiry'].includes(res.source) ? res.source : null;
+        if (!res.isLead || !source) continue;
         const hay = `${payload.from} ${payload.to} ${payload.cc} ${text}`.toLowerCase();
         const referral = {
-            status: 'detected',
+            status: 'detected', source, summary: String(res.summary || '').slice(0, 300),
             lead: { name: String(res.lead?.name || '').slice(0, 120), email: verifiedEmail(res.lead?.email, hay) },
-            referrer: { name: String(res.referrer?.name || '').slice(0, 120), email: verifiedEmail(res.referrer?.email, hay) },
+            referrer: source === 'referral' ? { name: String(res.referrer?.name || '').slice(0, 120), email: verifiedEmail(res.referrer?.email, hay) } : { name: '', email: '' },
             confidence: ['low', 'medium', 'high'].includes(res.confidence) ? res.confidence : 'low',
             quote: String(res.quote || '').slice(0, 400),
             detectedAt: new Date().toISOString()
@@ -111,7 +140,7 @@ OL.scanReferralEmails = async function () {
         found++;
     }
     if (errors.length) throw new Error('Referral check: ' + errors.join(' | '));
-    if (found && typeof OL.showToast === 'function') OL.showToast(`${found} referral introduction${found === 1 ? '' : 's'} found. Open the email to review.`);
+    if (found && typeof OL.showToast === 'function') OL.showToast(`${found} new lead${found === 1 ? '' : 's'} found. Open the email to review.`);
     return found;
 };
 
@@ -125,19 +154,20 @@ OL.referralMount = function (m, container) {
     card.style.cssText = 'border:1px solid var(--accent, #64c6a2); border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:12px;';
     const row = (label, who) => `<div style="display:flex; gap:8px; margin-top:4px;"><span class="muted" style="min-width:70px;">${label}</span><span><input id="ref-${label.toLowerCase()}-name" class="modal-input tiny" style="width:200px;" value="${esc(who.name || '')}" placeholder="Name" ${r.status === 'created' ? 'disabled' : ''}> <input id="ref-${label.toLowerCase()}-email" class="modal-input tiny" style="width:240px;" value="${esc(who.email || '')}" placeholder="Email" ${r.status === 'created' ? 'disabled' : ''}></span></div>`;
     if (r.status === 'created') {
-        card.innerHTML = `<div style="font-weight:700;">Referral handled</div><div class="muted" style="margin-top:3px;">Project created for ${esc(r.lead?.name || 'the lead')}.</div>
+        card.innerHTML = `<div style="font-weight:700;">Lead handled</div><div class="muted" style="margin-top:3px;">Project created for ${esc(r.lead?.name || 'the lead')}.</div>
             ${r.clientId ? `<button class="btn tiny soft" style="margin-top:6px;" onclick="location.hash='#/client-tasks'; OL.setActiveClientForReferral('${esc(r.clientId)}')">Open the project</button>` : ''}`;
     } else if (r.status === 'dismissed') {
         return;
     } else {
         card.innerHTML = `
-            <div style="font-weight:700;">Referral introduction detected <span class="muted" style="font-weight:400;">(${esc(r.confidence)} confidence)</span></div>
+            <div style="font-weight:700;">${esc(LABEL[r.source || 'referral'])} detected <span class="muted" style="font-weight:400;">(${esc(r.confidence)} confidence)</span></div>
+            ${r.summary ? `<div style="margin:3px 0;">${esc(r.summary)}</div>` : ''}
             ${r.quote ? `<div class="muted" style="margin:3px 0; font-style:italic;">"${esc(r.quote)}"</div>` : ''}
-            ${row('Lead', r.lead || {})}${row('Referrer', r.referrer || {})}
-            <div class="tiny muted" style="margin-top:6px;">Check the names above, then create. This makes the project, a task to send the welcome email, and a task to thank the referrer, each with its draft ready. Nothing is sent.</div>
+            ${row('Lead', r.lead || {})}${(r.source || 'referral') === 'referral' ? row('Referrer', r.referrer || {}) : ''}
+            <div class="tiny muted" style="margin-top:6px;">Check the names above, then create. ${(r.source || 'referral') === 'referral' ? 'This makes the project, a task to send the welcome email, and a task to thank the referrer, each with its draft ready.' : 'This makes the project and a task to reply to the lead, with the draft ready.'} Nothing is sent.${(r.source === 'mailchimp_brief' || r.source === 'zapier_expert') ? ' If the lead\'s email is not in the message, leave it blank: the task still gets the draft to paste into the platform.' : ''}</div>
             <div style="display:flex; gap:8px; margin-top:8px;">
                 <button class="btn tiny primary" onclick="OL.createReferralLead('${esc(m.id)}')">Create project and tasks</button>
-                <button class="btn tiny soft" onclick="OL.dismissReferral('${esc(m.id)}')">Not a referral</button>
+                <button class="btn tiny soft" onclick="OL.dismissReferral('${esc(m.id)}')">Not a lead</button>
             </div>`;
     }
     container.insertAdjacentElement('beforebegin', card);
@@ -165,8 +195,13 @@ OL.createReferralLead = async function (messageId) {
     const lead = { name: val('ref-lead-name'), email: val('ref-lead-email') };
     const referrer = { name: val('ref-referrer-name'), email: val('ref-referrer-email') };
     if (!lead.name) throw new Error("Enter the lead's name first.");
-    if (!lead.email) throw new Error("Enter the lead's email address first, so the welcome draft has someone to go to.");
-    if (!/^\S+@\S+\.\S+$/.test(lead.email)) throw new Error("The lead's email address does not look right.");
+    const { data: prior0, error: prior0Err } = await db.from('gmail_messages').select('referral').eq('id', messageId).single();
+    if (prior0Err) throw new Error('Could not read the email: ' + prior0Err.message);
+    const source = prior0?.referral?.source || 'referral';
+    const platform = source === 'mailchimp_brief' || source === 'zapier_expert';
+    // Platform leads often have no email in the message; the draft is then pasted into the platform, so the address is optional there.
+    if (!lead.email && !platform) throw new Error("Enter the lead's email address first, so the welcome draft has someone to go to.");
+    if (lead.email && !/^\S+@\S+\.\S+$/.test(lead.email)) throw new Error("The lead's email address does not look right.");
     if (referrer.email && !/^\S+@\S+\.\S+$/.test(referrer.email)) throw new Error("The referrer's email address does not look right.");
 
     const { data: prior, error: priorErr } = await db.from('gmail_messages').select('referral').eq('id', messageId).single();
@@ -175,7 +210,7 @@ OL.createReferralLead = async function (messageId) {
 
     // Claim the card so a second click or a second person cannot create the project twice.
     const { data: claimed, error: claimErr } = await db.from('gmail_messages')
-        .update({ referral: { status: 'creating', lead, referrer, clientId: priorClientId } })
+        .update({ referral: { status: 'creating', source, summary: prior?.referral?.summary || '', lead, referrer, clientId: priorClientId } })
         .eq('id', messageId).eq('referral->>status', 'detected').select('id, thread_id, subject, referral');
     if (claimErr) throw new Error('Could not start: ' + claimErr.message);
     if (!claimed?.length) throw new Error('This referral was already handled (or is being handled).');
@@ -184,13 +219,13 @@ OL.createReferralLead = async function (messageId) {
     let clientId = null;
     try {
         const priorId = priorClientId;
-        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: lead.name, contact: lead.name, email: lead.email, status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
+        clientId = (priorId && state.clients[priorId]) ? priorId : await createNewClient({ name: lead.name, contact: lead.name, email: lead.email || '', status: 'Discovery', modules: ['checklist'], makeDrive: false, navigate: false });
         if (!clientId || !state.clients[clientId]) throw new Error('The project was not created.');
         const client = state.clients[clientId];
 
-        const vars = { name: firstWord(lead.name), referrer: firstWord(referrer.name) || 'there' };
+        const vars = { name: firstWord(lead.name) || lead.name, referrer: firstWord(referrer.name) || 'there' };
         const subject = /^re:/i.test(msg.subject || '') ? msg.subject : `Re: ${msg.subject || 'Introduction'}`;
-        const welcomeTpl = state.master?.referralWelcomeTemplate || OL.DEFAULT_WELCOME_REPLY;
+        const welcomeTpl = source === 'referral' ? (state.master?.referralWelcomeTemplate || OL.DEFAULT_WELCOME_REPLY) : (state.master?.firstContactTemplate || FIRST_CONTACT_REPLY);
         const thanksTpl = state.master?.referralThanksTemplate || OL.DEFAULT_REFERRER_THANKS;
         const due = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
         const now = new Date().toISOString();
@@ -200,12 +235,15 @@ OL.createReferralLead = async function (messageId) {
         });
 
         const tasks = [
-            mkTask(`Send welcome email to ${lead.name}`, {
-                to: lead.email, cc: referrer.email || '', subject, bodyHtml: toHtml(fill(welcomeTpl, vars)),
-                threadId: msg.thread_id || null, replyToMessageId: messageId, createdAt: now
+            mkTask(platform ? `Reply to ${lead.name} on ${source === 'mailchimp_brief' ? 'Mailchimp Experts' : 'Zapier Experts'}` : `Send welcome email to ${lead.name}`, {
+                to: lead.email || '', cc: source === 'referral' ? (referrer.email || '') : '',
+                subject: platform ? `Your ${source === 'mailchimp_brief' ? 'Mailchimp' : 'Zapier'} project` : subject,
+                bodyHtml: toHtml(fill(welcomeTpl, vars)),
+                // A platform email came from the platform's own address, so a reply to it would go nowhere useful.
+                threadId: platform ? null : (msg.thread_id || null), replyToMessageId: platform ? null : messageId, createdAt: now
             }, 1)
         ];
-        if (referrer.email) tasks.push(mkTask(`Thank ${referrer.name || referrer.email} for the introduction`, {
+        if (source === 'referral' && referrer.email) tasks.push(mkTask(`Thank ${referrer.name || referrer.email} for the introduction`, {
             to: referrer.email, cc: '', subject: `Thank you for introducing us to ${lead.name}`, bodyHtml: toHtml(fill(thanksTpl, vars)),
             threadId: null, replyToMessageId: null, createdAt: now
         }, 1));
@@ -214,7 +252,8 @@ OL.createReferralLead = async function (messageId) {
         await updateAndSync(() => {
             try {
                 client.projectData.clientTasks.unshift(...tasks);
-                client.meta.referredBy = referrer.name || referrer.email || '';
+                client.meta.leadSource = source;
+                if (source === 'referral') client.meta.referredBy = referrer.name || referrer.email || '';
                 client.meta.referralSourceEmailId = messageId;
             } catch (e) { mutErr = e; }
         }, clientId);
@@ -230,6 +269,6 @@ OL.createReferralLead = async function (messageId) {
         await db.from('gmail_messages').update({ referral: { ...(msg.referral || {}), status: 'detected', lead, referrer, clientId: clientId || msg.referral?.clientId || null } }).eq('id', messageId);
         throw e;
     }
-    if (typeof OL.showToast === 'function') OL.showToast(`Project created for ${lead.name} with the welcome and thank-you tasks.`);
+    if (typeof OL.showToast === 'function') OL.showToast(`Project created for ${lead.name} with the reply draft task${source === 'referral' && referrer.email ? ' and the thank-you task' : ''}.`);
     if (typeof OL.openGmailMessageModal === 'function') OL.openGmailMessageModal(messageId);
 };
