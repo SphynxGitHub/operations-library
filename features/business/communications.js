@@ -674,7 +674,7 @@ OL.loadGmailFeed = async function() {
     const st = OL.commTabState;
     let query = db
         .from('gmail_messages')
-        .select('id, thread_id, sender, subject, snippet, date, linked_client_id, linked_task_id, linked_resource_id, linked_request_id, linked_event_id, link_locked, archived, participants, piece_links')
+        .select('id, thread_id, sender, subject, snippet, date, linked_client_id, linked_task_id, linked_resource_id, linked_request_id, linked_event_id, link_locked, archived, participants, piece_links, is_sent, referral')
         .eq('archived', st.showArchived);
     // A project filter or a search looks through the whole table, not just the newest page that is loaded.
     if (st.projectFilter) query = query.eq('linked_client_id', st.projectFilter);
@@ -698,6 +698,14 @@ OL.loadGmailFeed = async function() {
     state.master.communications.threads = (data || []).filter(m => isInBusinessScope(m.linked_client_id));
 
     await OL.autoLinkGmailMessagesToTasks();
+
+    if (typeof OL.scanReferralEmails === 'function') {
+        try { await OL.scanReferralEmails(); }
+        catch (e) {
+            console.error(e);
+            if (typeof OL.showToast === 'function') OL.showToast(e.message || String(e));
+        }
+    }
 
     // Sent-email automations run here so they fire whenever the feed refreshes. A failure must be visible, not swallowed.
     if (typeof OL.runSentEmailAutomations === 'function') {
@@ -2577,6 +2585,7 @@ OL.renderGmailSuggestions = function(m) {
     const container = document.getElementById('gmail-suggestions');
     if (!container) return;
     try { OL.aiEmailMount?.(m, container); } catch (e) { console.warn('AI suggestions skipped:', e); }
+    try { OL.referralMount?.(m, container); } catch (e) { console.warn('Referral card skipped:', e); }
     const pending = (Array.isArray(m.suggestions) ? m.suggestions : []).filter((s) => s.status === 'pending');
     if (!pending.length) { container.innerHTML = ''; return; }
 

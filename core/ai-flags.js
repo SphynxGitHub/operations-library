@@ -13,6 +13,7 @@ export const AI_FEATURES = [
     { key: 'test_scenarios', label: 'Testing scenarios',         help: 'Drafts scenarios, sample data and expected results from the scope outline and build details.', shadow: false },
     { key: 'suggested_asks', label: 'Suggested asks',            help: 'Lists what is likely to be needed from the client before and after scoping.', shadow: false },
     { key: 'lead_intent',   label: 'Lead intent reading',        help: 'Reads a lead email as quote wanted, paid scoping, intro call or unclear.', shadow: true },
+    { key: 'referral',      label: 'Referral introductions',     help: 'Reads incoming email for introductions ("I\'d like to introduce you") and offers to create the lead project with the welcome and thank-you drafts. Only offers; a person clicks to create.', shadow: false },
     { key: 'howto',         label: 'How-to guides',              help: 'Drafts the client how-to guide and onboarding / offboarding templates after testing passes.', shadow: false },
     { key: 'ask_notes',     label: 'Ask anything (notes search)', help: 'Search all notes by question, and optionally have the AI answer from the best matches with the notes cited.', shadow: false },
     { key: 'app_intel',     label: 'App update features',        help: 'Reads an app update saved to intel and suggests Features and Automation Capabilities to add to the app.', shadow: false },

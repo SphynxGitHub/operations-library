@@ -385,8 +385,8 @@ export async function submitNewClientWizard() {
     await createNewClient({ name, contact, email, status, modules, makeDrive });
 }
 
-export async function createNewClient({ name, contact = '', email = '', status = 'Discovery', modules = ['checklist'], makeDrive = true } = {}) {
-  if (!name) return;
+export async function createNewClient({ name, contact = '', email = '', status = 'Discovery', modules = ['checklist'], makeDrive = true, navigate = true } = {}) {
+  if (!name) return null;
   
   const clientId = "c-" + Date.now();
   const newClientObj = {
@@ -486,7 +486,8 @@ export async function createNewClient({ name, contact = '', email = '', status =
   }
 
   // 5. Navigate to client view
-  location.hash = "#/client-tasks";
+  if (navigate) location.hash = "#/client-tasks";
+  return clientId;
 }
 
 // The three standard "Reference" section resources every project should
