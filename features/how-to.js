@@ -100,7 +100,7 @@ export function setHowToLayout(mode) {
     renderHowToLibrary();
 }
 export function setHowToGroup(mode) {
-    if (!['category', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
+    if (!['category', 'status', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
     howToGroup = mode;
     renderHowToLibrary();
 }
@@ -225,7 +225,7 @@ export function renderHowToLibrary() {
                 <div style="display:flex; gap:12px; flex-wrap:wrap;">
                     ${sel('howto-layout', 'Layout', `<option value="cards" ${OL.getViewMode('howto') !== 'list' ? 'selected' : ''}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option>`, "OL.setHowToLayout(this.value)")}
                     ${sel('howto-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
-                    ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option><option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
+                    ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option>${isVaultView ? `<option value="status" ${howToGroup === 'status' ? 'selected' : ''}>Status</option>` : ''}<option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
                 </div>
             </div>
         </div>
@@ -246,13 +246,17 @@ export function renderHowToLibrary() {
 // named categories lead.
 function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const grouped = guides.reduce((acc, ht) => {
-        const cat = howToGroup === 'none' ? 'All guides' : (ht.category || 'General');
+        const cat = howToGroup === 'none' ? 'All guides'
+            : (howToGroup === 'status' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
+            : (ht.category || 'General');
         if (!acc[cat]) acc[cat] = [];
         acc[cat].push(ht);
         return acc;
     }, {});
 
+    const statusOrder = Object.values(GUIDE_AUDIENCES).map((a) => a.label);
     const sortedCats = Object.keys(grouped).sort((a, b) => {
+        if (howToGroup === 'status' && isVaultView) return statusOrder.indexOf(a) - statusOrder.indexOf(b);
         if (a === 'General') return 1;
         if (b === 'General') return -1;
         return a.localeCompare(b);
