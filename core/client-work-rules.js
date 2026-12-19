@@ -357,6 +357,7 @@ function addToRequestGroups(client, groups, t, links, force = false) {
 }
 
 function staleTasks(client, ctx) {
+    if (String(client?.id || '') === 'general-business-ops') return [];   // internal tasks: no clients to update, so no status notes
     const days = ctx.staleDays || DEFAULT_STALE_DAYS;
     return (client?.projectData?.clientTasks || []).filter((t) => t && isOpen(t, ctx) && !isClientWaitingStatus(t.status)
         && (isImplementationTask(t, ctx) || (isOffsiteWaitingStatus(t.status) && isSphynxWork(t, ctx)))
