@@ -26,6 +26,8 @@ function guideHaystack(ht) {
 let howToFavsOnly = false;
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
 let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
+let howToShowArchived = false;   // archived guides are hidden from the library unless this is on
+const listedGuides = (guides) => (howToShowArchived ? guides : guides.filter((ht) => !ht.isArchived));
 const isLocalGuide = (ht) => String(ht.id).includes('local');
 const guideCategory = (ht) => ht.category || 'General';
 function filterGuides(guides) {
@@ -46,9 +48,10 @@ function syncHowToTiles() {
 
 function howToResultsHtml(all, client, isVaultView) {
     howToTilesHtml = '';
+    all = listedGuides(all);
     if (!all.length) return '<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.5;">No guides found in this library.</div>';
     const shown = filterGuides(all);
-    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly;
+    const filtered = howToQuery.trim() || howToCategory || howToSource || howToFavsOnly || howToShowArchived;
     const count = filtered ? `<div class="small muted" style="margin-top:14px;">${shown.length} of ${all.length} guide${all.length === 1 ? '' : 's'} shown${howToQuery.trim() ? ` for "${esc(howToQuery.trim())}"` : ''}</div>` : '';
     if (!shown.length) return `${count}<div class="empty-hint" style="text-align: center; padding: 60px; opacity: 0.6;">No guides match. Try fewer filters or different words.</div>`;
     return count + renderHowToGroupedByCategory(shown, client, isVaultView);
@@ -62,7 +65,7 @@ function currentHowToGuides() {
 }
 const rerunHowToSearch = () => searchHowTo(document.getElementById('howto-search')?.value ?? howToQuery);
 function paintHowToFilterBadge() {
-    const n = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0);
+    const n = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0) + (howToShowArchived ? 1 : 0);
     const b = document.getElementById('howto-filter-badge');
     if (b) { b.textContent = String(n); b.style.display = n ? '' : 'none'; }
 }
@@ -76,12 +79,13 @@ export function howToTogglePanel(name) {
 export function setHowToFilter(key, value) {
     if (key === 'category') howToCategory = String(value || '');
     else if (key === 'source') howToSource = ['master', 'local'].includes(value) ? value : '';
+    else if (key === 'archived') howToShowArchived = value === 'show';
     else throw new Error(`Unknown how-to filter: ${key}`);
     paintHowToFilterBadge();
     rerunHowToSearch();
 }
 export function clearHowToFilters() {
-    howToCategory = ''; howToSource = '';
+    howToCategory = ''; howToSource = ''; howToShowArchived = false;
     renderHowToLibrary();
 }
 export function setHowToLayout(mode) {
@@ -130,9 +134,9 @@ export function renderHowToLibrary() {
     const masterLibrary = state.master.howToLibrary || [];
     const localLibrary = (client && client.projectData.localHowTo) || [];
     
-    const visibleGuides = isVaultView 
+    const visibleGuides = listedGuides(isVaultView 
         ? masterLibrary 
-        : [...masterLibrary.filter(ht => isGuideVisibleInProject(ht, client)), ...localLibrary];
+        : [...masterLibrary.filter(ht => isGuideVisibleInProject(ht, client)), ...localLibrary]);
 
     const favIds = (!isVaultView && typeof OL.guideFavSet === 'function') ? OL.guideFavSet(true) : new Set();
     const favCount = visibleGuides.filter((ht) => favIds.has(String(ht.id))).length;
@@ -142,7 +146,7 @@ export function renderHowToLibrary() {
             <span class="tiny muted">${label}</span>
             <select id="${id}" class="modal-input tiny" style="width:100%;" onchange="${onchange}">${body}</select>
         </div>`;
-    const filterCount = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0);
+    const filterCount = (howToCategory ? 1 : 0) + (howToSource ? 1 : 0) + (howToShowArchived ? 1 : 0);
     container.innerHTML = `
         <div class="lib-sticky-wrap">
         <div class="section-header" style="display: flex !important; align-items: center; gap: 12px; visibility: visible !important; opacity: 1 !important; margin-bottom:0;">
@@ -196,6 +200,7 @@ export function renderHowToLibrary() {
             <div id="howto-filters-panel" style="display:${howToPanel === 'filters' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                     ${sel('howto-filter-category', 'Category', `<option value="">All categories</option>${categories.map(c => `<option value="${esc(c)}" ${howToCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}`, "OL.setHowToFilter('category', this.value)")}
+                    ${sel('howto-filter-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
                     ${isVaultView ? '' : sel('howto-filter-source', 'Source', `<option value="">Master and local</option><option value="master" ${howToSource === 'master' ? 'selected' : ''}>Master guides</option><option value="local" ${howToSource === 'local' ? 'selected' : ''}>Local guides</option>`, "OL.setHowToFilter('source', this.value)")}
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -263,7 +268,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                     ${isList ? `
                         <div style="display:flex;flex-direction:column;gap:2px;">
                             ${grouped[cat].map(ht => `
-                                <div style="display:flex;align-items:center;gap:12px;padding:10px 16px;
+                                <div style="display:flex;align-items:center;gap:12px;padding:10px 16px;opacity:${ht.isArchived ? '0.55' : '1'};
                                             background:var(--panel-soft);border:1px solid var(--panel-border);
                                             border-radius:8px;cursor:pointer;transition:border-color 0.2s;"
                                      onclick="OL.openGuideEditor('${ht.id}')"
@@ -279,6 +284,8 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                                         ${String(ht.id).includes('local') ? 'LOCAL' : 'MASTER'}
                                     </span>
                                     ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 13) : ''}
+                                    ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:8px;">ARCHIVED</span>' : ''}
+                                    ${guideActionButtons(ht, 12)}
                                     <button class="card-delete-btn" style="position:static;" onclick="event.stopPropagation();OL.deleteSOP('${client?.id}','${ht.id}')">
                                         <i data-lucide="x" style="width:12px;height:12px;"></i>
                                     </button>
@@ -313,6 +320,7 @@ export function isGuideSharedWithPartners(guide) {
 }
 export function isGuideVisibleInProject(guide, client) {
     if (!guide) return false;
+    if (guide.isArchived) return false;   // archived guides are not shown in any project (the Vault library can still list them)
     if ((client?.projectData?.localHowTo || []).some(h => h.id === guide.id)) return true;
 
     // A partner logged in sees Shared-with-Partners guides everywhere they work, including their clients' projects.
@@ -331,7 +339,7 @@ export function isGuideVisibleInProject(guide, client) {
 }
 // Master guides for the current context: all of them in the Vault, only visible ones in a project.
 export function masterGuidesFor(client) {
-    const all = state.master.howToLibrary || [];
+    const all = (state.master.howToLibrary || []).filter(g => !g.isArchived);
     if (window.location.hash.startsWith('#/vault')) return all;
     return all.filter(g => isGuideVisibleInProject(g, client));
 }
@@ -429,7 +437,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
 
     return `
         <div class="card hover-trigger ${isMaster ? (isShared ? 'is-shared' : 'is-private') : 'is-local'}" 
-             style="cursor: pointer; position: relative;" 
+             style="cursor: pointer; position: relative; opacity: ${ht.isArchived ? '0.55' : '1'};" 
              onclick="OL.openGuideEditor('${ht.id}')">
 
             <div class="card-header" style="display:flex; justify-content:space-between; align-items:flex-start;">
@@ -439,6 +447,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
                 </div>
 
                 ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 14) : ''}
+                ${canDelete ? guideActionButtons(ht, 14) : ''}
                 ${canDelete ? `
                 <button class="card-delete-btn" 
                         style="position:static;"
@@ -461,6 +470,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
                         ${isMaster ? 'MASTER' : 'LOCAL'}
                     </span>
 
+                    ${ht.isArchived ? '<span class="pill tiny danger" style="font-size: 8px;">ARCHIVED</span>' : ''}
                     ${!isClientView && isMaster ? guideScopePill(ht) : ''}
                 </div>
                 <p class="small muted" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; font-size: 11px;">
@@ -538,6 +548,16 @@ export function openGuideEditor(htId, draftObj = null) {
 
                 ${!isLocal && !String(ht.id).startsWith('draft') && (isAdmin || state.adminMode === true || state.teamMemberMode === true)
                     ? guideScopePill(ht) : ''}
+
+                ${canEdit && !String(ht.id).startsWith('draft') ? `
+                    ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:9px;">ARCHIVED</span>' : ''}
+                    <button class="fv-btn" onclick="OL.duplicateGuide('${ht.id}')" title="Make a copy of this guide" style="gap:6px;">
+                        <i data-lucide="copy" style="width:13px;height:13px;"></i> Duplicate
+                    </button>
+                    <button class="fv-btn" onclick="OL.toggleArchiveGuide('${ht.id}')" title="${ht.isArchived ? 'Bring this guide back' : 'Hide this guide without deleting it'}" style="gap:6px;">
+                        <i data-lucide="${ht.isArchived ? 'archive-restore' : 'archive'}" style="width:13px;height:13px;"></i> ${ht.isArchived ? 'Unarchive' : 'Archive'}
+                    </button>
+                ` : ''}
 
                 ${canEdit ? `
                     <div style="position:relative;">
@@ -1779,7 +1799,7 @@ export function _geFilterHowToLinkSearch(blockId, query) {
     const currentHt = OL._geGetHt();
 
     const guides = (state.master.howToLibrary || []).filter(g =>
-        (g.name || '').toLowerCase().includes(q) && g.id !== currentHt?.id // a guide can't link to itself
+        (g.name || '').toLowerCase().includes(q) && g.id !== currentHt?.id && !g.isArchived // a guide can't link to itself
     );
 
     listEl.innerHTML = guides.slice(0, 8).map(g => `
@@ -2203,6 +2223,70 @@ export function handleHowToSave(id, field, value) {
     }
 };
 
+// ---- ARCHIVE / DUPLICATE -------------------------------------------------
+// Archiving hides a guide (flag ht.isArchived) without deleting it: it leaves the library unless "Show archived" is on,
+// every picker, and every project. Links already made to it, and its sharing settings, are kept, so unarchiving restores it.
+// Master guides are shared by every project, so only the team can archive or copy them; a project's own guide is open to
+// whoever works in that project.
+const canManageGuide = (ht) => String(ht.id).includes('local') || window.FORCE_ADMIN === true || state.adminMode === true || state.teamMemberMode === true;
+
+function guideActionButtons(ht, size) {
+    if (!canManageGuide(ht)) return '';
+    return `
+        <button class="card-delete-btn" style="position:static;" title="Duplicate" onclick="event.stopPropagation(); OL.duplicateGuide('${ht.id}')">
+            <i data-lucide="copy" style="width:${size}px; height:${size}px;"></i>
+        </button>
+        <button class="card-delete-btn" style="position:static;" title="${ht.isArchived ? 'Unarchive' : 'Archive'}" onclick="event.stopPropagation(); OL.toggleArchiveGuide('${ht.id}')">
+            <i data-lucide="${ht.isArchived ? 'archive-restore' : 'archive'}" style="width:${size}px; height:${size}px;"></i>
+        </button>`;
+}
+
+// Where a guide lives, so a copy can be put in the same place.
+function guideHome(htId, client) {
+    const master = state.master.howToLibrary || [];
+    if (master.some((g) => g.id === htId)) return { list: master, local: false };
+    const local = client && client.projectData && client.projectData.localHowTo;
+    if (local && local.some((g) => g.id === htId)) return { list: local, local: true };
+    throw new Error(`Guide ${htId} was not found in the master library or this project.`);
+}
+function afterGuideChange(htId) {
+    OL.persist();
+    if (document.getElementById('ge-title-input') && htId) OL.openGuideEditor(htId); else renderHowToLibrary();
+}
+
+export function toggleArchiveGuide(htId) {
+    const client = getActiveClient();
+    const { list } = guideHome(htId, client);
+    const ht = list.find((g) => g.id === htId);
+    if (!canManageGuide(ht)) throw new Error('Only the team can archive a master guide.');
+    if (ht.isArchived) { delete ht.isArchived; delete ht.archivedAt; }
+    else { ht.isArchived = true; ht.archivedAt = new Date().toISOString(); }
+    afterGuideChange(htId);
+    if (typeof OL.showToast === 'function') OL.showToast(ht.isArchived ? 'Guide archived.' : 'Guide unarchived.');
+}
+
+export function duplicateGuide(htId) {
+    const client = getActiveClient();
+    const { list, local } = guideHome(htId, client);
+    const src = list.find((g) => g.id === htId);
+    if (!canManageGuide(src)) throw new Error('Only the team can copy a master guide.');
+    const copy = JSON.parse(JSON.stringify(src));
+    const stamp = Date.now();
+    copy.id = local ? `ht-local-${stamp}` : `ht-vlt-${stamp}`;   // 'local' in the id is what marks a project's own guide
+    copy.name = `${src.name || 'Untitled Guide'} (copy)`;
+    delete copy.isArchived; delete copy.archivedAt; delete copy.isDraft;
+    copy.createdDate = new Date().toISOString();
+    // A copy starts private and unlinked: it is not shared with anyone, and the resources and apps it points to
+    // do not list it until someone links it on purpose.
+    if (!local) { copy.scope = 'internal'; copy.partnerShared = false; }
+    if (!Array.isArray(src.blocks)) copy.blocks = [];
+    // Block ids are kept: they only mean something inside their own guide, and block conditions point at them.
+    list.push(copy);
+    OL.persist();
+    OL.openGuideEditor(copy.id);
+    if (typeof OL.showToast === 'function') OL.showToast('Copy created. Rename it as needed.');
+}
+
 export function deleteSOP(clientId, htId) {
     const isVaultView = window.location.hash.includes('vault');
     const isLocal = String(htId).includes('local');
@@ -2291,7 +2375,7 @@ export function filterMasterHowToImport(query) {
     const alreadyShared = client?.sharedMasterIds || [];
 
     const available = (state.master.howToLibrary || []).filter(ht => 
-        ht.name.toLowerCase().includes(q) && !alreadyShared.includes(ht.id)
+        ht.name.toLowerCase().includes(q) && !alreadyShared.includes(ht.id) && !ht.isArchived
     );
 
     listEl.innerHTML = available.map(ht => `
@@ -2358,7 +2442,7 @@ export function filterTaskHowToSearch(taskId, query, isVault, clientId) {
     const results = pool.filter(guide => {
         const matches = (guide.name || "").toLowerCase().includes(q);
         const alreadyLinked = existingIds.includes(guide.id);
-        return matches && !alreadyLinked;
+        return matches && !alreadyLinked && !guide.isArchived;
     });
 
     if (results.length === 0) {
@@ -2579,7 +2663,7 @@ Object.assign(window.OL, {
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,
-    syncHowToName, handleHowToSave, deleteSOP, importHowToToProject,
+    syncHowToName, handleHowToSave, deleteSOP, toggleArchiveGuide, duplicateGuide, importHowToToProject,
     isGuideClientFacing, isGuideSharedWithPartners, isGuideVisibleInProject, masterGuidesFor, findGuide, toggleGuideScope, setGuideAudience,
     filterMasterHowToImport, getSOPBacklinks, filterTaskHowToSearch, toggleTaskHowTo,
     addHTRequirement, updateHTReq, removeHTRequirement, resolveRequirementTarget,
