@@ -129,8 +129,9 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
     for (let offset = 0; offset < 2000; offset += 100) {
       const page = await call(`/label/${encodeURIComponent(String(l.id))}/resources?offset=${offset}&limit=100`);
       const c = page?.content;
-      const list: any[] = Array.isArray(c) ? c : (Array.isArray(c?.resources) ? c.resources : (Array.isArray(c?.items) ? c.items : []));
-      if (offset === 0 && !sample) sample = c;
+      // the forms may sit directly in content, or under any one list inside it
+      const list: any[] = Array.isArray(c) ? c : (c && typeof c === "object" ? (Object.values(c).find((v) => Array.isArray(v)) as any[] | undefined) || [] : []);
+      if (offset === 0 && sample === undefined) sample = page;
       resources.push(...list);
       if (list.length < 100) break;
     }
@@ -144,7 +145,7 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
   const attach = (n: any): any => ({ ...n, resources: found.get(String(n.id)) || [], sublabels: (Array.isArray(n.sublabels) ? n.sublabels : []).map(attach) });
   const out = roots.map(attach);
   const nothing = !all.length || ![...found.values()].some((v) => v.length);
-  const shape = nothing ? JSON.stringify(all.length ? sample ?? null : first, (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400) : undefined;
+  const shape = nothing ? JSON.stringify(all.length ? (sample ?? null) : first, (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400) : undefined;
   return { content: out, ...(shape ? { shape } : {}) };
 }
 

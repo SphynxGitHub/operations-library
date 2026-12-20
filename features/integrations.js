@@ -1496,7 +1496,9 @@ async function openJotformFolderPicker(scope) {
     renderJotformPicker();
     try {
         await secureEntry(client, creds);
-        const tree = jotformFolderTree(await importFrom('jotform', client.id, creds.id, { region: jotformRegionOf(creds), folders: true }));
+        const raw = await importFrom('jotform', client.id, creds.id, { region: jotformRegionOf(creds), folders: true });
+        const tree = jotformFolderTree(raw);
+        if (!tree.folders.some((f) => f.formIds.length)) throw new Error(`Jotform lists ${tree.folders.length} labels but no forms in any of them. If you have forms in labels, the forms list is shaped differently than expected. Jotform sent for the first label: ${raw && raw.shape ? raw.shape : '(nothing to show)'}`);
         OL._jfPick = { scope, tree, selected: new Set(jotformFolderChoice(client).map((c) => String(c.id))) };
     } catch (e) { OL._jfPick = { scope, error: String(e && e.message || e) }; }
     renderJotformPicker();
