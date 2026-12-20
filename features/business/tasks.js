@@ -799,6 +799,7 @@ OL.renderBusinessTaskManager = function() {
                         <option value="assignee" ${OL.globalTaskFilterState.groupBy === 'assignee' ? 'selected' : ''}>Assignee</option>
                         <option value="date" ${OL.globalTaskFilterState.groupBy === 'date' ? 'selected' : ''}>Due Date</option>
                         <option value="type" ${OL.globalTaskFilterState.groupBy === 'type' ? 'selected' : ''}>Task Type</option>
+                        <option value="resource" ${OL.globalTaskFilterState.groupBy === 'resource' ? 'selected' : ''}>Related Resource</option>
                     </select>
 
                     <span class="tiny muted bold uppercase">Sub-Group:</span>
@@ -969,7 +970,10 @@ OL.renderTaskTreeOutline = function(plan, layout, todayStr) {
         return `<div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:24px;">
             <div style="width:270px;flex-shrink:0;position:sticky;top:90px;max-height:calc(100vh - 120px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;background:var(--panel-soft);">${rows.join('')}</div>
             <div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">${OL.renderGroupSelectCheckbox(tasks)}<span class="tiny muted">${crumb.map((c, i) => i === crumb.length - 1 ? `<b style="color:var(--text);">${esc(c)}</b>` : esc(c)).join(' / ')} &middot; ${tasks.length} task${tasks.length === 1 ? '' : 's'}</span></div>
-            <div style="display:grid;gap:8px;">${rowsOf(tasks)}</div>${OL.taskGroupTotalHtml(tasks)}</div></div>`;
+            ${(g && !s && g.subs.length)
+                ? g.subs.map((q) => `<div style="margin-bottom:16px;"><div class="tiny muted uppercase bold" style="margin-bottom:6px;display:flex;align-items:center;gap:6px;">${OL.renderGroupSelectCheckbox(q.tasks)}${icn('corner-down-right', 12)} ${esc(q.title)} (${q.tasks.length})</div><div style="display:grid;gap:8px;">${rowsOf(q.tasks)}</div></div>`).join('')
+                : `<div style="display:grid;gap:8px;">${rowsOf(tasks)}</div>`}
+            ${OL.taskGroupTotalHtml(tasks)}</div></div>`;
     }
     const open = f.outlineOpen, K = { groups: plan.map((x) => 'g|' + x.key), subs: plan.flatMap((x) => x.subs.map((q) => `s|${x.key}|${q.title}`)) };
     OL._taskOutlineKeys = K;
@@ -1085,6 +1089,7 @@ OL.renderFilteredTaskGroups = function(allTasks) {
         else if (groupBy === 'assignee') groupKey = task.assignee || 'Sphynx Task';
         else if (groupBy === 'date') groupKey = taskDateBucket(task);
         else if (groupBy === 'type') groupKey = task.taskType || 'Sphynx Task';
+        else if (groupBy === 'resource') groupKey = task.resourceName || 'No Resource';
         else if (groupBy === 'request') {
             const client = state.clients?.[task.clientId];
             const resourceLookup = (id) => (client?.projectData?.localResources || []).find(r => r.id === id) || (state.master?.resources || []).find(r => r.id === id) || null;
@@ -1147,7 +1152,7 @@ OL.renderFilteredTaskGroups = function(allTasks) {
             <div style="font-weight: 800; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; color: ${reqInfo ? '#64c6a2' : 'var(--accent)'}; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between;">
                 <div style="display:flex; align-items:center; gap:8px; ${reqInfo ? 'cursor:pointer;' : ''}" ${reqInfo ? `onclick="OL.openRequestFromTask('${esc(sampleClientId || '')}', '${esc(reqInfo.itemId)}')" title="Open this request on the scoping sheet"` : ''}>
                     ${OL.renderGroupSelectCheckbox(tasks)}
-                    <i data-lucide="${reqInfo ? 'git-pull-request' : (groupBy === 'date' ? 'calendar' : (groupBy === 'status' ? 'flag' : (groupBy === 'assignee' ? 'user' : (groupBy === 'type' ? 'tag' : 'folder'))))}" style="width:14px;height:14px;"></i>
+                    <i data-lucide="${reqInfo ? 'git-pull-request' : (groupBy === 'date' ? 'calendar' : (groupBy === 'status' ? 'flag' : (groupBy === 'assignee' ? 'user' : (groupBy === 'type' ? 'tag' : (groupBy === 'resource' ? 'file-text' : 'folder')))))}" style="width:14px;height:14px;"></i>
                     <span>${esc(groupTitle)}</span>
                     ${reqInfo ? `<span class="pill tiny soft" style="font-size:9px;">${esc(reqInfo.requestType.charAt(0).toUpperCase() + reqInfo.requestType.slice(1))} · Round ${reqInfo.round}</span>` : ''}
                     <span class="pill tiny soft" style="font-size: 10px;">${tasks.length} tasks</span>
