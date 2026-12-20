@@ -1292,14 +1292,15 @@ function _renderResourceGroupsImpl(container, items) {
                 </div></div>`;
         } else {
             const open = ls('libOutlineOpen');
-            const mini = (key, max, val, subs) => `<span onclick="event.stopPropagation()" title="${max === 3 ? '1 closed, 2 sub-groups, 3 everything below' : '1 closed, 2 open'}" style="display:inline-flex;align-items:center;gap:4px;font-weight:400;"><input type="range" min="1" max="${max}" step="1" value="${val}" data-subs="${esc(subs.join('|'))}" aria-label="Expand below ${esc(key)}" onchange="OL.outlineRowLevel('${enc(key)}', this.value, this.getAttribute('data-subs'))" style="width:${max === 3 ? 44 : 28}px;height:3px;margin:0;opacity:.4;accent-color:var(--text-muted);cursor:pointer;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=.4"></span>`;
+            const dots = (max, val, call, tip, label) => `<span class="ol-dots" data-val="${val}" onclick="event.stopPropagation()" onmouseleave="OL.dotsPaint(this, this.dataset.val)" title="${esc(tip)}" role="group" aria-label="${esc(label)}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 2px;">${Array.from({ length: max }, (_, i) => `<span role="button" tabindex="0" aria-label="${esc(label)} ${i + 1}" onmouseenter="OL.dotsPaint(this.parentNode, ${i + 1})" onclick="${call(i + 1)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call(i + 1)}}" style="width:7px;height:7px;border-radius:50%;cursor:pointer;border:1px solid var(--text-muted);background:${i < val ? 'var(--text-muted)' : 'transparent'};opacity:${i < val ? .7 : .45};"></span>`).join('')}</span>`;
+            const mini = (key, max, val, subs) => dots(max, val, (n) => `OL.outlineRowLevel('${enc(key)}', ${n}, '${esc(subs.join('|')).replace(/'/g, '&#39;')}')`, max === 3 ? '1 closed, 2 open, 3 open with everything below' : '1 closed, 2 open', `Expand ${key}`);
             const orow = (key, label, n, depth, lead, items, bold, slider = '') => `<div onclick="OL.outlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;${bold ? 'font-weight:600;' : ''}">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${tick(items)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span>${slider}<span class="tiny muted" style="font-weight:400;min-width:28px;text-align:right;">${n}</span></div>`;
             const allKeys = { groups: [], subs: [] };
             plan.forEach(({ g, parts }) => { allKeys.groups.push(`g|${g.label}`); parts.forEach((q) => allKeys.subs.push(`s|${g.label}|${q.label}`)); });
             state.libOutlineKeys = allKeys;
             const gLevel = state.libOutlineAll || 2;
             const resRows = (items, depth) => `<div style="padding-left:${depth * 24}px;display:flex;flex-direction:column;gap:2px;padding-top:4px;padding-bottom:6px;">${flat(items).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>`;
-            outlineHtml = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span><input type="range" min="1" max="3" step="1" value="${gLevel}" aria-label="Expand every level" onchange="OL.outlineLevel(this.value)" style="width:80px;height:3px;margin:0;opacity:.5;accent-color:var(--text-muted);cursor:pointer;"><span class="tiny muted">${['All closed', 'Groups open', 'Groups and sub-groups open'][gLevel - 1]}</span></div>
+            outlineHtml = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span>${dots(3, gLevel, (n) => `OL.outlineLevel(${n})`, '1 all closed, 2 groups open, 3 groups and sub-groups open', 'Expand every level')}<span class="tiny muted">${['All closed', 'Groups open', 'Groups and sub-groups open'][gLevel - 1]}</span></div>
             <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${plan.map(({ g, parts }) => {
                 const gk = `g|${g.label}`;
                 const subKeys = parts.map((q) => `s|${g.label}|${q.label}`);
@@ -1470,6 +1471,10 @@ OL.treeToggle = function(gE) {
 OL.outlineToggle = function(kE) { const o = state.libOutlineOpen || (state.libOutlineOpen = {}), k = decodeURIComponent(kE); o[k] = !o[k]; syncResourceLibraryFilters(); };
 // Outline sliders: the top one sets every row (1 closed, 2 groups open, 3 groups and sub-groups open); a row's own slider
 // sets what is below it (group: 1 closed, 2 open with sub-groups closed, 3 everything below open; sub-group: 1 closed, 2 open).
+// Dot steppers: hovering dot N fills every dot up to it, clicking sets that level.
+OL.dotsPaint = function(box, n) {
+    n = Number(n); [...box.children].forEach((d, i) => { d.style.background = i < n ? 'var(--text-muted)' : 'transparent'; d.style.opacity = i < n ? '.7' : '.45'; });
+};
 OL.outlineLevel = function(v) {
     v = Number(v); state.libOutlineAll = v;
     const k = state.libOutlineKeys || { groups: [], subs: [] }, o = state.libOutlineOpen || (state.libOutlineOpen = {}), lv = state.libOutlineLvl || (state.libOutlineLvl = {});
