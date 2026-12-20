@@ -49,6 +49,7 @@ export function roundApps(client, items) {
         const res = OL.getResourceById ? OL.getResourceById(rid) : null;
         if (!res) return;
         add(res.appName, res.appId);
+        if (String(res.type || '').toLowerCase() === 'zap' || (res.steps || []).some((st) => st && st.zap)) add('Zapier');   // a Zap is involved, so Zapier's own errors count
         (res.steps || []).forEach((st) => { add(st.appName, st.appId); if (st.zap) add(st.zap.app); });
     }));
     // a project app may point at a master app: count both
