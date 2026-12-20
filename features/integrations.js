@@ -20,7 +20,7 @@ import { createZapImport } from './zap-import-ui.js';
 import {
     parseClickUpMinutes, parseClickUpDate, parseClickUpAssignees, parseClickUpBillable, applyImportedTime, guessClientFromFileName,
 } from '../core/clickup-import.js';
-import { importFrom, secureEntry } from '../core/secrets.js';
+import { importFrom, secureEntry, storeSecret, MASTER_ID as MASTER_ID_FOR_KEYS } from '../core/secrets.js';
 import { vaultAccessClient } from './credentials.js';
 import { reconcileExternal, logExternalPull, tieExternalToZaps, EXTERNAL_SOURCES } from '../core/external-sync.js';
 import { getOlSettings } from '../core/ol-settings.js';
@@ -1457,7 +1457,7 @@ export function jotformFolderTree(raw) {
     // show each label under its parent, in Jotform's order
     const ordered = [], walk = (f) => { ordered.push(f); f.childIds.forEach((c) => walk(byId.get(c))); };
     folders.filter((f) => !f.parentId).forEach(walk);
-    if (!ordered.length) throw new Error('This Jotform account has no labels to choose from. Make a label in Jotform and add the forms to it first.');
+    if (!ordered.length) throw new Error(`No labels were found in Jotform's answer. If you do have labels, the answer is shaped differently than expected. Jotform sent: ${raw && raw.shape ? raw.shape : '(nothing to show)'}`);
     if (!sawFormsList) throw new Error("Jotform's label list did not say which forms are in each label, so labels cannot be used to choose forms.");
     return { folders: ordered, byId };
 }
@@ -1491,7 +1491,7 @@ async function openJotformFolderPicker(scope) {
     const client = scope === 'vault' ? vaultClient() : getActiveClient();
     if (!client) throw new Error('No active project selected.');
     const creds = OL.getCredsForApp(client, 'jotform');
-    if (!hasKey(creds)) throw new Error(scope === 'vault' ? "The Master Vault has no Jotform API key. Add a Jotform app with the key under Apps, Access, then try again." : 'Jotform API key missing for this project.');
+    if (!hasKey(creds)) { if (scope === 'vault') return openVaultJotformImport(); throw new Error('Jotform API key missing for this project.'); }
     OL._jfPick = { scope, loading: true };
     renderJotformPicker();
     try {
@@ -1547,7 +1547,59 @@ export async function importJotformToVault() {
     if (document.getElementById('resource-library-results') && typeof OL.renderResourceManager === 'function') OL.renderResourceManager(getActiveClient());
     return summary;
 }
-async function openVaultJotformImport() { return openJotformFolderPicker('vault'); }
+// The Master Vault's Jotform import: the key (added here, or on a team member's System Access), the labels to import, and Import now.
+function vaultJotformEntry() {
+    const c = vaultAccessClient();
+    return { client: c, entry: OL.getCredsForApp(c, 'jotform') };
+}
+async function openVaultJotformImport() {
+    const { entry } = vaultJotformEntry();
+    const st = OL._vaultJf || {};
+    const keyed = hasKey(entry);
+    const region = keyed ? jotformRegionOf(entry) : '';
+    const choice = jotformFolderChoice(vaultAccessClient());
+    openModal(`<div class="modal-head"><div class="modal-title-text">Import Jotform into the Master Vault</div><div class="spacer"></div>
+        <button class="btn small soft" onclick="OL._vaultJf = null; OL.closeModal()">Close</button></div>
+        <div class="modal-body" style="width:100%;box-sizing:border-box;">
+        ${st.note ? `<div class="ih-note ih-note-${st.note.kind}" style="white-space:pre-line;">${esc(st.note.text)}</div>` : ''}
+        ${keyed ? `<p style="margin-top:0;">Jotform key: <b>stored securely${entry.secretHint ? ` (ends ${esc(entry.secretHint)})` : ''}</b>${region ? `, ${region.toUpperCase()} account` : ''}. Importing: <b>${esc(choice.length ? choice.map((x) => x.name).join(', ') : 'all labels')}</b>.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn small soft" onclick="OL.openJotformFolderPicker('vault')">Choose labels</button>
+            <button class="btn small primary" onclick="OL.vaultJotformImportNow()">Import now</button>
+            <button class="btn small soft" onclick="OL._vaultJf = { replace: true }; OL.openVaultJotformImport()">Replace key</button>
+          </div>`
+        : ''}
+        ${!keyed || st.replace ? `<p class="tiny muted" style="margin-top:${keyed ? 14 : 0}px;">${keyed ? 'Paste the new key.' : 'The vault has no Jotform key yet.'} It is stored securely and never shown again. You can also add it under a team member's System Access.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input id="vjf-key" type="password" autocomplete="off" class="modal-input" style="flex:1;min-width:240px;font-family:monospace;" placeholder="Jotform API key">
+            <select id="vjf-region" class="modal-input" style="width:auto;"><option value="">Standard account</option><option value="eu">EU account</option><option value="hipaa">HIPAA account</option></select>
+            <button class="btn small primary" onclick="OL.vaultJotformSaveKey()">Save key</button>
+          </div>` : ''}
+        </div>`);
+}
+async function vaultJotformSaveKey() {
+    const key = String(document.getElementById('vjf-key')?.value || '').trim();
+    const region = String(document.getElementById('vjf-region')?.value || '');
+    try {
+        if (!key) throw new Error('Paste the Jotform API key first.');
+        if (!state.masterHasOlSettings) throw new Error('The shared settings column is not available, so the vault cannot keep a key.');
+        const c = vaultAccessClient(), m = state.master;
+        let app = (m.apps || []).find((a) => String(a.name || '').toLowerCase().includes('jotform'));
+        if (!app) { app = { id: `app-jotform-${Date.now()}`, name: 'Jotform' }; m.apps.push(app); }
+        let entry = OL.getCredsForApp(c, 'jotform');
+        if (!entry) { entry = { id: `acc_${Date.now()}`, memberId: '', appId: app.id, level: 'Viewer', secret: '' }; c.projectData.accessRegistry.push(entry); }
+        entry.username = region;
+        const r = await storeSecret(MASTER_ID_FOR_KEYS, entry.id, key);
+        entry.secretSet = true; entry.secretHint = r.hint || ''; entry.secretUpdatedAt = new Date().toISOString(); entry.secret = '';
+        await OL.persist();
+        OL._vaultJf = { note: { kind: 'ok', text: 'Key saved.' } };
+    } catch (e) { OL._vaultJf = { note: { kind: 'error', text: String(e && e.message || e) } }; }
+    openVaultJotformImport();
+}
+async function vaultJotformImportNow() {
+    try { await importJotformToVault(); OL._vaultJf = null; OL.closeModal(); }
+    catch (e) { OL._vaultJf = { note: { kind: 'error', text: String(e && e.message || e) } }; openVaultJotformImport(); }
+}
 
 export async function importJotform(client, opts = {}) {
     const creds = OL.getCredsForApp(client, 'jotform');
@@ -2242,7 +2294,7 @@ Object.assign(window.OL, zapImport.api);
 Object.assign(window.OL, {
     processZapLogic, bulkImportZaps, syncWealthbox, openImportHub,
     upsertExternalResource, cleanLegacyResourceNames, syncExternalIntegrations, importCalendly,
-    importYCBM, importActiveCampaign, importMailerLite, importMailchimp, importSlant, importKeap, importJotform, jotformRegionOf, openJotformFolderPicker, openVaultJotformImport, importJotformToVault, jfPickToggle, jfPickClose, jfPickSave,
+    importYCBM, importActiveCampaign, importMailerLite, importMailchimp, importSlant, importKeap, importJotform, jotformRegionOf, openJotformFolderPicker, openVaultJotformImport, vaultJotformSaveKey, vaultJotformImportNow, importJotformToVault, jfPickToggle, jfPickClose, jfPickSave,
     syncProcessStreet, syncRedtail, syncAllIntegrations, autoPullIntegrations, getCredsForApp, printFlowMap,
     _printIcon, _printFlowchartHtml, _printCard, _printListHtml, _printStepsHtml,
     openClickUpImportModal, handleClickUpCSVFile, renderClickUpImportStep,

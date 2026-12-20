@@ -99,7 +99,16 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
   const k = encodeURIComponent(key);
   const first = await getJson(f, `${base}/user/labels?apiKey=${k}&addResources=LABEL_RESOURCES`, {}, key);
   const content = first?.content;
-  const labels: any[] = Array.isArray(content) ? content : (Array.isArray(content?.labels) ? content.labels : []);
+  const asList = (c: any): any[] => {
+    if (Array.isArray(c)) return c;
+    if (c && typeof c === "object") {
+      for (const k of ["labels", "items", "data", "results", "content"]) if (Array.isArray(c[k])) return c[k];
+      const vals = Object.values(c).filter((v: any) => v && typeof v === "object" && !Array.isArray(v) && (v as any).id !== undefined);   // an object keyed by label id
+      if (vals.length) return vals as any[];
+    }
+    return [];
+  };
+  const labels: any[] = asList(content);
   const hasResources = (l: any) => Array.isArray(l?.resources) || Array.isArray(l?.items) || Array.isArray(l?.forms);
   const out: any[] = [];
   for (const l of labels) {
@@ -115,7 +124,9 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
     }
     out.push({ ...l, resources });
   }
-  return { content: out };
+  // If nothing was found, say what Jotform sent (its structure only, no key) so the problem can be seen.
+  const shape = out.length ? undefined : JSON.stringify(first, (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400);
+  return { content: out, ...(shape ? { shape } : {}) };
 }
 
 export async function runImport(service: Service, key: string, opts: { baseUrl?: string; page?: number; email?: string; formId?: string; calendlyUser?: string; region?: string; folders?: boolean }, f: FetchFn): Promise<any> {
