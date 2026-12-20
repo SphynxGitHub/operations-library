@@ -1298,9 +1298,11 @@ function _renderResourceGroupsImpl(container, items) {
             const allKeys = { groups: [], subs: [] };
             plan.forEach(({ g, parts }) => { allKeys.groups.push(`g|${g.label}`); parts.forEach((q) => allKeys.subs.push(`s|${g.label}|${q.label}`)); });
             state.libOutlineKeys = allKeys;
-            const gLevel = state.libOutlineAll || 2;
+            // the top control always reflects what is actually open: 1 none, 2 every group, 3 every group and sub-group, none lit if it is mixed
+            const anyOpen = allKeys.groups.some((k) => open[k]), allG = allKeys.groups.length && allKeys.groups.every((k) => open[k]);
+            const gLevel = !anyOpen ? 1 : (allG ? (allKeys.subs.every((k) => open[k]) ? 3 : (allKeys.subs.some((k) => open[k]) ? 0 : 2)) : 0);
             const resRows = (items, depth) => `<div style="padding-left:${depth * 24}px;display:flex;flex-direction:column;gap:2px;padding-top:4px;padding-bottom:6px;">${flat(items).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>`;
-            outlineHtml = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span>${dots(3, gLevel, (n) => `OL.outlineLevel(${n})`, '1 all closed, 2 groups open, 3 groups and sub-groups open', 'Expand every level')}<span class="tiny muted">${['All closed', 'Groups open', 'Groups and sub-groups open'][gLevel - 1]}</span></div>
+            outlineHtml = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span>${dots(3, gLevel, (n) => `OL.outlineLevel(${n})`, '1 all closed, 2 groups open, 3 groups and sub-groups open', 'Expand every level')}<span class="tiny muted">${['Mixed', 'All closed', 'Groups open', 'Groups and sub-groups open'][gLevel]}</span></div>
             <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${plan.map(({ g, parts }) => {
                 const gk = `g|${g.label}`;
                 const subKeys = parts.map((q) => `s|${g.label}|${q.label}`);
