@@ -719,7 +719,7 @@ export function renderRoundGroup(roundName, items, baseRate, showUnits, clientNa
                     <div class="price-net">$${finalRoundNet.toLocaleString()}</div>
                     <div class="price-sub">Gross $${roundGrossValue.toLocaleString()}${totalRoundSavings > 0 ? ` · -$${totalRoundSavings.toLocaleString()}` : ''}</div>
                 </div>
-                <div class="col-actions">
+                <div class="col-actions" style="flex-direction:column !important; align-items:flex-end; gap:4px;">
                     <button class="btn tiny soft" onclick="OL.openDebrief(${Number(roundNum)})" title="Debrief document for this round: scope, what was completed, change notes, testing checklist, common errors">
                         <i data-lucide="file-text" style="width:11px;height:11px;"></i>
                     </button>
@@ -946,9 +946,12 @@ function renderScopingRowBase(item, idx, showUnits) {
     setTimeout(() => { if (window.lucide) window.lucide.createIcons(); }, 0);
 
     const isBacklogRow = String(item.status || '') === 'Backlog';
-    const deliverHtml = (res.description || coveredHtml || unitsHtml)
-        ? `${res.description ? `<div class="row-note" style="margin-top:0;">${OL.resourceDescriptionHtml(res.description)}</div>` : ''}${coveredHtml}${unitsHtml}`
-        : '<div class="tiny muted">Scope to be confirmed.</div>';
+    const norm = (t) => String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    const wordsForDup = String(item.clientWords || '').trim() || (requestedCache[item.id]?.text || '') || String(item.notes || '').trim();
+    const descIsDup = !!res.description && norm(res.description) === norm(wordsForDup);   // same text as the "What you requested" column: show it once
+    const deliverHtml = ((res.description && !descIsDup) || coveredHtml || unitsHtml)
+        ? `${res.description && !descIsDup ? `<div class="row-note" style="margin-top:0;">${OL.resourceDescriptionHtml(res.description)}</div>` : ''}${coveredHtml}${unitsHtml}`
+        : (descIsDup ? '' : '<div class="tiny muted">Scope to be confirmed.</div>');
     const wordsText = String(item.clientWords || '').trim() || (requestedCache[item.id]?.text || '') || String(item.notes || '').trim();
     const wordsSrc = String(item.clientWords || '').trim() ? 'Edited wording' : (requestedCache[item.id]?.source || '');
 
