@@ -115,34 +115,35 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
     throw new UpstreamError(502, `Jotform refused ${path.split("?")[0]} (${base.replace("https://", "")}). ${notes.join(" | ")}`);
   };
   const first = await call(`/user/labels`);
+  // Jotform answers with ONE root label (no name) whose "sublabels" hold the account's labels, nested to any depth.
   const content = first?.content;
-  const asList = (c: any): any[] => {
-    if (Array.isArray(c)) return c;
-    if (c && typeof c === "object") {
-      for (const k of ["labels", "items", "data", "results", "content"]) if (Array.isArray(c[k])) return c[k];
-      const vals = Object.values(c).filter((v: any) => v && typeof v === "object" && !Array.isArray(v) && (v as any).id !== undefined);   // an object keyed by label id
-      if (vals.length) return vals as any[];
-    }
-    return [];
-  };
-  const labels: any[] = asList(content);
-  const hasResources = (l: any) => Array.isArray(l?.resources) || Array.isArray(l?.items) || Array.isArray(l?.forms);
-  const out: any[] = [];
-  for (const l of labels) {
-    if (!l || l.id === undefined || l.id === null) continue;
-    if (hasResources(l)) { out.push(l); continue; }
+  const roots: any[] = Array.isArray(content) ? content
+    : (content && Array.isArray(content.sublabels) ? content.sublabels
+    : (content && Array.isArray(content.labels) ? content.labels : []));
+  const all: any[] = [];
+  const collect = (n: any) => { if (!n || typeof n !== "object" || n.id === undefined || n.id === null) return; all.push(n); (Array.isArray(n.sublabels) ? n.sublabels : []).forEach(collect); };
+  roots.forEach(collect);
+  const resourcesOf = async (l: any): Promise<any[]> => {
     const resources: any[] = [];
     for (let offset = 0; offset < 2000; offset += 100) {
       const page = await call(`/label/${encodeURIComponent(String(l.id))}/resources?offset=${offset}&limit=100`);
       const c = page?.content;
       const list: any[] = Array.isArray(c) ? c : (Array.isArray(c?.resources) ? c.resources : (Array.isArray(c?.items) ? c.items : []));
+      if (offset === 0 && !sample) sample = c;
       resources.push(...list);
       if (list.length < 100) break;
     }
-    out.push({ ...l, resources });
+    return resources;
+  };
+  let sample: any = undefined;
+  const found = new Map<string, any[]>();
+  for (let k = 0; k < all.length; k += 6) {
+    await Promise.all(all.slice(k, k + 6).map(async (l) => { found.set(String(l.id), await resourcesOf(l)); }));
   }
-  // If nothing was found, say what Jotform sent (its structure only, no key) so the problem can be seen.
-  const shape = out.length ? undefined : JSON.stringify(first, (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400);
+  const attach = (n: any): any => ({ ...n, resources: found.get(String(n.id)) || [], sublabels: (Array.isArray(n.sublabels) ? n.sublabels : []).map(attach) });
+  const out = roots.map(attach);
+  const nothing = !all.length || ![...found.values()].some((v) => v.length);
+  const shape = nothing ? JSON.stringify(all.length ? sample ?? null : first, (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400) : undefined;
   return { content: out, ...(shape ? { shape } : {}) };
 }
 
