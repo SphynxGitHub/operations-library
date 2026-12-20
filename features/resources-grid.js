@@ -1320,6 +1320,21 @@ function _renderResourceGroupsImpl(container, items) {
                             <div class="cards-grid">
                                 ${OL.collapseVersions(list).map(({ res, members }) => renderResourceCard(res, { selectable: true, members })).join('')}
                             </div>`;
+                        // Folders only: each sub-group is a small card with its count. Where the groups are folders, a card opens that sub-group.
+                        if (summaryMode && parts.some((x) => x.label)) {
+                            const openable = mode === 'folder' && sub === 'subgroup';
+                            return `<div class="cards-grid compact" style="margin-bottom:6px;">${parts.filter((x) => x.label).map((sg) => `
+                                <div class="card ${openable ? 'is-clickable' : ''}" ${openable ? `onclick="OL.openFolderTile('${encodeURIComponent(g.label)}', '${encodeURIComponent(sg.label)}')"` : ''} style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+                                    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                                        <input type="checkbox" data-res-group="${esc(sg.items.map(r => r.id).join(','))}" title="Select every resource in this sub-group" onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)" style="margin:0; flex-shrink:0;">
+                                    </div>
+                                    <div style="font-weight:600; font-size:11px; line-height:1.35; word-break:break-word;">${esc(sg.label)}</div>
+                                    <div style="margin-top:auto; padding-top:8px; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text-muted);">
+                                        <span style="width:20px;height:20px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-muted);background:color-mix(in srgb, var(--text-muted) 14%, transparent);"><i data-lucide="${sg.icon || 'folder'}" style="width:11px;height:11px;"></i></span>
+                                        <span>${sg.items.length} resource${sg.items.length === 1 ? '' : 's'}</span>
+                                    </div>
+                                </div>`).join('')}</div>`;
+                        }
                         // a lone unlabelled part (nothing to split by) is drawn as before
                         if (parts.length === 1 && !parts[0].label) return cards(parts[0].items);
                         if (sub === 'subgroup') return parts.map(sg => `
@@ -1349,6 +1364,15 @@ function _renderResourceGroupsImpl(container, items) {
 
     if (window.lucide) window.lucide.createIcons();
     OL.refreshBulkResourceBar();
+};
+
+// A sub-group card in the Folders-only layout: show that sub-group's resources as cards.
+OL.openFolderTile = function(folderEnc, subEnc) {
+    const sel = document.getElementById('lib-filter-folder');
+    if (sel) sel.value = `${decodeURIComponent(folderEnc)}||${decodeURIComponent(subEnc)}`;
+    OL.setViewMode('resources', 'cards');
+    const lay = document.getElementById('lib-layout'); if (lay) lay.value = 'cards';
+    syncResourceLibraryFilters();   // repaints the results only, so the folder filter just set is kept
 };
 
 export function _renderResourceListRow(res, members) {
