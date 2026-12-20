@@ -24,7 +24,7 @@ OL.globalTaskFilterState = {
 const TASK_VIEW_KEY = 'ol_task_view', TASK_VIEW_FIELDS = ['groupBy', 'subGroupBy', 'layout'];
 try {
     const saved = JSON.parse(localStorage.getItem(TASK_VIEW_KEY) || '{}');
-    const ok = { groupBy: ['client', 'request', 'status', 'assignee', 'date', 'type', 'resource'], subGroupBy: ['none', 'type', 'resource'], layout: ['list', 'tree', 'outline'] };
+    const ok = { groupBy: ['client', 'request', 'status', 'assignee', 'date', 'type', 'resource'], subGroupBy: ['none', 'client', 'request', 'status', 'assignee', 'date', 'type', 'resource'], layout: ['list', 'tree', 'outline'] };
     TASK_VIEW_FIELDS.forEach((k) => { if (ok[k].includes(saved[k])) OL.globalTaskFilterState[k] = saved[k]; });
 } catch (e) { /* nothing saved, or storage blocked: keep the defaults */ }
 
@@ -812,8 +812,7 @@ OL.renderBusinessTaskManager = function() {
                     <span class="tiny muted bold uppercase">Sub-Group:</span>
                     <select class="modal-input tiny" style="width: auto;" onchange="OL.setGlobalTaskFilter('subGroupBy', this.value)">
                         <option value="none" ${OL.globalTaskFilterState.subGroupBy === 'none' ? 'selected' : ''}>None</option>
-                        <option value="type" ${OL.globalTaskFilterState.subGroupBy === 'type' ? 'selected' : ''}>Task Type</option>
-                        <option value="resource" ${OL.globalTaskFilterState.subGroupBy === 'resource' ? 'selected' : ''}>Related Resource</option>
+                        ${[['client', 'Client Workspace'], ['request', 'Request'], ['status', 'Status'], ['assignee', 'Assignee'], ['date', 'Due Date'], ['type', 'Task Type'], ['resource', 'Related Resource']].map(([v, l]) => `<option value="${v}" ${OL.globalTaskFilterState.subGroupBy === v ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
 
                     <span class="tiny muted bold uppercase">Layout:</span>
@@ -1089,6 +1088,24 @@ OL.renderFilteredTaskGroups = function(allTasks) {
         return dueStr <= OL.localDateStr(weekOut) ? 'This Week' : 'Later';
     };
 
+    // What a task is filed under for a given grouping: the same rule for Group and for Sub-Group
+    const keyFor = (task, mode) => {
+        if (mode === 'client') return task.clientName || 'Other';
+        if (mode === 'status') return task.status || 'Pending Sphynx Action';
+        if (mode === 'assignee') return task.assignee || 'Sphynx Task';
+        if (mode === 'date') return taskDateBucket(task);
+        if (mode === 'type') return task.taskType || 'Sphynx Task';
+        if (mode === 'resource') return task.resourceName || 'No Resource';
+        if (mode === 'request') {
+            const client = state.clients?.[task.clientId];
+            const resourceLookup = (id) => (client?.projectData?.localResources || []).find(r => r.id === id) || (state.master?.resources || []).find(r => r.id === id) || null;
+            const req = client ? findRequestForTask(client, task, resourceLookup) : null;
+            return req ? req.title : 'No Request';
+        }
+        return 'General';
+    };
+    const subMode = (subGroupBy === groupBy) ? 'none' : subGroupBy;   // the same thing twice adds nothing
+
     const groups = {};
     const groupRequestInfo = {}; // groupKey -> resolved request metadata, only set when groupBy === 'request'
     if (groupBy === 'date') DATE_BUCKETS.forEach(b => { groups[b] = []; }); // fixed order, even if a bucket ends up empty
@@ -1127,7 +1144,7 @@ OL.renderFilteredTaskGroups = function(allTasks) {
         const plan = Object.entries(groups).filter(([, tasks]) => tasks.length > 0).map(([key, tasks]) => {
             const reqInfo = groupBy === 'request' ? groupRequestInfo[key] : null;
             const m = new Map();
-            if (subGroupBy !== 'none') tasks.forEach((t) => { const k = (subGroupBy === 'type' ? t.taskType : (t.resourceName || 'Unassigned Resource')) || 'General'; (m.get(k) || m.set(k, []).get(k)).push(t); });
+            if (subMode !== 'none') tasks.forEach((t) => { const k = keyFor(t, subMode) || 'General'; (m.get(k) || m.set(k, []).get(k)).push(t); });
             return { key, title: reqInfo ? reqInfo.title : key, tasks, subs: [...m.entries()].map(([title, ts]) => ({ title, tasks: ts })) };
         });
         return OL.renderTaskTreeOutline(plan, layout, todayStr);
@@ -1144,11 +1161,9 @@ OL.renderFilteredTaskGroups = function(allTasks) {
         const groupTitle = reqInfo ? reqInfo.title : groupTitleKey;
 
         const subGroups = {};
-        if (subGroupBy !== 'none') {
+        if (subMode !== 'none') {
             tasks.forEach(task => {
-                let subKey = 'General';
-                if (subGroupBy === 'type') subKey = task.taskType;
-                else if (subGroupBy === 'resource') subKey = task.resourceName || 'Unassigned Resource';
+                const subKey = keyFor(task, subMode) || 'General';
 
                 if (!subGroups[subKey]) subGroups[subKey] = [];
                 subGroups[subKey].push(task);
@@ -1180,7 +1195,7 @@ OL.renderFilteredTaskGroups = function(allTasks) {
                 </div>
             </div>
             
-            ${subGroupBy === 'none' ? `
+            ${subMode === 'none' ? `
                 <div style="display: grid; gap: 8px;">
                     ${OL.sortTasksMentionsFirst(OL.sortTasksWithSubtasksNested(tasks)).map(t => OL.renderTaskRowWithMentions(t, todayStr)).join('')}
                 </div>
