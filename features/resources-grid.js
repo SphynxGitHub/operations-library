@@ -1308,7 +1308,7 @@ function _renderResourceGroupsImpl(container, items) {
                 const subKeys = parts.map((q) => `s|${g.label}|${q.label}`);
                 const lv = ls('libOutlineLvl');
                 const gv = !open[gk] ? 1 : Math.max(2, lv[gk] || 2);
-                let out = orow(gk, g.label, g.items.length, 0, icn(g.icon || 'folder', 14, 'color:var(--text-muted);'), g.items, false, mini(g.label, parts.length ? 3 : 2, parts.length ? gv : Math.min(gv, 2), subKeys));
+                let out = orow(gk, g.label, g.items.length, 0, icn(g.icon || 'folder', 14, 'color:var(--text-muted);'), g.items, false, mini(g.label, 3, gv, subKeys));
                 if (open[gk]) {
                     if (!parts.length) out += resRows(g.items, 1);
                     else parts.forEach((q) => {
