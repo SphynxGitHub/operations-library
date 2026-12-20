@@ -223,6 +223,28 @@ export function selectResourceCard(resId) {
     // 4. Trigger your existing Modal or Inspector
     OL.openResourceModal(resId);
 };
+// Folder and sub-group on every resource, whatever its type. Suggestions come from the folders already used in this library
+// (the vault's own resources in the vault, the open project's otherwise); a new name is just typed in.
+function folderSectionHtml(res) {
+    const inVault = String(res.id).startsWith('res-vlt-');
+    const pool = (inVault ? state.master.resources : getActiveClient()?.projectData?.localResources) || [];
+    const uniq = (list) => [...new Set(list.map((x) => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const folders = uniq(pool.map((r) => r.folder));
+    const subs = uniq(pool.filter((r) => !res.folder || r.folder === res.folder).map((r) => r.subGroup));
+    const rid = esc(String(res.id));
+    return `<div class="card-section" style="margin-top:20px;">
+        <label class="modal-section-label" style="display:flex;align-items:center;gap:6px;"><i data-lucide="folder" style="width:14px;height:14px;"></i> Folder and sub-group</label>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;width:100%;">
+            <div style="flex:1;min-width:220px;"><label class="tiny muted bold uppercase" style="font-size:9px;display:block;margin-bottom:5px;">Folder</label>
+                <input type="text" class="modal-input tiny" style="width:100%;box-sizing:border-box;" list="res-folder-list" placeholder="e.g. Ops Library Resources" value="${esc(res.folder || '')}" onchange="OL.updateResourceMeta('${rid}', 'folder', this.value.trim())">
+                <datalist id="res-folder-list">${folders.map((f) => `<option value="${esc(f)}">`).join('')}</datalist></div>
+            <div style="flex:1;min-width:220px;"><label class="tiny muted bold uppercase" style="font-size:9px;display:block;margin-bottom:5px;">Sub-group (inside the folder)</label>
+                <input type="text" class="modal-input tiny" style="width:100%;box-sizing:border-box;" list="res-subgroup-list" placeholder="e.g. Money Quotient" value="${esc(res.subGroup || '')}" onchange="OL.updateResourceMeta('${rid}', 'subGroup', this.value.trim())">
+                <datalist id="res-subgroup-list">${subs.map((f) => `<option value="${esc(f)}">`).join('')}</datalist></div>
+        </div>
+    </div>`;
+}
+
 // 3. CREATE DRAFT RESOURCE MODAL
 
 // 3a. HANDLE THE FIRST UPDATE / SAVE DRAFT
@@ -1521,6 +1543,7 @@ export function openResourceModal(targetId, draftObj = null) {
        bodyContent = `
             ${paneOpen('overview')}
             ${scopeAndRoundHtml}
+            ${folderSectionHtml(res)}
             ${appMappingHtml}
             ${typeof OL.versionsSectionHtml === 'function' ? OL.versionsSectionHtml(res) : ''}
             ${typeof OL.usedBySectionHtml === 'function' ? OL.usedBySectionHtml(res) : ''}
