@@ -967,7 +967,7 @@ export function openImportHub() {
                     <div class="ih-grid">${g.items.map(tile).join('')}</div>
                     ${client && g.items.some((it) => it.key === 'jotform') && hasKey(getCredsForApp(client, 'jotform')) ? `<div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
                         <span class="tiny muted">Jotform imports: <b>${esc(folderSummary(client))}</b></span>
-                        <button type="button" class="btn small soft" ${st.busy ? 'disabled' : ''} onclick="OL.openJotformFolderPicker('project')">Choose folders</button></div>` : ''}
+                        <button type="button" class="btn small soft" ${st.busy ? 'disabled' : ''} onclick="OL.openJotformFolderPicker('project')">Choose labels</button></div>` : ''}
                 </div>`).join('')}
             ${issueHtml}
             ${logHtml}
@@ -1426,31 +1426,40 @@ async function readJotformForm(client, creds, form) {
     return { v: JF_DETAILS_V, at: new Date().toISOString(), fields, tagIds: tags.map((t) => t.id), emails, logic: { norm, fp: logicFingerprint(norm) } };
 }
 
-// ---- Jotform folders: import only the folders that were chosen -------------------------------------------------------------
-// Jotform's folder list is a tree: each folder has the forms in it and its sub-folders. Choosing a folder includes its sub-folders.
+// ---- Jotform labels: import only the labels that were chosen ----------------------------------------------------------------
+// Jotform replaced folders with Labels. A label holds forms and can have sub-labels; choosing a label includes its sub-labels.
 // The choice is kept on the project (importFilters.jotform.folders) or, for the Master Vault, in the shared settings
-// (olSettings.jotformFolders). An empty choice means every form, as before. Anything unexpected in Jotform's answer throws
-// instead of quietly importing everything.
+// (olSettings.jotformFolders): a list of { id, name }. An empty choice means every form, as before. Anything unexpected in
+// Jotform's answer throws instead of quietly importing everything.
 export function jotformFolderTree(raw) {
     const content = raw && (raw.content !== undefined ? raw.content : raw.data !== undefined ? raw.data : raw);
+    const list = Array.isArray(content) ? content : (content && Array.isArray(content.labels) ? content.labels : []);
     const folders = [], byId = new Map();
     let sawFormsList = false;
-    const formIdOf = (f) => String(f !== null && typeof f === 'object' ? (f.id ?? f.form_id ?? '') : (f ?? ''));
-    const kids = (n) => [].concat(n.subfolders || n.folders || n.children || []);
-    const add = (node, parentId, depth, trail) => {
-        if (!node || typeof node !== 'object' || node.id == null || !String(node.name || '').trim()) return;
-        const id = String(node.id), name = String(node.name).trim(), path = trail ? `${trail} / ${name}` : name;
-        if (Array.isArray(node.forms)) sawFormsList = true;
-        const f = { id, name, path, depth, parentId, formIds: (Array.isArray(node.forms) ? node.forms : []).map(formIdOf).filter(Boolean), childIds: [] };
+    const formIdOf = (f) => String(f !== null && typeof f === 'object' ? (f.id ?? f.form_id ?? f.formID ?? f.resource_id ?? f.resourceId ?? '') : (f ?? ''));
+    const isForm = (f) => !(f !== null && typeof f === 'object') || !f.type || /form/i.test(String(f.type));   // labels can also hold other assets
+    const subsOf = (n) => [].concat(n.sublabels || n.subLabels || n.children || n.subfolders || n.folders || []);
+    const parentOf = (n) => { const p = n.parentId ?? n.parent_id ?? n.parentLabelId ?? n.parent; return p === undefined || p === null || p === '' || p === 0 || p === '0' ? '' : String(p); };
+    const add = (node, nestedParent) => {
+        if (!node || typeof node !== 'object' || node.id == null || !String(node.name || node.title || '').trim()) return;
+        const id = String(node.id);
+        if (byId.has(id)) return;
+        const res = node.resources || node.items || node.forms;
+        if (Array.isArray(res)) sawFormsList = true;
+        const f = { id, name: String(node.name || node.title).trim(), path: '', depth: 0, parentId: nestedParent || parentOf(node), formIds: (Array.isArray(res) ? res : []).filter(isForm).map(formIdOf).filter(Boolean), childIds: [] };
         folders.push(f); byId.set(id, f);
-        if (parentId && byId.has(parentId)) byId.get(parentId).childIds.push(id);
-        kids(node).forEach((k) => add(k, id, depth + 1, path));
+        subsOf(node).forEach((k) => add(k, id));
     };
-    if (Array.isArray(content)) content.forEach((n) => add(n, '', 0, ''));
-    else if (content && typeof content === 'object') kids(content).forEach((n) => add(n, '', 0, ''));   // the top object is the account's root, not a folder
-    if (!folders.length) throw new Error('This Jotform account has no folders to choose from. Make a folder in Jotform and move the forms into it first.');
-    if (!sawFormsList) throw new Error("Jotform's folder list did not say which forms are in each folder, so folders cannot be used to choose forms.");
-    return { folders, byId };
+    list.forEach((n) => add(n, ''));
+    folders.forEach((f) => { if (f.parentId && byId.has(f.parentId)) byId.get(f.parentId).childIds.push(f.id); else f.parentId = ''; });
+    const place = (f, depth, trail) => { f.depth = depth; f.path = trail ? `${trail} / ${f.name}` : f.name; f.childIds.forEach((c) => place(byId.get(c), depth + 1, f.path)); };
+    folders.filter((f) => !f.parentId).forEach((f) => place(f, 0, ''));
+    // show each label under its parent, in Jotform's order
+    const ordered = [], walk = (f) => { ordered.push(f); f.childIds.forEach((c) => walk(byId.get(c))); };
+    folders.filter((f) => !f.parentId).forEach(walk);
+    if (!ordered.length) throw new Error('This Jotform account has no labels to choose from. Make a label in Jotform and add the forms to it first.');
+    if (!sawFormsList) throw new Error("Jotform's label list did not say which forms are in each label, so labels cannot be used to choose forms.");
+    return { folders: ordered, byId };
 }
 export function jotformFormIdsIn(tree, folderIds) {
     const out = new Set(), seen = new Set();
@@ -1466,7 +1475,7 @@ function jotformFolderChoice(client) {
 }
 async function saveJotformFolderChoice(client, list) {
     if (client.isVault) {
-        if (!state.masterHasOlSettings) throw new Error('The shared settings column is not available, so the vault folder choice cannot be saved.');
+        if (!state.masterHasOlSettings) throw new Error('The shared settings column is not available, so the vault label choice cannot be saved.');
         await updateAndSync(() => { state.master.olSettings = { ...(state.master.olSettings || {}), jotformFolders: list }; });
     } else {
         const pd = client.projectData;
@@ -1475,7 +1484,7 @@ async function saveJotformFolderChoice(client, list) {
         await OL.persist();
     }
 }
-const folderSummary = (client) => { const c = jotformFolderChoice(client); return c.length ? c.map((x) => x.name).join(', ') : 'all folders'; };
+const folderSummary = (client) => { const c = jotformFolderChoice(client); return c.length ? c.map((x) => x.name).join(', ') : 'all labels'; };
 
 // The picker: every folder (indented by level) with a tick box. Save keeps the choice; for the vault there is also Import now.
 async function openJotformFolderPicker(scope) {
@@ -1495,15 +1504,15 @@ async function openJotformFolderPicker(scope) {
 function renderJotformPicker() {
     const st = OL._jfPick; if (!st) return;
     const vault = st.scope === 'vault';
-    const body = st.loading ? '<p class="muted">Reading your Jotform folders...</p>'
+    const body = st.loading ? '<p class="muted">Reading your Jotform labels...</p>'
         : st.error ? `<div class="ih-note ih-note-error" style="white-space:pre-line;">${esc(st.error)}</div>`
-        : `<p class="tiny muted" style="margin-top:0;">Tick the folders to import. A folder includes the folders inside it. Leave everything unticked to import every form.</p>
+        : `<p class="tiny muted" style="margin-top:0;">Tick the labels to import. A label includes its sub-labels. Leave everything unticked to import every form.</p>
             <div style="display:flex;flex-direction:column;gap:2px;max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;">
               ${st.tree.folders.map((f) => `<label style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px ${8 + f.depth * 20}px;cursor:pointer;font-size:13px;">
                 <input type="checkbox" ${st.selected.has(f.id) ? 'checked' : ''} onchange="OL.jfPickToggle('${esc(f.id)}', this.checked)"><span>${esc(f.name)}</span>
                 <span class="tiny muted">${f.formIds.length} form${f.formIds.length === 1 ? '' : 's'}</span></label>`).join('')}
             </div>`;
-    openModal(`<div class="modal-head"><div class="modal-title-text">Jotform folders${vault ? ': Master Vault' : ''}</div><div class="spacer"></div>
+    openModal(`<div class="modal-head"><div class="modal-title-text">Jotform labels${vault ? ': Master Vault' : ''}</div><div class="spacer"></div>
         <button class="btn small soft" onclick="OL.jfPickClose()">Close</button></div>
         <div class="modal-body" style="width:100%;box-sizing:border-box;">${body}
           ${st.tree ? `<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;flex-wrap:wrap;">
@@ -1555,7 +1564,7 @@ export async function importJotform(client, opts = {}) {
     if (chosen.length) {
         const tree = jotformFolderTree(await importFrom('jotform', client.id, creds.id, { region: jfRegion, folders: true }));
         const gone = chosen.filter((c) => !tree.byId.has(String(c.id)));
-        if (gone.length) throw new Error(`Jotform no longer has the folder${gone.length === 1 ? '' : 's'} ${gone.map((g) => `"${g.name}"`).join(', ')}. Choose the folders to import again.`);
+        if (gone.length) throw new Error(`Jotform no longer has the label${gone.length === 1 ? '' : 's'} ${gone.map((g) => `"${g.name}"`).join(', ')}. Choose the labels to import again.`);
         const allowed = jotformFormIdsIn(tree, chosen.map((c) => String(c.id)));
         forms = forms.filter((f) => f && allowed.has(String(f.id)));
         reconcileOpts = { outOfScope: (r) => !allowed.has(String(r.externalId)) };

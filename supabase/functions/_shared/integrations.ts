@@ -92,6 +92,32 @@ export async function jotformFormLogic(formId: unknown, key: string, f: FetchFn,
   return { form_id: id, conditions, questions, emails };
 }
 
+// Jotform replaced folders with Labels (GET /user/folders now answers 400). Returns { content: [label...] } where each label has its
+// forms in `resources`. If /user/labels does not include them, each label's /label/{id}/resources is read (paged).
+export async function jotformLabels(key: string, f: FetchFn, region: unknown = ""): Promise<any> {
+  const base = jotformApiBase(region);
+  const k = encodeURIComponent(key);
+  const first = await getJson(f, `${base}/user/labels?apiKey=${k}&addResources=LABEL_RESOURCES`, {}, key);
+  const content = first?.content;
+  const labels: any[] = Array.isArray(content) ? content : (Array.isArray(content?.labels) ? content.labels : []);
+  const hasResources = (l: any) => Array.isArray(l?.resources) || Array.isArray(l?.items) || Array.isArray(l?.forms);
+  const out: any[] = [];
+  for (const l of labels) {
+    if (!l || l.id === undefined || l.id === null) continue;
+    if (hasResources(l)) { out.push(l); continue; }
+    const resources: any[] = [];
+    for (let offset = 0; offset < 2000; offset += 100) {
+      const page = await getJson(f, `${base}/label/${encodeURIComponent(String(l.id))}/resources?apiKey=${k}&offset=${offset}&limit=100`, {}, key);
+      const c = page?.content;
+      const list: any[] = Array.isArray(c) ? c : (Array.isArray(c?.resources) ? c.resources : (Array.isArray(c?.items) ? c.items : []));
+      resources.push(...list);
+      if (list.length < 100) break;
+    }
+    out.push({ ...l, resources });
+  }
+  return { content: out };
+}
+
 export async function runImport(service: Service, key: string, opts: { baseUrl?: string; page?: number; email?: string; formId?: string; calendlyUser?: string; region?: string; folders?: boolean }, f: FetchFn): Promise<any> {
   switch (service) {
     case "wealthbox": {
@@ -107,7 +133,7 @@ export async function runImport(service: Service, key: string, opts: { baseUrl?:
     case "jotform": {
       if (opts.formId !== undefined && opts.formId !== null && opts.formId !== "") return await jotformFormLogic(opts.formId, key, f, opts.region);
       // The account's folder tree (each folder with its forms and sub-folders), so the app can import only chosen folders.
-      if (opts.folders === true) return await getJson(f, `${jotformApiBase(opts.region)}/user/folders?apiKey=${encodeURIComponent(key)}`, {}, key);
+      if (opts.folders === true) return await jotformLabels(key, f, opts.region);
       let all: any[] = [];
       const limit = 50;
       for (let offset = 0; offset < 500; offset += limit) {
