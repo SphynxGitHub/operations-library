@@ -1247,6 +1247,25 @@ function _renderResourceGroupsImpl(container, items) {
     // Sections start open when the list is short or there is only one; otherwise a long library opens collapsed-by-choice
     // from the "Expand all / Collapse all" buttons, and each section remembers nothing between renders on purpose.
     const startOpen = groups.length <= 1 || standardItems.length <= 24;
+    // Drilling down: after a group's card is opened, only that group is shown (its sub-group cards, then its resources).
+    const drillG = state.libDrill && state.libDrill.group ? state.libDrill.group : null;
+    const shownGroups = drillG ? groups.filter((g) => g.label === drillG.label) : groups;
+    const subPlanOf = (g) => {
+        const pick = OL.getResourceSubGroupBy();
+        const sub = pick === 'auto' ? (mode === 'folder' ? 'subgroup' : 'none') : (pick === mode ? 'none' : pick);
+        const parts = sub === 'none' ? [] : sub === 'subgroup' ? splitSubGroups(g.items) : buildResourceGroups(g.items, sub);
+        return { sub, labelled: parts.filter((x) => x.label).length };
+    };
+    const groupCardsHtml = `<div class="cards-grid compact" style="margin-bottom:6px;">${groups.map((g) => `
+        <div class="card is-clickable" onclick="OL.drillGroup('${encodeURIComponent(mode)}', '${encodeURIComponent(g.label)}', '${encodeURIComponent(g.typeKey || '')}', ${subPlanOf(g).labelled ? 1 : 0})" title="Open this group" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; align-items:center; gap:8px;"><input type="checkbox" data-res-group="${esc(g.items.map(r => r.id).join(','))}" title="Select every resource in this group" onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)" style="margin:0; flex-shrink:0;"></div>
+            <div style="font-weight:600; font-size:11px; line-height:1.35; word-break:break-word;">${esc(g.label)}</div>
+            <div style="margin-top:auto; padding-top:8px; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text-muted);">
+                <span style="width:20px;height:20px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb, var(--text-muted) 14%, transparent);"><i data-lucide="${g.icon || 'folder'}" style="width:11px;height:11px;"></i></span>
+                <span>${g.items.length} resource${g.items.length === 1 ? '' : 's'}${subPlanOf(g).labelled ? `, ${subPlanOf(g).labelled} sub-group${subPlanOf(g).labelled === 1 ? '' : 's'}` : ''}</span>
+                <i data-lucide="chevron-right" style="width:12px;height:12px;margin-left:auto;"></i>
+            </div>
+        </div>`).join('')}</div>`;
 
     // Count tiles: one per section (follows the current grouping and filters); a click opens that section and scrolls to it.
     // The References section wears the icon the master list gives the Reference type (gem only if the master has none)
@@ -1285,19 +1304,19 @@ function _renderResourceGroupsImpl(container, items) {
                 `}
             </div>` : ''}
 
-            ${state.libDrill && !summaryMode ? `
+            ${state.libDrill && state.libDrill.group ? `
             <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
-                <button class="btn tiny soft" onclick="OL.closeFolderDrill()" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="arrow-left" style="width:12px;height:12px;"></i> Back to folders</button>
-                <span class="tiny muted">${esc(state.libDrill.path)}</span>
+                <button class="btn tiny soft" onclick="OL.closeFolderDrill()" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="arrow-left" style="width:12px;height:12px;"></i> ${summaryMode ? 'All folders' : (state.libDrill.hasSubs ? 'Back to sub-groups' : 'All folders')}</button>
+                <span class="tiny muted">${esc(state.libDrill.path || '')}</span>
             </div>` : ''}
 
-            ${groups.length > 1 ? `
+            ${shownGroups.length > 1 && !summaryMode ? `
             <div style="display:flex; justify-content:flex-end; gap:6px; margin-bottom:8px;">
                 <button class="btn tiny soft" onclick="OL.setAllResourceGroups(true)">Expand all</button>
                 <button class="btn tiny soft" onclick="OL.setAllResourceGroups(false)">Collapse all</button>
             </div>` : ''}
 
-            ${groups.map((g, gi) => {
+            ${(summaryMode && !drillG) ? groupCardsHtml : shownGroups.map((g, gi) => {
                 const gKey = `${mode}|${g.label}`;
                 const saved = readGroupOpen()[gKey];
                 const isOpen = (summaryMode || state.libDrill) ? true : (typeof saved === 'boolean' ? saved : startOpen);
@@ -1376,25 +1395,35 @@ function _renderResourceGroupsImpl(container, items) {
     OL.refreshBulkResourceBar();
 };
 
-// A card in the Folders-only layout: drill down to that group's resources (as cards), keeping a way back.
+// Folders-only layout, level 1: a card per group (folder, type...). Opening one shows that group's sub-group cards, or its
+// resources straight away if it has no sub-groups.
+OL.drillGroup = function(modeE, groupE, typeKeyE, hasSubs) {
+    const d = decodeURIComponent;
+    state.libDrill = { group: { mode: d(modeE), label: d(groupE), typeKey: d(typeKeyE) }, sub: '', hasSubs: !!hasSubs, path: d(groupE) };
+    if (!hasSubs) { OL.setViewMode('resources', 'cards'); const lay = document.getElementById('lib-layout'); if (lay) lay.value = 'cards'; }
+    syncResourceLibraryFilters();
+};
+// Level 2: a sub-group card opens that sub-group's resources (as cards).
 OL.openFolderTile = function(modeE, groupE, typeKeyE, subE, subModeE) {
-    const d = decodeURIComponent, mode = d(modeE), group = d(groupE), typeKey = d(typeKeyE), subLabel = d(subE), subMode = d(subModeE);
+    const d = decodeURIComponent, mode = d(modeE), group = d(groupE), subLabel = d(subE), subMode = d(subModeE);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    if (mode === 'folder') set('lib-filter-folder', subLabel && subMode === 'subgroup' ? `${group}||${subLabel}` : (group === 'No folder' ? '__none__' : group));
-    else {
-        if (mode === 'type' && typeKey) set('lib-filter-type', typeKey);
-        if (subLabel && subMode === 'subgroup') set('lib-filter-folder', `||${subLabel}`);
-    }
-    state.libDrill = { path: [group, subLabel].filter(Boolean).join(' / ') };
+    const had = state.libDrill && state.libDrill.group ? state.libDrill : null;
+    state.libDrill = { group: had ? had.group : { mode, label: group, typeKey: d(typeKeyE) }, sub: subLabel, hasSubs: !!subLabel, path: [group, subLabel].filter(Boolean).join(' / ') };
+    if (subLabel && subMode === 'subgroup') set('lib-filter-folder', mode === 'folder' ? `${group}||${subLabel}` : `||${subLabel}`);
     OL.setViewMode('resources', 'cards');
     const lay = document.getElementById('lib-layout'); if (lay) lay.value = 'cards';
     syncResourceLibraryFilters();   // repaints the results only, so the filters just set are kept
 };
+// One step back: resources -> that group's sub-group cards -> every group.
 OL.closeFolderDrill = function() {
-    ['lib-filter-folder', 'lib-filter-type'].forEach((id) => { const el = document.getElementById(id); if (el) el.selectedIndex = 0; });
-    state.libDrill = null;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.selectedIndex = v; };
+    set('lib-filter-folder', 0);
+    const dr = state.libDrill;
+    const lay = document.getElementById('lib-layout');
+    if (dr && dr.group && dr.hasSubs && OL.getViewMode('resources') !== 'summary') { state.libDrill = { ...dr, sub: '', path: dr.group.label }; }
+    else state.libDrill = null;
     OL.setViewMode('resources', 'summary');
-    const lay = document.getElementById('lib-layout'); if (lay) lay.value = 'summary';
+    if (lay) lay.value = 'summary';
     syncResourceLibraryFilters();
 };
 
