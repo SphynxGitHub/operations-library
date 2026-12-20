@@ -50,6 +50,9 @@ function filterGuides(guides) {
 }
 // Count tiles for the pinned bar: one per category in what is currently shown. The grouped renderer fills this in.
 let howToTilesHtml = '';
+let howToThen = 'none';       // second grouping level: none | subcategory | visibility | status
+let howToNodeSub = '';
+let howToOutlineLvl = {};
 let howToNode = '';           // the group picked in the Folder tree layout
 let howToOutlineOpen = {};    // which groups are open in the Outline layout
 function syncHowToTiles() {
@@ -113,10 +116,23 @@ export function setHowToLayout(mode) {
     OL.setViewMode('howto', mode);
     renderHowToLibrary();
 }
-export function howToTreeSelect(cE) { howToNode = decodeURIComponent(cE); rerunHowToSearch(); }
+export function setHowToThen(mode) {
+    if (!['none', 'subcategory', 'visibility', 'status'].includes(mode)) throw new Error(`Unknown second grouping: ${mode}`);
+    howToThen = mode; howToNodeSub = ''; renderHowToLibrary();
+}
+export function howToTreeSelect(cE, sE) { howToNode = decodeURIComponent(cE); howToNodeSub = decodeURIComponent(sE || ''); rerunHowToSearch(); }
 export function howToOutlineToggle(cE) { const c = decodeURIComponent(cE); howToOutlineOpen[c] = !howToOutlineOpen[c]; rerunHowToSearch(); }
-export function howToOutlineRow(cE, n) { howToOutlineOpen[decodeURIComponent(cE)] = Number(n) >= 2; rerunHowToSearch(); }
-export function howToOutlineAll(n) { const open = Number(n) >= 2; (OL._howToCats || []).forEach((c) => { howToOutlineOpen[c] = open; }); rerunHowToSearch(); }
+export function howToOutlineRow(kE, n, subsStr) {
+    n = Number(n); const k = decodeURIComponent(kE), subs = String(subsStr || '').split('§§').filter(Boolean);
+    howToOutlineOpen[k] = n >= 2; howToOutlineLvl[k] = n;
+    if (n >= 3) subs.forEach((x) => { howToOutlineOpen[x] = true; });
+    rerunHowToSearch();
+}
+export function howToOutlineAll(n) {
+    n = Number(n); const k = OL._howToKeys || { groups: [], subs: []};
+    k.groups.forEach((c) => { howToOutlineOpen[c] = n >= 2; howToOutlineLvl[c] = n; }); k.subs.forEach((c) => { howToOutlineOpen[c] = n >= 3; });
+    rerunHowToSearch();
+}
 export function howToDotsPaint(box, n) {
     n = Number(n); [...box.children].forEach((w, i) => { const d = w.firstElementChild; d.style.background = i < n ? 'var(--text-muted)' : 'transparent'; d.style.opacity = i < n ? '.7' : '.45'; });
 }
@@ -245,9 +261,10 @@ export function renderHowToLibrary() {
             </div>
             <div id="howto-view-panel" style="display:${howToPanel === 'view' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                    ${sel('howto-layout', 'Layout', `<option value="cards" ${['list', 'tree', 'outline'].includes(OL.getViewMode('howto')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option><option value="tree" ${OL.getViewMode('howto') === 'tree' ? 'selected' : ''}>Folder tree + results</option><option value="outline" ${OL.getViewMode('howto') === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>`, "OL.setHowToLayout(this.value)")}
-                    ${sel('howto-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
                     ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option>${isVaultView ? `<option value="visibility" ${howToGroup === 'visibility' ? 'selected' : ''}>Visibility</option><option value="status" ${howToGroup === 'status' ? 'selected' : ''}>Status</option>` : ''}<option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
+                    ${sel('howto-then', 'Then by', `<option value="none" ${howToThen === 'none' ? 'selected' : ''}>Nothing</option><option value="subcategory" ${howToThen === 'subcategory' ? 'selected' : ''}>Sub-category</option>${isVaultView ? `<option value="visibility" ${howToThen === 'visibility' ? 'selected' : ''}>Visibility</option><option value="status" ${howToThen === 'status' ? 'selected' : ''}>Status</option>` : ''}`, "OL.setHowToThen(this.value)")}
+                    ${sel('howto-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
+                    ${sel('howto-layout', 'Layout', `<option value="cards" ${['list', 'tree', 'outline'].includes(OL.getViewMode('howto')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option><option value="tree" ${OL.getViewMode('howto') === 'tree' ? 'selected' : ''}>Folder tree + results</option><option value="outline" ${OL.getViewMode('howto') === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>`, "OL.setHowToLayout(this.value)")}
                 </div>
             </div>
         </div>
@@ -313,41 +330,69 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                                     </button>
                                 </div>`;
     const layout = OL.getViewMode('howto');
+    // Second grouping level inside each group (sub-category, or visibility / status in the vault)
+    const subLabel = (ht) => howToThen === 'subcategory' ? (String(ht.subCategory || '').trim() || 'No sub-category')
+        : (howToThen === 'visibility' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
+        : (howToThen === 'status' && isVaultView) ? (guideStatus(ht) || 'No status') : '';
+    const subsOf = (cat) => {
+        if (howToThen === 'none' || howToThen === howToGroup) return [];
+        const m = new Map(); grouped[cat].forEach((ht) => { const k = subLabel(ht); if (!k) return; (m.get(k) || m.set(k, []).get(k)).push(ht); });
+        const last = (l) => /^No /.test(l) ? 1 : 0;
+        const list = [...m.entries()].sort(([x], [y]) => (last(x) - last(y)) || x.localeCompare(y)).map(([label, items]) => ({ label, items }));
+        return (list.length === 1 && /^No /.test(list[0].label)) ? [] : list;
+    };
+    OL._howToKeys = { groups: sortedCats.map((c) => 'g|' + c), subs: sortedCats.flatMap((c) => subsOf(c).map((q) => `s|${c}|${q.label}`)) };
+    const itemsHtml = (items) => isList
+        ? `<div style="display:flex;flex-direction:column;gap:2px;">${items.map(listRow).join('')}</div>`
+        : `<div class="cards-grid">${items.map(ht => renderHowToCard(client?.id, ht, !isVaultView)).join('')}</div>`;
+    const bodyHtml = (cat) => {
+        const subs = subsOf(cat);
+        if (!subs.length) return itemsHtml(grouped[cat]);
+        return subs.map((q) => `<div style="margin-bottom:18px;"><div class="tiny muted" style="display:flex;align-items:center;gap:6px;margin-bottom:8px;"><i data-lucide="folder" style="width:12px;height:12px;"></i>${esc(q.label)} <span class="pill tiny soft" style="font-size:9px;">${q.items.length}</span></div>${itemsHtml(q.items)}</div>`).join('');
+    };
     if (layout === 'tree' || layout === 'outline') {
         howToTilesHtml = '';   // the tree and the outline already show the counts
         const enc = encodeURIComponent;
         const icn = (n, sz = 14) => `<i data-lucide="${n}" style="width:${sz}px;height:${sz}px;flex-shrink:0;"></i>`;
+        const dots = (max, val, call, label) => `<span data-val="${val}" onclick="event.stopPropagation()" onmouseleave="OL.howToDotsPaint(this, this.dataset.val)" role="group" aria-label="${esc(label)}" style="display:inline-flex;align-items:center;">${Array.from({ length: max }, (_, i) => `<span role="button" tabindex="0" aria-label="${esc(label)} ${i + 1}" onmouseenter="OL.howToDotsPaint(this.parentNode, ${i + 1})" onclick="${call(i + 1)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call(i + 1)}}" style="width:16px;height:22px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"><span style="width:7px;height:7px;border-radius:50%;pointer-events:none;border:1px solid var(--text-muted);background:${i < val ? 'var(--text-muted)' : 'transparent'};opacity:${i < val ? .7 : .45};"></span></span>`).join('')}</span>`;
         if (layout === 'tree') {
             const cur = sortedCats.includes(howToNode) ? howToNode : '';
-            const row = (label, n, on, click, lead) => `<div onclick="${click}" class="is-clickable" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;font-size:12px;${on ? 'background:rgba(var(--accent-rgb),0.12);color:var(--accent);font-weight:600;' : ''}">${lead}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span></div>`;
-            const rows = [row('All guides', guides.length, !cur, "OL.howToTreeSelect('')", icn('layers', 13)), ...sortedCats.map((c) => row(c, grouped[c].length, cur === c, `OL.howToTreeSelect('${enc(c)}')`, icn('folder', 13)))];
-            const items = cur ? grouped[cur] : sortedCats.flatMap((c) => grouped[c]);
+            const subs = cur ? subsOf(cur) : [];
+            const curSub = subs.some((q) => q.label === howToNodeSub) ? howToNodeSub : '';
+            const row = (label, n, depth, on, click, lead) => `<div onclick="${click}" class="is-clickable" style="display:flex;align-items:center;gap:6px;padding:6px 8px 6px ${8 + depth * 16}px;border-radius:8px;font-size:12px;${on ? 'background:rgba(var(--accent-rgb),0.12);color:var(--accent);font-weight:600;' : ''}">${lead}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span></div>`;
+            const rows = [row('All guides', guides.length, 0, !cur, "OL.howToTreeSelect('','')", icn('layers', 13))];
+            sortedCats.forEach((c) => {
+                rows.push(row(c, grouped[c].length, 0, cur === c && !curSub, `OL.howToTreeSelect('${enc(c)}','')`, icn('folder', 13)));
+                if (c === cur) subs.forEach((q) => rows.push(row(q.label, q.items.length, 1, curSub === q.label, `OL.howToTreeSelect('${enc(c)}','${enc(q.label)}')`, icn('folder', 13))));
+            });
+            const items = cur ? (curSub ? subs.find((q) => q.label === curSub).items : grouped[cur]) : sortedCats.flatMap((c) => grouped[c]);
+            const crumb = ['All guides', cur, curSub].filter(Boolean);
             return `<div style="display:flex;gap:16px;align-items:flex-start;margin-top:20px;margin-bottom:24px;">
                 <div style="width:270px;flex-shrink:0;position:sticky;top:90px;max-height:calc(100vh - 120px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;background:var(--panel-soft);">${rows.join('')}</div>
-                <div style="flex:1;min-width:0;"><div class="tiny muted" style="margin-bottom:12px;">${cur ? `All guides / <b style="color:var(--text);">${esc(cur)}</b>` : '<b style="color:var(--text);">All guides</b>'} &middot; ${items.length} guide${items.length === 1 ? '' : 's'}</div>
+                <div style="flex:1;min-width:0;"><div class="tiny muted" style="margin-bottom:12px;">${crumb.map((x, i) => i === crumb.length - 1 ? `<b style="color:var(--text);">${esc(x)}</b>` : esc(x)).join(' / ')} &middot; ${items.length} guide${items.length === 1 ? '' : 's'}</div>
                 <div style="display:flex;flex-direction:column;gap:2px;">${items.map(listRow).join('')}</div></div></div>`;
         }
-        const open = howToOutlineOpen;
-        const allOpen = sortedCats.length && sortedCats.every((c) => open[c]), anyOpen = sortedCats.some((c) => open[c]);
-        const level = !anyOpen ? 1 : (allOpen ? 2 : 0);
-        const dots = (max, val, call, label) => `<span data-val="${val}" onclick="event.stopPropagation()" onmouseleave="OL.howToDotsPaint(this, this.dataset.val)" role="group" aria-label="${esc(label)}" style="display:inline-flex;align-items:center;">${Array.from({ length: max }, (_, i) => `<span role="button" tabindex="0" aria-label="${esc(label)} ${i + 1}" onmouseenter="OL.howToDotsPaint(this.parentNode, ${i + 1})" onclick="${call(i + 1)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call(i + 1)}}" style="width:16px;height:22px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"><span style="width:7px;height:7px;border-radius:50%;pointer-events:none;border:1px solid var(--text-muted);background:${i < val ? 'var(--text-muted)' : 'transparent'};opacity:${i < val ? .7 : .45};"></span></span>`).join('')}</span>`;
+        const open = howToOutlineOpen, K = OL._howToKeys;
+        const anyOpen = K.groups.some((k) => open[k]), allG = K.groups.length && K.groups.every((k) => open[k]);
+        const level = !anyOpen ? 1 : (allG ? (K.subs.every((k) => open[k]) ? 3 : (K.subs.some((k) => open[k]) ? 0 : 2)) : 0);
+        const orow = (key, label, n, depth, lead, slider) => `<div onclick="OL.howToOutlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span>${slider}<span class="tiny muted" style="min-width:28px;text-align:right;">${n}</span></div>`;
+        const rowsHtml = sortedCats.map((c) => {
+            const gk = 'g|' + c, subs = subsOf(c), subKeys = subs.map((q) => `s|${c}|${q.label}`);
+            let out = orow(gk, c, grouped[c].length, 0, icn('folder', 14), dots(3, !open[gk] ? 1 : Math.max(2, howToOutlineLvl[gk] || 2), (n) => `OL.howToOutlineRow('${enc(gk)}', ${n}, '${esc(subKeys.join('§§')).replace(/'/g, '&#39;')}')`, `Expand ${c}`));
+            if (open[gk]) {
+                if (!subs.length) out += `<div style="padding:4px 12px 8px 36px;display:flex;flex-direction:column;gap:2px;">${grouped[c].map(listRow).join('')}</div>`;
+                else subs.forEach((q) => {
+                    const qk = `s|${c}|${q.label}`;
+                    out += orow(qk, q.label, q.items.length, 1, icn('folder', 13), dots(2, open[qk] ? 2 : 1, (n) => `OL.howToOutlineRow('${enc(qk)}', ${n}, '')`, `Expand ${q.label}`));
+                    if (open[qk]) out += `<div style="padding:4px 12px 8px 60px;display:flex;flex-direction:column;gap:2px;">${q.items.map(listRow).join('')}</div>`;
+                });
+            }
+            return out;
+        }).join('');
         return `<div style="margin-top:20px;">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span>${dots(2, level, (n) => `OL.howToOutlineAll(${n})`, 'Expand every group')}<span class="tiny muted">${['Mixed', 'All closed', 'All open'][level]}</span></div>
-            <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${sortedCats.map((c) => `
-                <div onclick="OL.howToOutlineToggle('${enc(c)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px;">${icn(open[c] ? 'chevron-down' : 'chevron-right', 12)}${icn('folder', 14)}<span style="flex:1;min-width:0;">${esc(c)}</span>${dots(2, open[c] ? 2 : 1, (n) => `OL.howToOutlineRow('${enc(c)}', ${n})`, `Expand ${c}`)}<span class="tiny muted" style="min-width:28px;text-align:right;">${grouped[c].length}</span></div>
-                ${open[c] ? `<div style="padding:4px 12px 8px 36px;display:flex;flex-direction:column;gap:2px;">${grouped[c].map(listRow).join('')}</div>` : ''}`).join('')}</div></div>`;
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span>${dots(3, level, (n) => `OL.howToOutlineAll(${n})`, 'Expand every level')}<span class="tiny muted">${['Mixed', 'All closed', 'Groups open', 'Groups and sub-groups open'][level]}</span></div>
+            <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${rowsHtml}</div></div>`;
     }
-
-    // tiles in the pinned bar: one per category, a click scrolls to it (same tiles as the resource library)
-    howToTilesHtml = sortedCats.length > 1 ? `
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            ${sortedCats.map((cat, i) => `<button type="button" onclick="OL.jumpToResourceGroup('howto-cat-${i}')" title="Jump to ${esc(cat)}"
-                style="width:128px; height:62px; padding:9px 10px 8px; border-radius:12px; cursor:pointer; text-align:left; display:flex; flex-direction:column; justify-content:space-between; background:var(--panel); color:inherit; border:1px solid var(--line);">
-                <span style="display:flex; align-items:center; gap:7px;"><i data-lucide="folder" style="width:15px;height:15px;color:var(--accent);flex:none;"></i><span style="font-size:17px; font-weight:700; line-height:1;">${grouped[cat].length}</span><i data-lucide="arrow-down" style="width:12px;height:12px;opacity:.5;margin-left:auto;flex:none;"></i></span>
-                <span style="font-size:11px; line-height:1.2; opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(cat)}</span>
-            </button>`).join('')}
-        </div>` : '';
-
     return `
         <div class="howto-categories-wrapper" style="margin-top:20px;">
             ${sortedCats.map((cat, ci) => `
@@ -357,15 +402,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                         <h3 style="margin:0; font-size: 13px; text-transform: uppercase; color: var(--accent); letter-spacing: 0.1em;">${esc(cat)}</h3>
                         <span class="pill tiny soft" style="font-size:9px;">${grouped[cat].length}</span>
                     </div>
-                    ${isList ? `
-                        <div style="display:flex;flex-direction:column;gap:2px;">
-                            ${grouped[cat].map(ht => listRow(ht)).join('')}
-                        </div>
-                    ` : `
-                        <div class="cards-grid">
-                            ${grouped[cat].map(ht => renderHowToCard(client?.id, ht, !isVaultView)).join('')}
-                        </div>
-                    `}
+                    ${bodyHtml(cat)}
                 </div>
             `).join('')}
         </div>
@@ -776,6 +813,8 @@ export function openGuideEditor(htId, draftObj = null) {
                             <i data-lucide="folder" style="width:11px;height:11px;"></i> Category
                         </div>
                         <div id="ge-category-wrap">${guideCategorySelectHtml(ht.category || 'General', canEdit)}</div>
+                        <input type="text" id="ge-subcategory" class="fvi-input" list="ge-subcategory-list" style="width:100%;box-sizing:border-box;margin-top:6px;" placeholder="Sub-category (optional)" value="${esc(ht.subCategory || '')}" ${canEdit ? '' : 'disabled'} onchange="OL._geSaveField('subCategory', this.value.trim())">
+                        <datalist id="ge-subcategory-list">${[...new Set([...(state.master.howToLibrary || []), ...((getActiveClient()?.projectData?.localHowTo) || [])].map((g) => String(g.subCategory || '').trim()).filter(Boolean))].sort().map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>
                     </div>
 
                     <!-- Related Apps -->
@@ -2739,7 +2778,7 @@ export function toggleSOPToResource(sopId, resId) {
 // ---- bridge: keep OL.*/window.* calls working until callers import directly ----
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    searchHowTo, setHowToFavsOnly, setHowToInternalOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, howToTreeSelect, howToOutlineToggle, howToOutlineRow, howToOutlineAll, howToDotsPaint, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
+    searchHowTo, setHowToFavsOnly, setHowToInternalOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, setHowToThen, howToTreeSelect, howToOutlineToggle, howToOutlineRow, howToOutlineAll, howToDotsPaint, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,
