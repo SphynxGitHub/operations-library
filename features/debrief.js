@@ -65,7 +65,7 @@ export function intelForRound(client, items) {
 const debriefOf = (client, round) => {
     const all = client.projectData.debriefs || {};
     const d = all[String(round)] || {};
-    return { errors: d.errors || [], sections: d.sections || [], intelIds: d.intelIds || [], include: { scope: true, testing: true, errors: true, extra: true, ...(d.include || {}) } };
+    return { errors: d.errors || [], sections: d.sections || [], intelIds: d.intelIds || [], include: { scope: true, steps: true, testing: true, errors: true, extra: true, ...(d.include || {}) } };
 };
 
 // ---- the window ---------------------------------------------------------------------------------------------------------
@@ -92,7 +92,7 @@ function renderDebriefWindow() {
                 <button class="btn tiny soft" onclick="OL.closeModal()">x</button>
             </div>
             <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px;">
-                ${chk('scope', 'Scope and what was completed')}${chk('testing', 'Testing checklist')}${chk('errors', 'Common errors')}${chk('extra', 'Extra sections')}
+                ${chk('scope', 'Scope and what was completed')}${chk('steps', 'Step view for each resource')}${chk('testing', 'Testing checklist')}${chk('errors', 'Common errors')}${chk('extra', 'Extra sections')}
             </div>
 
             <div class="bold tiny uppercase muted" style="margin-bottom:6px;">Scope and change notes</div>
@@ -170,6 +170,10 @@ h2{font-size:18px;font-weight:400;margin:26px 0 8px}h3{font-size:15px;margin:0}
 ul{margin:4px 0 4px 22px;padding:0}li{margin:2px 0}.meta{color:#444;margin:6px 0}
 .total{text-align:right;font-weight:bold;font-size:20px;color:#1f8a3b;border-top:1px solid #999;padding-top:10px;margin-top:6px}
 table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #333;padding:7px 9px;vertical-align:top;text-align:left}th{text-align:center}
+.steps{max-width:520px}.sc{display:flex;gap:10px;border:1px solid #bbb;border-radius:8px;padding:8px 10px;page-break-inside:avoid}
+.sno{flex:none;width:22px;height:22px;border-radius:50%;background:#2e9bd6;color:#fff;font-size:11px;font-weight:bold;display:flex;align-items:center;justify-content:center}
+.sb{flex:1;min-width:0}.sa{color:#0284c7;font-size:11px;margin-top:1px}.sd{margin-top:4px;color:#333;white-space:pre-wrap}.sn{color:#7c3aed;font-size:11px;margin-top:3px}
+.sarrow{text-align:center;color:#999;font-size:11px;line-height:16px;page-break-inside:avoid}
 .pg{page-break-before:always}.foot{margin-top:30px;color:#777;font-size:11px}
 @media print{body{padding:0}}`;
 
@@ -179,6 +183,33 @@ const bullets = (text) => {
     const items = lines.map((l) => `<li>${esc(l.replace(/^[-*\u2022]\s*/, ''))}</li>`).join('');
     return `<ul>${items}</ul>`;
 };
+
+// One resource's steps, drawn like the flow map's Steps view: numbered cards joined by arrows, with branches and delays noted.
+function stepsHtml(client, res) {
+    const steps = (res.steps || []).filter((st) => st && !st.isArchived);
+    if (!steps.length) return '';
+    const nameOfTarget = (ref) => {
+        const k = OL._refSplitIdx ? OL._refSplitIdx(String(ref || '')) : -1;
+        if (k === -1) return '';
+        const rid = String(ref).substring(0, k), sid = String(ref).substring(k + 1);
+        const r = rid === String(res.id) ? res : (OL.getResourceById ? OL.getResourceById(rid) : null);
+        const st = r && (r.steps || []).find((x) => String(x.id) === sid);
+        if (!st) return '';
+        return rid === String(res.id) ? `step ${steps.findIndex((x) => String(x.id) === sid) + 1}` : `${r.name}: ${st.name || 'step'}`;
+    };
+    const card = (st, i) => {
+        const outs = (st.logic?.out || []).filter((l) => l && (l.targetId || l.type === 'delay') && !l._implicit);
+        const notes = outs.map((l) => {
+            const types = l.types || [l.type || 'next'];
+            const kind = types.includes('condition') ? 'If' : types.includes('loop') ? 'Repeat to' : types.includes('delay') ? 'Wait, then' : 'Then';
+            const to = nameOfTarget(l.targetId);
+            return `<div class="sn">${esc(kind)}${l.rule ? ` <i>${esc(l.rule)}</i>` : ''}${to ? ` &rarr; ${esc(to)}` : ''}</div>`;
+        }).join('');
+        const detail = String(st.description || st.notes || st.details || '').trim();
+        return `<div class="sc"><div class="sno">${i + 1}</div><div class="sb"><b>${esc(st.name || 'Step')}</b>${st.appName ? `<div class="sa">${esc(st.appName)}</div>` : ''}${detail ? `<div class="sd">${esc(detail)}</div>` : ''}${notes}</div></div>`;
+    };
+    return `<div class="steps">${steps.map((st, i) => card(st, i)).join('<div class="sarrow">&#9660;</div>')}</div>`;
+}
 
 export function buildDebriefHtml(client, round, d, notes = {}) {
     const sheet = sheetOf(client), items = itemsOfRound(sheet, round);
@@ -203,6 +234,17 @@ export function buildDebriefHtml(client, round, d, notes = {}) {
                 <span class="pill ${done ? '' : 'open'}">${esc(done ? 'Completed' : (i.status || 'Not started'))}</span></div>`;
         }).join('')}
         <div class="total">${money(total)}</div>`);
+    }
+
+    if (d.include.steps) {
+        const seen = new Set();
+        items.forEach((i) => requestResourceIds(i).forEach((rid) => {
+            if (seen.has(rid)) return; seen.add(rid);
+            const res = OL.getResourceById ? OL.getResourceById(rid) : null;
+            const body = res ? stepsHtml(client, res) : '';
+            if (!body) return;
+            parts.push(`<div class="${parts.length ? 'pg' : ''}">${head('Step View')}<h2>${esc(res.name || 'Resource')}${res.appName ? ` <span style="color:#777;font-size:13px;">${esc(res.appName)}</span>` : ''}</h2>${body}</div>`);
+        }));
     }
 
     if (d.include.testing) {
