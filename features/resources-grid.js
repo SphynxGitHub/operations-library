@@ -1350,7 +1350,7 @@ function _renderResourceGroupsImpl(container, items) {
 
     // the tiles live in the pinned bar (built once with the page), so they are filled in here as the list changes
     const tilesEl = document.getElementById('lib-tiles');
-    if (tilesEl) tilesEl.innerHTML = tilesHtml;
+    if (tilesEl) tilesEl.innerHTML = (treeMode || outlineMode) ? '' : tilesHtml;   // the tree and the outline already show the counts
 
     container.innerHTML = `
         <div class="resource-sections-wrapper">
