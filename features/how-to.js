@@ -81,7 +81,7 @@ export async function setGuideStatus(htId, value) {
     }
 }
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
-let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
+let howToCategory = '', howToSource = '', howToGroup = (() => { try { const v = localStorage.getItem('ol_howto_group'); return ['category', 'visibility', 'status', 'none'].includes(v) ? v : 'category'; } catch (e) { return 'category'; } })(), howToPanel = '';
 let howToShowArchived = false;   // archived guides are hidden from the library unless this is on
 const listedGuides = (guides) => (howToShowArchived ? guides : guides.filter((ht) => !ht.isArchived));
 const isLocalGuide = (ht) => String(ht.id).includes('local');
@@ -100,7 +100,7 @@ function filterGuides(guides) {
 }
 // Count tiles for the pinned bar: one per category in what is currently shown. The grouped renderer fills this in.
 let howToTilesHtml = '';
-let howToThen = 'none';       // second grouping level: none | subcategory | visibility | status
+let howToThen = (() => { try { const v = localStorage.getItem('ol_howto_then'); return ['none', 'subcategory', 'visibility', 'status'].includes(v) ? v : 'none'; } catch (e) { return 'none'; } })();       // second grouping level: none | subcategory | visibility | status
 let howToNodeSub = '';
 let howToOutlineLvl = {};
 let howToNode = '';           // the group picked in the Folder tree layout
@@ -168,7 +168,9 @@ export function setHowToLayout(mode) {
 }
 export function setHowToThen(mode) {
     if (!['none', 'subcategory', 'visibility', 'status'].includes(mode)) throw new Error(`Unknown second grouping: ${mode}`);
-    howToThen = mode; howToNodeSub = ''; renderHowToLibrary();
+    howToThen = mode; howToNodeSub = '';
+    try { localStorage.setItem('ol_howto_then', mode); } catch (e) { /* not remembered, still applies now */ }
+    renderHowToLibrary();
 }
 export function howToTreeSelect(cE, sE) { howToNode = decodeURIComponent(cE); howToNodeSub = decodeURIComponent(sE || ''); rerunHowToSearch(); }
 export function howToOutlineToggle(cE) { const c = decodeURIComponent(cE); howToOutlineOpen[c] = !howToOutlineOpen[c]; rerunHowToSearch(); }
@@ -189,6 +191,7 @@ export function howToDotsPaint(box, n) {
 export function setHowToGroup(mode) {
     if (!['category', 'visibility', 'status', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
     howToGroup = mode;
+    try { localStorage.setItem('ol_howto_group', mode); } catch (e) { /* not remembered, still applies now */ }
     renderHowToLibrary();
 }
 export function setHowToInternalOnly(on) {

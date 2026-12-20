@@ -20,6 +20,13 @@ OL.globalTaskFilterState = {
     treeG: '', treeS: '',  // the group (and sub-group) picked in the Folder tree layout
     outlineOpen: {}, outlineLvl: {}
 };
+// Group, Sub-Group and Layout are remembered in this browser, the same as the resource library's.
+const TASK_VIEW_KEY = 'ol_task_view', TASK_VIEW_FIELDS = ['groupBy', 'subGroupBy', 'layout'];
+try {
+    const saved = JSON.parse(localStorage.getItem(TASK_VIEW_KEY) || '{}');
+    const ok = { groupBy: ['client', 'request', 'status', 'assignee', 'date', 'type', 'resource'], subGroupBy: ['none', 'type', 'resource'], layout: ['list', 'tree', 'outline'] };
+    TASK_VIEW_FIELDS.forEach((k) => { if (ok[k].includes(saved[k])) OL.globalTaskFilterState[k] = saved[k]; });
+} catch (e) { /* nothing saved, or storage blocked: keep the defaults */ }
 
 // Estimate column width, and the space to its right (timer 26+4+44, billable 34, avatar 56, three 10px gaps, row padding 14).
 OL.EST_COL_W = 150;
@@ -931,6 +938,9 @@ document.addEventListener('click', function(e) {
 
 OL.setGlobalTaskFilter = function(key, val) {
     OL.globalTaskFilterState[key] = val;
+    if (TASK_VIEW_FIELDS.includes(key)) {
+        try { localStorage.setItem(TASK_VIEW_KEY, JSON.stringify(Object.fromEntries(TASK_VIEW_FIELDS.map((k) => [k, OL.globalTaskFilterState[k]])))); } catch (e) { /* not remembered, still applies now */ }
+    }
     OL.renderBusinessTaskManager();
 };
 
