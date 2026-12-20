@@ -98,7 +98,7 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
   const base = jotformApiBase(region);
   // The Labels endpoints answer "User is not logged in" to a key in the address; they want it as the APIKEY header.
   const hdr = { APIKEY: key };
-  const first = await getJson(f, `${base}/user/labels?addResources=LABEL_RESOURCES`, hdr, key);
+  const first = await getJson(f, `${base}/user/labels`, hdr, key);
   const content = first?.content;
   const asList = (c: any): any[] => {
     if (Array.isArray(c)) return c;
