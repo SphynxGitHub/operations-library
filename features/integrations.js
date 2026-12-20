@@ -1437,7 +1437,7 @@ export function jotformFolderTree(raw) {
     const folders = [], byId = new Map();
     let sawFormsList = false;
     const formIdOf = (f) => String(f !== null && typeof f === 'object' ? (f.id ?? f.form_id ?? f.formID ?? f.resource_id ?? f.resourceId ?? '') : (f ?? ''));
-    const isForm = (f) => !(f !== null && typeof f === 'object') || !f.type || /form/i.test(String(f.type));   // labels can also hold other assets
+    const isForm = () => true;   // labels can also hold other assets; their ids never match a form, so they drop out when the forms are matched
     const subsOf = (n) => [].concat(n.sublabels || n.subLabels || n.children || n.subfolders || n.folders || []);
     const parentOf = (n) => { const p = n.parentId ?? n.parent_id ?? n.parentLabelId ?? n.parent; return p === undefined || p === null || p === '' || p === 0 || p === '0' ? '' : String(p); };
     const add = (node, nestedParent) => {
@@ -1498,7 +1498,7 @@ async function openJotformFolderPicker(scope) {
         await secureEntry(client, creds);
         const raw = await importFrom('jotform', client.id, creds.id, { region: jotformRegionOf(creds), folders: true });
         const tree = jotformFolderTree(raw);
-        if (!tree.folders.some((f) => f.formIds.length)) throw new Error(`Jotform lists ${tree.folders.length} labels but no forms in any of them. If you have forms in labels, the forms list is shaped differently than expected. Jotform sent for the first label: ${raw && raw.shape ? raw.shape : '(nothing to show)'}`);
+        if (!tree.folders.some((f) => f.formIds.length)) throw new Error(`Jotform lists ${tree.folders.length} labels but no forms in any of them. If you have forms in labels, the forms list is shaped differently than expected. Jotform sent for a label item: ${raw && (raw.item || raw.shape) ? (raw.item || raw.shape) : '(nothing to show)'}`);
         OL._jfPick = { scope, tree, selected: new Set(jotformFolderChoice(client).map((c) => String(c.id))) };
     } catch (e) { OL._jfPick = { scope, error: String(e && e.message || e) }; }
     renderJotformPicker();

@@ -131,13 +131,14 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
       const c = page?.content;
       // the forms may sit directly in content, or under any one list inside it
       const list: any[] = Array.isArray(c) ? c : (c && typeof c === "object" ? (Object.values(c).find((v) => Array.isArray(v)) as any[] | undefined) || [] : []);
-      if (offset === 0 && sample === undefined) sample = page;
+      if (sample === undefined && list.length) sample = list[0];
+      if (offset === 0 && page0 === undefined) page0 = page;
       resources.push(...list);
       if (list.length < 100) break;
     }
     return resources;
   };
-  let sample: any = undefined;
+  let sample: any = undefined, page0: any = undefined;
   const found = new Map<string, any[]>();
   for (let k = 0; k < all.length; k += 6) {
     await Promise.all(all.slice(k, k + 6).map(async (l) => { found.set(String(l.id), await resourcesOf(l)); }));
@@ -146,7 +147,9 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
   const out = roots.map(attach);
   const nothing = !all.length || ![...found.values()].some((v) => v.length);
   const shape = nothing ? JSON.stringify(all.length ? (sample ?? null) : first, (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400) : undefined;
-  return { content: out, ...(shape ? { shape } : {}) };
+  // always say what one label item looked like (structure only), so a mismatch can be seen
+  const item = JSON.stringify(sample !== undefined ? sample : (page0 ?? null), (_k, v) => (typeof v === "string" ? v.slice(0, 40) : v)).slice(0, 400);
+  return { content: out, item, ...(shape ? { shape } : {}) };
 }
 
 export async function runImport(service: Service, key: string, opts: { baseUrl?: string; page?: number; email?: string; formId?: string; calendlyUser?: string; region?: string; folders?: boolean }, f: FetchFn): Promise<any> {
