@@ -1288,7 +1288,7 @@ function _renderResourceGroupsImpl(container, items) {
                 <div style="width:270px;flex-shrink:0;position:sticky;top:90px;max-height:calc(100vh - 120px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;background:var(--panel-soft);">${rows.join('')}</div>
                 <div style="flex:1;min-width:0;">
                     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">${tick(items)}<span class="tiny muted">${crumb.map((c, i) => i === crumb.length - 1 ? `<b style="color:var(--text);">${esc(c)}</b>` : esc(c)).join(' / ')} &middot; ${items.length} resource${items.length === 1 ? '' : 's'}</span></div>
-                    ${list.length ? `<div class="cards-grid">${list.map(({ res, members }) => renderResourceCard(res, { selectable: true, members })).join('')}</div>` : '<div class="muted tiny" style="padding:20px;">Nothing here.</div>'}
+                    ${list.length ? `<div style="display:flex;flex-direction:column;gap:2px;">${list.map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>` : '<div class="muted tiny" style="padding:20px;">Nothing here.</div>'}
                 </div></div>`;
         } else {
             const open = ls('libOutlineOpen');
