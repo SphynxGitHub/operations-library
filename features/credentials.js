@@ -7,6 +7,20 @@
 import { state, esc, getActiveClient, persist, loadFullClient, markClientDirty } from '../core/data.js';
 import { storeSecret, removeSecret, secureEntry, MASTER_ID } from '../core/secrets.js';
 
+// In the Master Vault the access list is the vault's own, not the open project's. This stands in for a project there, so the
+// same code adds, secures and removes keys on the vault; elsewhere it is simply the active project.
+const inVault = () => (window.location.hash || '').includes('vault');
+function ctxClient() {
+    if (!inVault()) return getActiveClient();
+    const m = state.master;
+    if (!Array.isArray(m.accessRegistry)) m.accessRegistry = [];
+    if (!Array.isArray(m.apps)) m.apps = [];
+    if (!Array.isArray(m.sphynxTeam)) m.sphynxTeam = [];
+    return { id: MASTER_ID, isVault: true, meta: { name: 'Master Vault' }, projectData: {
+        get accessRegistry() { return state.master.accessRegistry; }, set accessRegistry(v) { state.master.accessRegistry = v; },
+        get localApps() { return state.master.apps; }, get teamMembers() { return state.master.sphynxTeam; } } };
+}
+
 // The key field. A key is never shown: once stored it is only "stored securely", and it can be
 // replaced or removed but not read back.
 let lastOwner = null;
@@ -35,7 +49,7 @@ function secretFieldHtml(conn) {
 
 export function renderAccessSection(ownerId, type) {
     lastOwner = { ownerId, type };
-    const client = getActiveClient();
+    const client = ctxClient();
 
     const dataContext = client?.projectData || state.master;
 
@@ -130,7 +144,7 @@ export function filterAccessSearch(ownerId, type, query) {
     if (!listEl) return;
 
     const q = (query || "").toLowerCase().trim();
-    const client = getActiveClient();
+    const client = ctxClient();
     if (!client) return;
 
     const registry = client.projectData.accessRegistry || [];
@@ -161,7 +175,7 @@ export function filterAccessSearch(ownerId, type, query) {
 }
 
 export function linkAccess(ownerId, targetId, type) {
-    const client = getActiveClient();
+    const client = ctxClient();
     const memberId = type === "member" ? ownerId : targetId;
     const appId = type === "member" ? targetId : ownerId;
 
@@ -193,7 +207,7 @@ function redrawAccess() {
 
 // Pasting or replacing a key sends it to secure storage. The entry keeps only "stored" and a 4-character hint.
 export async function saveAccessSecret(accessId, value) {
-    const client = getActiveClient();
+    const client = ctxClient();
     const entry = registryFor(client).find((a) => a.id === accessId);
     const key = String(value || '').trim();
     if (!entry || !key) return;
@@ -216,7 +230,7 @@ export async function replaceAccessSecret(accessId) {
 }
 
 export async function clearAccessSecret(accessId) {
-    const client = getActiveClient();
+    const client = ctxClient();
     const entry = registryFor(client).find((a) => a.id === accessId);
     if (!entry) return;
     if (!confirm('Remove the stored key? The imports that use it will stop working until a new key is added.')) return;
@@ -234,7 +248,7 @@ export async function clearAccessSecret(accessId) {
 
 // A key that is still stored as plain text (from before secure storage) moves in, without retyping.
 export async function secureAccessSecret(accessId) {
-    const client = getActiveClient();
+    const client = ctxClient();
     const entry = registryFor(client).find((a) => a.id === accessId);
     if (!entry) return;
     try {
@@ -246,7 +260,7 @@ export async function secureAccessSecret(accessId) {
 
 // Every plain-text key in the open project.
 export async function secureClientKeys(clientArg) {
-    const client = clientArg || getActiveClient();
+    const client = clientArg || ctxClient();
     let moved = 0;
     const failed = [];
     for (const entry of registryFor(client)) {
@@ -285,7 +299,7 @@ export async function secureAllStoredKeys() {
 export function updateAccessValue(accessId, field, value) {
     // A key is never written into the project as text; it goes to secure storage.
     if (field === 'secret') return saveAccessSecret(accessId, value);
-    const client = getActiveClient();
+    const client = ctxClient();
     const entry = client.projectData.accessRegistry.find(
         (a) => a.id === accessId,
     );
@@ -296,7 +310,7 @@ export function updateAccessValue(accessId, field, value) {
 }
 
 export function removeAccess(accessId, ownerId, type) {
-    const client = getActiveClient();
+    const client = ctxClient();
     const gone = client.projectData.accessRegistry.find((a) => a.id === accessId);
     // Take the stored key out of secure storage too (best effort; the entry is removed either way).
     if (gone && gone.secretSet) removeSecret(clientIdFor(client), gone.id).catch((e) => console.warn('Could not remove the stored key:', e.message));
