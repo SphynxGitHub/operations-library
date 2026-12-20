@@ -45,10 +45,34 @@ export function openGuideStatusMenu(event, htId) {
     popover.innerHTML = `<div class="tiny bold uppercase muted" style="margin-bottom:6px; padding:2px 4px;">Update Status</div><div style="display:grid; gap:4px; max-height:260px; overflow-y:auto;">${btn('', 'No status', 'var(--text-muted)')}${GUIDE_STATUSES.map((n) => btn(n, n, GUIDE_STATUS_COLORS[n])).join('')}</div>`;
     if (window.lucide) window.lucide.createIcons();
 }
-export function setGuideStatus(htId, value) {
+// The label inside a status dot (the dot and the name), so it can be redrawn in place.
+const guideStatusInner = (ht) => { const st = guideStatus(ht), c = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)'; return `<span style="width:7px;height:7px;border-radius:50%;background:${c};"></span>${esc(st || 'No status')}`; };
+function repaintGuideStatus(ht) {
+    document.querySelectorAll('[data-guide-status]').forEach((el) => { if (el.getAttribute('data-guide-status') === String(ht.id)) el.innerHTML = guideStatusInner(ht); });
+}
+// Changes the status right on the card or row (instant), then saves in the background. If the save fails the old status comes
+// back and the error is shown and raised, so the screen never claims a status that was not stored.
+export async function setGuideStatus(htId, value) {
     if (value && !GUIDE_STATUSES.includes(value)) throw new Error(`Unknown status: ${value}`);
-    handleHowToSave(htId, 'status', value);
-    rerunHowToSearch();
+    const client = getActiveClient();
+    const ht = (state.master.howToLibrary || []).find((h) => String(h.id) === String(htId))
+        || ((client && client.projectData && client.projectData.localHowTo) || []).find((h) => String(h.id) === String(htId));
+    if (!ht) throw new Error(`Guide ${htId} not found.`);
+    const prev = { status: ht.status, updatedAt: ht.updatedAt, updatedBy: ht.updatedBy };
+    ht.status = value;
+    ht.updatedAt = new Date().toISOString();
+    ht.updatedBy = OL.getCurrentUserName ? OL.getCurrentUserName() : 'Sphynx Team';
+    repaintGuideStatus(ht);
+    // the list only needs redrawing when what is shown depends on the status
+    if (howToGroup === 'status' || howToThen === 'status' || howToStatusFilter) rerunHowToSearch();
+    try {
+        await OL.persist();
+    } catch (e) {
+        Object.assign(ht, prev);
+        repaintGuideStatus(ht);
+        alert(`The status could not be saved: ${e.message || e}`);
+        throw e;
+    }
 }
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
 let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
@@ -331,7 +355,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const guideStatusDot = (ht) => {
         const st = guideStatus(ht), c = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
         return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status"
-            onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')"><span style="width:7px;height:7px;border-radius:50%;background:${c};"></span>${esc(st || 'No status')}</span>`;
+            data-guide-status="${esc(ht.id)}" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')">${guideStatusInner(ht)}</span>`;
     };
     const listRow = (ht) => {
         const isLocal = String(ht.id).includes('local');
@@ -606,7 +630,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
             ${ht.summary ? `<div style="font-size:10px; color:var(--text-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(ht.summary)}</div>` : ''}
             <div class="card-body" style="margin-top:auto; padding-top:8px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:11px; color:var(--text-muted);">
                 <i data-lucide="book-open" style="width:14px;height:14px;color:var(--accent);" title="How-to guide"></i>
-                ${isVaultView && isMaster ? `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')"><span style="width:7px;height:7px;border-radius:50%;background:${stColor};"></span>${esc(st || 'No status')}</span>` : ''}
+                ${isVaultView && isMaster ? `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status" data-guide-status="${esc(ht.id)}" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')">${guideStatusInner(ht)}</span>` : ''}
             </div>
         </div>
     `;
