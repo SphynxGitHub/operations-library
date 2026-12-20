@@ -158,11 +158,10 @@ export function renderResourceCard(res, opts = {}) {
              onclick="OL.selectResourceCard('${res.id}')"
              style="${scopeData ? `border-left: 4px solid ${statusColor} !important;` : ''}${unplaced ? 'border-style:dashed !important;' : ''} opacity:${res.isArchived ? '0.5' : '1'}; padding: 12px; position:relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
 
-            <div class="card-header" style="display:flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
-                ${opts.selectable ? `<input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="margin-top:2px; flex-shrink:0;"
+            <div class="card-header" style="display:flex; flex-direction:column; align-items:stretch; gap: 6px;">
+                ${opts.selectable ? `<input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="margin:0; align-self:flex-start; flex-shrink:0;"
                        onclick="event.stopPropagation()" onchange="${opts.members ? `OL.toggleResourceGroupSelect('${esc(opts.members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${opts.members ? 'Select all versions' : 'Select for bulk update'}">` : ''}
                 <div style="flex:1; min-width:0; padding-right:26px;">
-                    ${typeof OL.resourceTypeTile === 'function' ? `<span style="float:left; margin:0 10px 2px 0;">${OL.resourceTypeTile(res, 30)}</span>` : ''}
                     <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:11px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name || "Unnamed")}</div>
                     <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">${sub}${isMaster ? ' \u00b7 Master' : ''}</div>
                     <div style="clear:both;"></div>
