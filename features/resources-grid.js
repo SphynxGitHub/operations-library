@@ -193,7 +193,7 @@ function _renderResourceManagerImpl() {
                     ${sel('lib-subgroup-by', 'Then by', RESOURCE_SUBGROUP_MODES.map(m => `<option value="${m.key}" ${OL.getResourceSubGroupBy() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSubGroupBy(this.value)')}
                     ${sel('lib-versions', 'Same-name versions', `<option value="stack" ${state.libStack === false ? '' : 'selected'}>Stack into one</option><option value="each" ${state.libStack === false ? 'selected' : ''}>Show each</option>`, `OL.setLibToggle('libStack', this.value !== 'each');`)}
                     ${sel('lib-archived', 'Archived', `<option value="hide" ${state.showArchivedResources ? '' : 'selected'}>Hide archived</option><option value="show" ${state.showArchivedResources ? 'selected' : ''}>Show archived</option>`, `state.showArchivedResources = this.value === 'show'; renderResourceManager();`)}
-                    ${sel('lib-layout', 'Layout', `<option value="cards" ${['list', 'summary'].includes(OL.getViewMode('resources')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('resources') === 'list' ? 'selected' : ''}>List</option><option value="summary" ${OL.getViewMode('resources') === 'summary' ? 'selected' : ''}>Folders only (counts)</option>`, `OL.setViewMode('resources', this.value); renderResourceManager();`)}
+                    ${sel('lib-layout', 'Layout', `<option value="cards" ${['list', 'tree', 'outline'].includes(OL.getViewMode('resources')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('resources') === 'list' ? 'selected' : ''}>List</option><option value="tree" ${OL.getViewMode('resources') === 'tree' ? 'selected' : ''}>Folder tree + results</option><option value="outline" ${OL.getViewMode('resources') === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>`, `OL.setViewMode('resources', this.value); renderResourceManager();`)}
                     ${sel('lib-sort', 'Sort', RESOURCE_SORTS.map(m => `<option value="${m.key}" ${OL.getResourceSort() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSort(this.value)')}
                 </div>
             </div>
@@ -1243,7 +1243,9 @@ function _renderResourceGroupsImpl(container, items) {
     const mode = OL.getResourceGroupBy();
     const groups = buildResourceGroups(standardItems, mode);
     const listMode = OL.getViewMode('resources') === 'list';
-    const summaryMode = OL.getViewMode('resources') === 'summary';   // just the folders and sub-groups, with how many resources each holds
+    const layoutMode = OL.getViewMode('resources');
+    const treeMode = layoutMode === 'tree', outlineMode = layoutMode === 'outline';
+    const summaryMode = false;   // (the old "Folders only" layout is replaced by the tree and the outline)
     // Sections start open when the list is short or there is only one; otherwise a long library opens collapsed-by-choice
     // from the "Expand all / Collapse all" buttons, and each section remembers nothing between renders on purpose.
     const startOpen = groups.length <= 1 || standardItems.length <= 24;
@@ -1256,6 +1258,62 @@ function _renderResourceGroupsImpl(container, items) {
         const parts = sub === 'none' ? [] : sub === 'subgroup' ? splitSubGroups(g.items) : buildResourceGroups(g.items, sub);
         return { sub, labelled: parts.filter((x) => x.label).length };
     };
+    const enc = encodeURIComponent;
+    const partsOf = (g) => {
+        const pick = OL.getResourceSubGroupBy();
+        const sub = pick === 'auto' ? (mode === 'folder' ? 'subgroup' : 'none') : (pick === mode ? 'none' : pick);
+        const parts = sub === 'none' ? [] : sub === 'subgroup' ? splitSubGroups(g.items) : buildResourceGroups(g.items, sub);
+        return (parts.length === 1 && !parts[0].label) ? [] : parts.map((x) => ({ ...x, label: x.label || 'No sub-group' }));
+    };
+    const ls = (k) => state[k] || (state[k] = {});
+    const icn = (n, sz = 14, st = '') => `<i data-lucide="${n}" style="width:${sz}px;height:${sz}px;flex-shrink:0;${st}"></i>`;
+    const selIds = (items) => esc(items.map((r) => r.id).join(','));
+    const tick = (items) => `<input type="checkbox" data-res-group="${selIds(items)}" title="Select every resource here" onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)" style="margin:0;flex-shrink:0;">`;
+    let treeHtml = '', outlineHtml = '';
+    if (treeMode || outlineMode) {
+        const plan = groups.map((g) => ({ g, parts: partsOf(g) }));
+        if (treeMode) {
+            const sel = state.libNode || { g: '', s: '' };
+            const found = plan.find((x) => x.g.label === sel.g);
+            const cur = found ? { g: sel.g, s: found.parts.some((q) => q.label === sel.s) ? sel.s : '' } : { g: '', s: '' };
+            const open = ls('libTreeOpen');
+            const row = (label, n, depth, on, click, lead, extra = '') => `<div onclick="${click}" class="is-clickable" style="display:flex;align-items:center;gap:6px;padding:6px 8px 6px ${8 + depth * 16}px;border-radius:8px;font-size:12px;${on ? 'background:rgba(var(--accent-rgb),0.12);color:var(--accent);font-weight:600;' : ''}">${lead}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span>${extra}</div>`;
+            const rows = [row('All resources', standardItems.length, 0, !cur.g, "OL.treeSelect('','')", icn('layers', 13))];
+            plan.forEach(({ g, parts }) => {
+                const isOpen = parts.length && (open[g.label] !== undefined ? open[g.label] : cur.g === g.label);
+                const lead = parts.length ? `<span onclick="event.stopPropagation();OL.treeToggle('${enc(g.label)}')" style="display:inline-flex;">${icn(isOpen ? 'chevron-down' : 'chevron-right', 12)}</span>` : '<span style="width:12px;display:inline-block;"></span>';
+                rows.push(row(g.label, g.items.length, 0, cur.g === g.label && !cur.s, `OL.treeSelect('${enc(g.label)}','')`, lead + icn(g.icon || 'folder', 13)));
+                if (isOpen) parts.forEach((q) => rows.push(row(q.label, q.items.length, 1, cur.g === g.label && cur.s === q.label, `OL.treeSelect('${enc(g.label)}','${enc(q.label)}')`, '<span style="width:12px;display:inline-block;"></span>' + icn('folder', 13))));
+            });
+            const node = found ? (cur.s ? found.parts.find((q) => q.label === cur.s) : found.g) : null;
+            const items = node ? node.items : standardItems;
+            const crumb = ['All resources', cur.g, cur.s].filter(Boolean);
+            const list = OL.collapseVersions(items);
+            treeHtml = `<div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:24px;">
+                <div style="width:270px;flex-shrink:0;position:sticky;top:90px;max-height:calc(100vh - 120px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;background:var(--panel-soft);">${rows.join('')}</div>
+                <div style="flex:1;min-width:0;">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">${tick(items)}<span class="tiny muted">${crumb.map((c, i) => i === crumb.length - 1 ? `<b style="color:var(--text);">${esc(c)}</b>` : esc(c)).join(' / ')} &middot; ${items.length} resource${items.length === 1 ? '' : 's'}</span></div>
+                    ${list.length ? `<div class="cards-grid">${list.map(({ res, members }) => renderResourceCard(res, { selectable: true, members })).join('')}</div>` : '<div class="muted tiny" style="padding:20px;">Nothing here.</div>'}
+                </div></div>`;
+        } else {
+            const open = ls('libOutlineOpen');
+            const orow = (key, label, n, depth, lead, items, bold) => `<div onclick="OL.outlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;${bold ? 'font-weight:600;' : ''}">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${tick(items)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span></div>`;
+            const resRows = (items, depth) => `<div style="padding-left:${depth * 24}px;display:flex;flex-direction:column;gap:2px;padding-top:4px;padding-bottom:6px;">${OL.collapseVersions(items).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>`;
+            outlineHtml = `<div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${plan.map(({ g, parts }) => {
+                const gk = `g|${g.label}`;
+                let out = orow(gk, g.label, g.items.length, 0, icn(g.icon || 'folder', 14, 'color:var(--accent);'), g.items, true);
+                if (open[gk]) {
+                    if (!parts.length) out += resRows(g.items, 1);
+                    else parts.forEach((q) => {
+                        const qk = `s|${g.label}|${q.label}`;
+                        out += orow(qk, q.label, q.items.length, 1, icn('folder', 13, 'color:var(--text-muted);'), q.items, false);
+                        if (open[qk]) out += resRows(q.items, 2);
+                    });
+                }
+                return out;
+            }).join('')}</div>`;
+        }
+    }
     const groupCardsHtml = `<div class="cards-grid compact" style="margin-bottom:6px;">${groups.map((g) => `
         <div class="card is-clickable" onclick="OL.drillGroup('${encodeURIComponent(mode)}', '${encodeURIComponent(g.label)}', '${encodeURIComponent(g.typeKey || '')}', ${subPlanOf(g).labelled ? 1 : 0})" title="Open this group" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
             <div style="display:flex; align-items:center; gap:8px;"><input type="checkbox" data-res-group="${esc(g.items.map(r => r.id).join(','))}" title="Select every resource in this group" onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)" style="margin:0; flex-shrink:0;"></div>
@@ -1310,13 +1368,14 @@ function _renderResourceGroupsImpl(container, items) {
                 <span class="tiny muted">${esc(state.libDrill.path || '')}</span>
             </div>` : ''}
 
-            ${shownGroups.length > 1 && !summaryMode ? `
+            ${treeHtml}${outlineHtml}
+            ${shownGroups.length > 1 && !(treeMode || outlineMode) ? `
             <div style="display:flex; justify-content:flex-end; gap:6px; margin-bottom:8px;">
                 <button class="btn tiny soft" onclick="OL.setAllResourceGroups(true)">Expand all</button>
                 <button class="btn tiny soft" onclick="OL.setAllResourceGroups(false)">Collapse all</button>
             </div>` : ''}
 
-            ${(summaryMode && !drillG) ? groupCardsHtml : shownGroups.map((g, gi) => {
+            ${(treeMode || outlineMode) ? '' : shownGroups.map((g, gi) => {
                 const gKey = `${mode}|${g.label}`;
                 const saved = readGroupOpen()[gKey];
                 const isOpen = (summaryMode || state.libDrill) ? true : (typeof saved === 'boolean' ? saved : startOpen);
@@ -1395,7 +1454,17 @@ function _renderResourceGroupsImpl(container, items) {
     OL.refreshBulkResourceBar();
 };
 
-// Folders-only layout, level 1: a card per group (folder, type...). Opening one shows that group's sub-group cards, or its
+// Folder tree layout: pick what the results show, and open or close a folder in the tree.
+OL.treeSelect = function(gE, sE) { state.libNode = { g: decodeURIComponent(gE), s: decodeURIComponent(sE) }; syncResourceLibraryFilters(); };
+OL.treeToggle = function(gE) {
+    const g = decodeURIComponent(gE), open = state.libTreeOpen || (state.libTreeOpen = {});
+    const cur = state.libNode && state.libNode.g === g;
+    open[g] = open[g] === undefined ? !cur : !open[g];
+    syncResourceLibraryFilters();
+};
+// Outline layout: open or close a row in place.
+OL.outlineToggle = function(kE) { const o = state.libOutlineOpen || (state.libOutlineOpen = {}), k = decodeURIComponent(kE); o[k] = !o[k]; syncResourceLibraryFilters(); };
+// (older) Folders-only layout, level 1: a card per group (folder, type...). Opening one shows that group's sub-group cards, or its
 // resources straight away if it has no sub-groups.
 OL.drillGroup = function(modeE, groupE, typeKeyE, hasSubs) {
     const d = decodeURIComponent;
