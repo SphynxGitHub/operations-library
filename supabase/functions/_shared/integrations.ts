@@ -96,8 +96,9 @@ export async function jotformFormLogic(formId: unknown, key: string, f: FetchFn,
 // forms in `resources`. If /user/labels does not include them, each label's /label/{id}/resources is read (paged).
 export async function jotformLabels(key: string, f: FetchFn, region: unknown = ""): Promise<any> {
   const base = jotformApiBase(region);
-  const k = encodeURIComponent(key);
-  const first = await getJson(f, `${base}/user/labels?apiKey=${k}&addResources=LABEL_RESOURCES`, {}, key);
+  // The Labels endpoints answer "User is not logged in" to a key in the address; they want it as the APIKEY header.
+  const hdr = { APIKEY: key };
+  const first = await getJson(f, `${base}/user/labels?addResources=LABEL_RESOURCES`, hdr, key);
   const content = first?.content;
   const asList = (c: any): any[] => {
     if (Array.isArray(c)) return c;
@@ -116,7 +117,7 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
     if (hasResources(l)) { out.push(l); continue; }
     const resources: any[] = [];
     for (let offset = 0; offset < 2000; offset += 100) {
-      const page = await getJson(f, `${base}/label/${encodeURIComponent(String(l.id))}/resources?apiKey=${k}&offset=${offset}&limit=100`, {}, key);
+      const page = await getJson(f, `${base}/label/${encodeURIComponent(String(l.id))}/resources?offset=${offset}&limit=100`, hdr, key);
       const c = page?.content;
       const list: any[] = Array.isArray(c) ? c : (Array.isArray(c?.resources) ? c.resources : (Array.isArray(c?.items) ? c.items : []));
       resources.push(...list);
