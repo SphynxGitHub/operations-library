@@ -1293,7 +1293,7 @@ function _renderResourceGroupsImpl(container, items) {
         } else {
             const open = ls('libOutlineOpen');
             const dots = (max, val, call, tip, label) => `<span class="ol-dots" data-val="${val}" onclick="event.stopPropagation()" onmouseleave="OL.dotsPaint(this, this.dataset.val)" title="${esc(tip)}" role="group" aria-label="${esc(label)}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 2px;">${Array.from({ length: max }, (_, i) => `<span role="button" tabindex="0" aria-label="${esc(label)} ${i + 1}" onmouseenter="OL.dotsPaint(this.parentNode, ${i + 1})" onclick="${call(i + 1)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call(i + 1)}}" style="width:7px;height:7px;border-radius:50%;cursor:pointer;border:1px solid var(--text-muted);background:${i < val ? 'var(--text-muted)' : 'transparent'};opacity:${i < val ? .7 : .45};"></span>`).join('')}</span>`;
-            const mini = (key, max, val, subs) => dots(max, val, (n) => `OL.outlineRowLevel('${enc(key)}', ${n}, '${esc(subs.join('|')).replace(/'/g, '&#39;')}')`, max === 3 ? '1 closed, 2 open, 3 open with everything below' : '1 closed, 2 open', `Expand ${key}`);
+            const mini = (key, max, val, subs) => dots(max, val, (n) => `OL.outlineRowLevel('${enc(key)}', ${n}, '${esc(subs.join('§§')).replace(/'/g, '&#39;')}')`, max === 3 ? '1 closed, 2 open, 3 open with everything below' : '1 closed, 2 open', `Expand ${key}`);
             const orow = (key, label, n, depth, lead, items, bold, slider = '') => `<div onclick="OL.outlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;${bold ? 'font-weight:600;' : ''}">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${tick(items)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span>${slider}<span class="tiny muted" style="font-weight:400;min-width:28px;text-align:right;">${n}</span></div>`;
             const allKeys = { groups: [], subs: [] };
             plan.forEach(({ g, parts }) => { allKeys.groups.push(`g|${g.label}`); parts.forEach((q) => allKeys.subs.push(`s|${g.label}|${q.label}`)); });
@@ -1486,7 +1486,7 @@ OL.outlineLevel = function(v) {
 // A row's slider only controls that row and what is below it; it never moves any other row's slider.
 OL.outlineRowLevel = function(keyE, v, subsStr) {
     v = Number(v); const key = decodeURIComponent(keyE), o = state.libOutlineOpen || (state.libOutlineOpen = {}), lv = state.libOutlineLvl || (state.libOutlineLvl = {});
-    const subs = String(subsStr || '').split('|').filter(Boolean);
+    const subs = String(subsStr || '').split('§§').filter(Boolean);
     if (subs[0] && subs[0].startsWith('@')) o[subs[0].slice(1)] = v >= 2;
     else { o[`g|${key}`] = v >= 2; lv[`g|${key}`] = v; if (v >= 3) subs.forEach((x) => { o[x] = true; }); }
     syncResourceLibraryFilters();
