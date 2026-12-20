@@ -175,12 +175,13 @@ export function renderClientTaskManager() {
 
                 <div class="qtf-field" style="flex:0 1 220px; min-width:180px; position:relative; display:flex; align-items:center;">
                     <i data-lucide="layers" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
-                    <select id="client-quick-task-request" class="modal-input tiny" style="padding-left:26px; width:100%;" title="Link this task to a request (optional)">
+                    <select id="client-quick-task-request" class="modal-input tiny" style="padding-left:26px; width:100%;" title="Link this task to a request (optional)" onchange="OL.quickRequestChange(this, () => '${client.id}')">
                         ${(() => {
                             const reqs = (OL.listProjectRequests ? OL.listProjectRequests(client) : []).filter(r => !['Done', "Don't Do"].includes(String(r.status || '')))
                                 .map(r => ({ id: r.id, title: OL.requestItemTitle(client, r), status: r.status || '' })).sort((a, b) => a.title.localeCompare(b.title));
                             return `<option value="">${reqs.length ? 'Request (optional)' : 'No open requests'}</option>`
-                                + reqs.map(r => `<option value="${esc(String(r.id))}">${esc(r.title)}${r.status ? ` · ${esc(r.status)}` : ''}</option>`).join('');
+                                + reqs.map(r => `<option value="${esc(String(r.id))}">${esc(r.title)}${r.status ? ` · ${esc(r.status)}` : ''}</option>`).join('')
+                                + '<option value="__new__">+ New request...</option>';
                         })()}
                     </select>
                 </div>
@@ -543,7 +544,7 @@ OL.createClientQuickTask = function(clientId) {
     const status = document.getElementById('client-quick-task-status')?.value || 'Pending Sphynx Action';
     // Client tasks have no due date of their own.
     const dueDate = OL.computeIsClientTask(assignee) ? '' : (document.getElementById('client-quick-task-duedate')?.value || '');
-    const requestId = document.getElementById('client-quick-task-request')?.value || '';
+    const requestId = (document.getElementById('client-quick-task-request')?.value || '').replace(/^__new__$/, '');
 
     if (!title) return;
 

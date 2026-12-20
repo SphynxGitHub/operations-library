@@ -909,6 +909,54 @@ OL.selectQuickTaskClient = function(clientId, clientName) {
     OL.updateQuickTaskRequestDropdown(clientId);
 };
 
+// "+ New request..." in a quick task bar: the dropdown turns into a name box; Enter or Create adds the request to the project
+// (a Build request in Do Now, round 1, the same shape the Requests page makes) and selects it for the task being added.
+OL.quickRequestChange = function(select, getClientId) {
+    if (select.value !== '__new__') return;
+    const clientId = getClientId();
+    const client = clientId ? state.clients?.[clientId] : null;
+    if (!client) { select.value = ''; throw new Error('Pick a project before creating a request.'); }
+    const wrap = select.parentElement;
+    select.style.display = 'none';
+    const box = document.createElement('div');
+    box.style.cssText = 'display:flex;gap:4px;width:100%;align-items:center;';
+    box.innerHTML = '<input type="text" class="modal-input tiny" style="flex:1;min-width:0;padding-left:26px;" placeholder="New request name..."><button type="button" class="btn tiny primary">Create</button><button type="button" class="btn tiny soft" title="Cancel">x</button>';
+    wrap.appendChild(box);
+    const input = box.querySelector('input'), [create, cancel] = box.querySelectorAll('button');
+    const close = (selectId) => {
+        box.remove(); select.style.display = '';
+        OL.refreshQuickRequestSelect(select, client, selectId);
+    };
+    const save = async () => {
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        create.disabled = true;
+        const sheets = client.projectData.scopingSheets || (client.projectData.scopingSheets = [{ id: 'initial', lineItems: [] }]);
+        if (!sheets[0].lineItems) sheets[0].lineItems = [];
+        const item = {
+            id: 'li-' + Date.now(), resourceId: 'reqline-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+            name, requestType: 'build', status: 'Do Now', responsibleParty: 'Sphynx', round: 1,
+            teamMode: 'everyone', teamIds: [], data: {}, manualHours: 0, dependencies: [],
+        };
+        sheets[0].lineItems.push(item);
+        try { await OL.persist(); }
+        catch (e) { sheets[0].lineItems.pop(); create.disabled = false; alert('The request could not be saved: ' + (e.message || e)); throw e; }
+        close(item.id);
+    };
+    create.onclick = save;
+    cancel.onclick = () => close('');
+    input.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); save(); } else if (ev.key === 'Escape') close(''); };
+    input.focus();
+};
+OL.refreshQuickRequestSelect = function(select, client, selectedId) {
+    const reqs = OL.listProjectRequests(client).filter(r => !['Done', "Don't Do"].includes(String(r.status || '')))
+        .map(r => ({ id: r.id, title: OL.requestItemTitle(client, r), status: r.status || '' })).sort((a, b) => a.title.localeCompare(b.title));
+    select.innerHTML = `<option value="">Request (optional)</option>`
+        + reqs.map(r => `<option value="${esc(String(r.id))}">${esc(r.title)}${r.status ? ` · ${esc(r.status)}` : ''}</option>`).join('')
+        + '<option value="__new__">+ New request...</option>';
+    select.value = selectedId || '';
+};
+
 // The request choices for the picked project: every request still in play (not Done / Don't Do), in name order. The
 // General / Business project has no scoping sheet, so there the selector stays off.
 OL.updateQuickTaskRequestDropdown = function(clientId) {
@@ -921,8 +969,10 @@ OL.updateQuickTaskRequestDropdown = function(clientId) {
             .sort((a, b) => a.title.localeCompare(b.title))
         : [];
     select.innerHTML = `<option value="">${requests.length ? 'Request (optional)' : (client ? 'No open requests' : 'Request (pick a project first)')}</option>`
-        + requests.map(r => `<option value="${esc(String(r.id))}">${esc(r.title)}${r.status ? ` · ${esc(r.status)}` : ''}</option>`).join('');
-    select.disabled = requests.length === 0;
+        + requests.map(r => `<option value="${esc(String(r.id))}">${esc(r.title)}${r.status ? ` · ${esc(r.status)}` : ''}</option>`).join('')
+        + (client ? '<option value="__new__">+ New request...</option>' : '');
+    select.disabled = !client;
+    select.onchange = () => OL.quickRequestChange(select, () => document.getElementById('quick-task-client')?.value);
     select.title = client ? 'Link this task to a request (optional)' : 'Pick a project to choose one of its requests';
 };
 
@@ -5101,7 +5151,7 @@ OL.createGlobalQuickTask = function() {
     const status = document.getElementById('quick-task-status')?.value || 'Pending Sphynx Action';
     // Client tasks have no due date of their own.
     const dueDate = OL.computeIsClientTask(assignee) ? '' : (document.getElementById('quick-task-duedate')?.value || '');
-    const requestId = document.getElementById('quick-task-request')?.value || '';
+    const requestId = (document.getElementById('quick-task-request')?.value || '').replace(/^__new__$/, '');
 
     if (!title) {
         alert("Please provide a task title.");
