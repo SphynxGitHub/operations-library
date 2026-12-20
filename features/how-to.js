@@ -46,6 +46,12 @@ export function openGuideStatusMenu(event, htId) {
     if (window.lucide) window.lucide.createIcons();
 }
 // The label inside a status dot (the dot and the name), so it can be redrawn in place.
+// The folder tag, same look as the folder tag on a resource: the category, then the sub-category.
+const guideFolderTag = (ht) => {
+    const cat = String(ht.category || '').trim(), sub = String(ht.subCategory || '').trim();
+    if (!cat && !sub) return '';
+    return `<span title="Category${sub ? ' / sub-category' : ''}" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--text-muted);white-space:nowrap;line-height:1.4;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;"><i data-lucide="folder" style="width:11px;height:11px;"></i>${esc([cat, sub].filter(Boolean).join(' / '))}</span>`;
+};
 const guideStatusInner = (ht) => { const st = guideStatus(ht), c = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)'; return `<span style="width:7px;height:7px;border-radius:50%;background:${c};"></span>${esc(st || 'No status')}`; };
 function repaintGuideStatus(ht) {
     document.querySelectorAll('[data-guide-status]').forEach((el) => { if (el.getAttribute('data-guide-status') === String(ht.id)) el.innerHTML = guideStatusInner(ht); });
@@ -379,6 +385,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                     <i data-lucide="book-open" style="width:13px;height:13px;color:var(--accent);flex-shrink:0;" title="How-to guide"></i>
                     <span class="pill tiny ${isLocal ? 'soft' : 'vault'}" style="font-size:8px;">${isLocal ? 'LOCAL' : 'MASTER'}</span>
+                    ${guideFolderTag(ht)}
                     ${showStatus ? guideScopePill(ht) : ''}
                     ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:8px;">ARCHIVED</span>' : ''}
                 </div>
@@ -625,6 +632,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
             </div>
             <div class="card-badges" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
                 ${ht.isArchived ? '<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(239,68,68,0.1);color:#ef4444;border:1px solid rgba(239,68,68,0.3);">Archived</span>' : ''}
+                ${guideFolderTag(ht)}
                 ${!isClientView && isMaster ? guideScopePill(ht) : ''}
             </div>
             ${ht.summary ? `<div style="font-size:10px; color:var(--text-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(ht.summary)}</div>` : ''}
