@@ -21,6 +21,7 @@ import {
     parseClickUpMinutes, parseClickUpDate, parseClickUpAssignees, parseClickUpBillable, applyImportedTime, guessClientFromFileName,
 } from '../core/clickup-import.js';
 import { importFrom, secureEntry } from '../core/secrets.js';
+import { vaultAccessClient } from './credentials.js';
 import { reconcileExternal, logExternalPull, tieExternalToZaps, EXTERNAL_SOURCES } from '../core/external-sync.js';
 import { getOlSettings } from '../core/ol-settings.js';
 import { normalizeJotformLogic, logicFingerprint } from '../core/jotform-logic.js';
@@ -1457,14 +1458,8 @@ export function jotformFormIdsIn(tree, folderIds) {
     folderIds.forEach((id) => visit(String(id)));
     return out;
 }
-const MASTER_PSEUDO_ID = '_master';
 // The Master Vault, shaped like a project so the same importer can fill it. The key comes from the vault's own Apps and Access.
-function vaultClient() {
-    const m = state.master;
-    ['resources', 'datapoints', 'accessRegistry', 'apps'].forEach((k) => { if (!Array.isArray(m[k])) m[k] = []; });
-    return { id: MASTER_PSEUDO_ID, isVault: true, meta: { name: 'Master Vault' },
-        projectData: { accessRegistry: m.accessRegistry, localApps: m.apps, localResources: m.resources, localDatapoints: m.datapoints, integrationSync: {}, integrationLog: [] } };
-}
+const vaultClient = () => vaultAccessClient();
 function jotformFolderChoice(client) {
     const list = client.isVault ? (state.master.olSettings && state.master.olSettings.jotformFolders) : (client.projectData.importFilters && client.projectData.importFilters.jotform && client.projectData.importFilters.jotform.folders);
     return Array.isArray(list) ? list.filter((x) => x && x.id != null) : [];

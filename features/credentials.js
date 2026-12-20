@@ -10,15 +10,21 @@ import { storeSecret, removeSecret, secureEntry, MASTER_ID } from '../core/secre
 // In the Master Vault the access list is the vault's own, not the open project's. This stands in for a project there, so the
 // same code adds, secures and removes keys on the vault; elsewhere it is simply the active project.
 const inVault = () => (window.location.hash || '').includes('vault');
-function ctxClient() {
-    if (!inVault()) return getActiveClient();
+// The vault's access list is kept in the shared settings row (olSettings.accessRegistry), the only place the vault row can hold it.
+export function vaultAccessClient() {
     const m = state.master;
-    if (!Array.isArray(m.accessRegistry)) m.accessRegistry = [];
-    if (!Array.isArray(m.apps)) m.apps = [];
-    if (!Array.isArray(m.sphynxTeam)) m.sphynxTeam = [];
+    if (!m.olSettings || typeof m.olSettings !== 'object') m.olSettings = {};
+    if (!Array.isArray(m.olSettings.accessRegistry)) m.olSettings.accessRegistry = [];
+    ['apps', 'sphynxTeam', 'resources', 'datapoints'].forEach((k) => { if (!Array.isArray(m[k])) m[k] = []; });
     return { id: MASTER_ID, isVault: true, meta: { name: 'Master Vault' }, projectData: {
-        get accessRegistry() { return state.master.accessRegistry; }, set accessRegistry(v) { state.master.accessRegistry = v; },
-        get localApps() { return state.master.apps; }, get teamMembers() { return state.master.sphynxTeam; } } };
+        get accessRegistry() { return state.master.olSettings.accessRegistry; }, set accessRegistry(v) { state.master.olSettings.accessRegistry = v; },
+        get localApps() { return state.master.apps; }, get teamMembers() { return state.master.sphynxTeam; },
+        get localResources() { return state.master.resources; }, get localDatapoints() { return state.master.datapoints; },
+        integrationSync: {}, integrationLog: [] } };
+}
+function ctxClient() { return inVault() ? vaultAccessClient() : getActiveClient(); }
+function needVaultSettings(client) {
+    if (client && client.isVault && !state.masterHasOlSettings) throw new Error('The shared settings column is not available, so the vault cannot keep access entries.');
 }
 
 // The key field. A key is never shown: once stored it is only "stored securely", and it can be
@@ -176,6 +182,7 @@ export function filterAccessSearch(ownerId, type, query) {
 
 export function linkAccess(ownerId, targetId, type) {
     const client = ctxClient();
+    needVaultSettings(client);
     const memberId = type === "member" ? ownerId : targetId;
     const appId = type === "member" ? targetId : ownerId;
 
@@ -208,6 +215,7 @@ function redrawAccess() {
 // Pasting or replacing a key sends it to secure storage. The entry keeps only "stored" and a 4-character hint.
 export async function saveAccessSecret(accessId, value) {
     const client = ctxClient();
+    needVaultSettings(client);
     const entry = registryFor(client).find((a) => a.id === accessId);
     const key = String(value || '').trim();
     if (!entry || !key) return;
@@ -287,7 +295,7 @@ export async function secureAllStoredKeys() {
         if (n) { moved += n; projects++; markClientDirty(id); }
         failed.forEach((m) => failures.push(`${client.meta?.name || id}: ${m}`));
     }
-    const master = await secureClientKeys({ id: MASTER_ID, projectData: state.master });
+    const master = await secureClientKeys(vaultAccessClient());
     moved += master.moved;
     await persist();
     const summary = `Moved ${moved} key${moved === 1 ? '' : 's'} across ${projects} project${projects === 1 ? '' : 's'} to secure storage.` + (failures.length ? ` ${failures.length} could not be moved.` : '');
