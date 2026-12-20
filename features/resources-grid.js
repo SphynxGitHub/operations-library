@@ -1300,7 +1300,7 @@ function _renderResourceGroupsImpl(container, items) {
             ${groups.map((g, gi) => {
                 const gKey = `${mode}|${g.label}`;
                 const saved = readGroupOpen()[gKey];
-                const isOpen = summaryMode ? true : (typeof saved === 'boolean' ? saved : startOpen);
+                const isOpen = (summaryMode || state.libDrill) ? true : (typeof saved === 'boolean' ? saved : startOpen);
                 return `
                 <details id="res-grp-${gi}" class="resource-group res-group" data-group-key="${esc(gKey)}" ${isOpen ? 'open' : ''} style="margin-bottom: 24px; scroll-margin-top: 90px;">
                     <summary onclick="OL.rememberResourceGroup(this)" style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--accent); padding-bottom: 8px; margin-bottom:15px; cursor:pointer; list-style:none;">
@@ -1355,7 +1355,7 @@ function _renderResourceGroupsImpl(container, items) {
                             const sKey = `${mode}|${g.label}|${sub}|${sg.label}`;
                             const savedSub = readGroupOpen()[sKey];
                             return `
-                            <details class="res-group" data-group-key="${esc(sKey)}" ${summaryMode ? 'open' : typeof savedSub === 'boolean' ? (savedSub ? 'open' : '') : 'open'} style="margin:0 0 14px 14px;">
+                            <details class="res-group" data-group-key="${esc(sKey)}" ${(summaryMode || state.libDrill) ? 'open' : typeof savedSub === 'boolean' ? (savedSub ? 'open' : '') : 'open'} style="margin:0 0 14px 14px;">
                                 <summary onclick="OL.rememberResourceGroup(this)" style="display:flex; align-items:center; gap:8px; padding:4px 0 6px; margin-bottom:8px; border-bottom:1px solid var(--line); cursor:pointer; list-style:none;">
                                     <input type="checkbox" data-res-group="${esc(sg.items.map(r => r.id).join(','))}" title="Select every resource in this section"
                                            onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)">
