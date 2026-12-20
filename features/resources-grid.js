@@ -178,7 +178,7 @@ function _renderResourceManagerImpl() {
                     ${sel('lib-subgroup-by', 'Then by', RESOURCE_SUBGROUP_MODES.map(m => `<option value="${m.key}" ${OL.getResourceSubGroupBy() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSubGroupBy(this.value)')}
                     ${sel('lib-versions', 'Same-name versions', `<option value="stack" ${state.libStack === false ? '' : 'selected'}>Stack into one</option><option value="each" ${state.libStack === false ? 'selected' : ''}>Show each</option>`, `OL.setLibToggle('libStack', this.value !== 'each');`)}
                     ${sel('lib-archived', 'Archived', `<option value="hide" ${state.showArchivedResources ? '' : 'selected'}>Hide archived</option><option value="show" ${state.showArchivedResources ? 'selected' : ''}>Show archived</option>`, `state.showArchivedResources = this.value === 'show'; renderResourceManager();`)}
-                    ${sel('lib-layout', 'Layout', `<option value="cards" ${OL.getViewMode('resources') === 'list' ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('resources') === 'list' ? 'selected' : ''}>List</option>`, `OL.setViewMode('resources', this.value); renderResourceManager();`)}
+                    ${sel('lib-layout', 'Layout', `<option value="cards" ${['list', 'summary'].includes(OL.getViewMode('resources')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('resources') === 'list' ? 'selected' : ''}>List</option><option value="summary" ${OL.getViewMode('resources') === 'summary' ? 'selected' : ''}>Folders only (counts)</option>`, `OL.setViewMode('resources', this.value); renderResourceManager();`)}
                     ${sel('lib-sort', 'Sort', RESOURCE_SORTS.map(m => `<option value="${m.key}" ${OL.getResourceSort() === m.key ? 'selected' : ''}>${m.label}</option>`).join(''), 'OL.setResourceSort(this.value)')}
                 </div>
             </div>
@@ -1220,6 +1220,7 @@ function _renderResourceGroupsImpl(container, items) {
     const mode = OL.getResourceGroupBy();
     const groups = buildResourceGroups(standardItems, mode);
     const listMode = OL.getViewMode('resources') === 'list';
+    const summaryMode = OL.getViewMode('resources') === 'summary';   // just the folders and sub-groups, with how many resources each holds
     // Sections start open when the list is short or there is only one; otherwise a long library opens collapsed-by-choice
     // from the "Expand all / Collapse all" buttons, and each section remembers nothing between renders on purpose.
     const startOpen = groups.length <= 1 || standardItems.length <= 24;
@@ -1270,7 +1271,7 @@ function _renderResourceGroupsImpl(container, items) {
             ${groups.map((g, gi) => {
                 const gKey = `${mode}|${g.label}`;
                 const saved = readGroupOpen()[gKey];
-                const isOpen = typeof saved === 'boolean' ? saved : startOpen;
+                const isOpen = summaryMode ? true : (typeof saved === 'boolean' ? saved : startOpen);
                 return `
                 <details id="res-grp-${gi}" class="resource-group res-group" data-group-key="${esc(gKey)}" ${isOpen ? 'open' : ''} style="margin-bottom: 24px; scroll-margin-top: 90px;">
                     <summary onclick="OL.rememberResourceGroup(this)" style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--accent); padding-bottom: 8px; margin-bottom:15px; cursor:pointer; list-style:none;">
@@ -1289,7 +1290,7 @@ function _renderResourceGroupsImpl(container, items) {
                         const parts = sub === 'none' ? [{ label: '', items: g.items }]
                             : sub === 'subgroup' ? splitSubGroups(g.items)
                             : buildResourceGroups(g.items, sub);
-                        const cards = (list) => listMode ? `
+                        const cards = (list) => summaryMode ? '' : listMode ? `
                             <div style="display:flex;flex-direction:column;gap:2px;">
                                 ${OL.collapseVersions(list).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}
                             </div>` : `
@@ -1306,7 +1307,7 @@ function _renderResourceGroupsImpl(container, items) {
                             const sKey = `${mode}|${g.label}|${sub}|${sg.label}`;
                             const savedSub = readGroupOpen()[sKey];
                             return `
-                            <details class="res-group" data-group-key="${esc(sKey)}" ${typeof savedSub === 'boolean' ? (savedSub ? 'open' : '') : 'open'} style="margin:0 0 14px 14px;">
+                            <details class="res-group" data-group-key="${esc(sKey)}" ${summaryMode ? 'open' : typeof savedSub === 'boolean' ? (savedSub ? 'open' : '') : 'open'} style="margin:0 0 14px 14px;">
                                 <summary onclick="OL.rememberResourceGroup(this)" style="display:flex; align-items:center; gap:8px; padding:4px 0 6px; margin-bottom:8px; border-bottom:1px solid var(--line); cursor:pointer; list-style:none;">
                                     <input type="checkbox" data-res-group="${esc(sg.items.map(r => r.id).join(','))}" title="Select every resource in this section"
                                            onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)">
