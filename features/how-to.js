@@ -8,7 +8,10 @@
 
 import { state, esc, getActiveClient, persist } from '../core/data.js';
 import { evaluateCondition, renderConditionEditor } from '../core/field-schema.js';
-import { RESOURCE_STATUSES, RESOURCE_STATUS_COLORS } from '../core/resource-status.js';
+import { RESOURCE_STATUSES as RES_STATUSES, RESOURCE_STATUS_COLORS as RES_STATUS_COLORS } from '../core/resource-status.js';
+// Guides use the resource statuses, except that the finished state is called Final (a guide is written, not built).
+const GUIDE_STATUSES = RES_STATUSES.map((x) => x === 'Built' ? 'Final' : x);
+const GUIDE_STATUS_COLORS = Object.fromEntries(Object.entries(RES_STATUS_COLORS).map(([k, v]) => [k === 'Built' ? 'Final' : k, v]));
 
 // ---- search ------------------------------------------------------------------------------------------------------------
 // Kept while the person moves around the app; matches every word typed against the name, summary, category and the text inside
@@ -26,12 +29,12 @@ function guideHaystack(ht) {
 }
 let howToFavsOnly = false;
 let howToVisibility = '';   // Master Vault only: '' (all) or who can see the guide (internal | clients | partners | both). The Internal Only button sets it to 'internal'.
-let howToStatusFilter = '';  // Master Vault only: '' (all), one of RESOURCE_STATUSES, or 'none' (no status set)
+let howToStatusFilter = '';  // Master Vault only: '' (all), one of GUIDE_STATUSES, or 'none' (no status set)
 // A master guide's own status uses the same four as project resources (Pending, In Process, Built, In Review). Not set until someone picks one.
-const guideStatus = (ht) => (RESOURCE_STATUSES.includes(ht && ht.status) ? ht.status : '');
+const guideStatus = (ht) => { const v = ht && ht.status === 'Built' ? 'Final' : (ht && ht.status); return GUIDE_STATUSES.includes(v) ? v : ''; };   // guides saved as Built read as Final
 // Clickable on a card or row (Master Vault): opens the same status menu as a resource's status pill.
 const statusPill = (ht) => {
-    const st = guideStatus(ht), color = st ? RESOURCE_STATUS_COLORS[st] : 'var(--text-muted)';
+    const st = guideStatus(ht), color = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
     return `<span class="pill tiny" title="Click to change status" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')" style="background:${st ? color + '22' : 'transparent'}; color:${color}; border:1px solid ${st ? color + '44' : 'var(--line)'}; font-size:8px; font-weight:bold; padding:2px 6px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:${color};"></span>${esc(st || 'No status')}</span>`;
 };
 export function openGuideStatusMenu(event, htId) {
@@ -39,11 +42,11 @@ export function openGuideStatusMenu(event, htId) {
     if (!ht) throw new Error(`Guide ${htId} not found.`);
     const cur = guideStatus(ht), popover = OL.createPopoverContainer(event);
     const btn = (value, label, color) => `<button class="btn tiny soft" style="display:flex; align-items:center; gap:8px; width:100%; text-align:left; justify-content:flex-start; padding:6px 8px; ${cur === value ? 'border:1px solid var(--accent); background:rgba(var(--accent-rgb),0.1);' : ''}" onclick="OL.setGuideStatus('${esc(htId)}', '${esc(value)}'); OL.closePopoverDropdown();"><span style="width:8px; height:8px; border-radius:50%; background:${color}; flex-shrink:0;"></span><span style="flex:1;">${esc(label)}</span>${cur === value ? '<i data-lucide="check" style="width:12px;height:12px;color:var(--accent);"></i>' : ''}</button>`;
-    popover.innerHTML = `<div class="tiny bold uppercase muted" style="margin-bottom:6px; padding:2px 4px;">Update Status</div><div style="display:grid; gap:4px; max-height:260px; overflow-y:auto;">${btn('', 'No status', 'var(--text-muted)')}${RESOURCE_STATUSES.map((n) => btn(n, n, RESOURCE_STATUS_COLORS[n])).join('')}</div>`;
+    popover.innerHTML = `<div class="tiny bold uppercase muted" style="margin-bottom:6px; padding:2px 4px;">Update Status</div><div style="display:grid; gap:4px; max-height:260px; overflow-y:auto;">${btn('', 'No status', 'var(--text-muted)')}${GUIDE_STATUSES.map((n) => btn(n, n, GUIDE_STATUS_COLORS[n])).join('')}</div>`;
     if (window.lucide) window.lucide.createIcons();
 }
 export function setGuideStatus(htId, value) {
-    if (value && !RESOURCE_STATUSES.includes(value)) throw new Error(`Unknown status: ${value}`);
+    if (value && !GUIDE_STATUSES.includes(value)) throw new Error(`Unknown status: ${value}`);
     handleHowToSave(htId, 'status', value);
     rerunHowToSearch();
 }
@@ -116,7 +119,7 @@ export function setHowToFilter(key, value) {
         howToVisibility = String(value || '');
     }
     else if (key === 'status') {
-        if (value && value !== 'none' && !RESOURCE_STATUSES.includes(value)) throw new Error(`Unknown guide status: ${value}`);
+        if (value && value !== 'none' && !GUIDE_STATUSES.includes(value)) throw new Error(`Unknown guide status: ${value}`);
         howToStatusFilter = String(value || '');
     }
     else if (key === 'archived') howToShowArchived = value === 'show';
@@ -268,7 +271,7 @@ export function renderHowToLibrary() {
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                     ${sel('howto-filter-category', 'Category', `<option value="">All categories</option>${categories.map(c => `<option value="${esc(c)}" ${howToCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}`, "OL.setHowToFilter('category', this.value)")}
                     ${isVaultView ? sel('howto-filter-visibility', 'Visibility', `<option value="">All visibility</option>${Object.keys(GUIDE_AUDIENCES).map(k => `<option value="${k}" ${howToVisibility === k ? 'selected' : ''}>${GUIDE_AUDIENCES[k].label}</option>`).join('')}`, "OL.setHowToFilter('visibility', this.value)") : ''}
-                    ${isVaultView ? sel('howto-filter-status', 'Status', `<option value="">All statuses</option>${RESOURCE_STATUSES.map(k => `<option value="${k}" ${howToStatusFilter === k ? 'selected' : ''}>${k}</option>`).join('')}<option value="none" ${howToStatusFilter === 'none' ? 'selected' : ''}>No status set</option>`, "OL.setHowToFilter('status', this.value)") : ''}
+                    ${isVaultView ? sel('howto-filter-status', 'Status', `<option value="">All statuses</option>${GUIDE_STATUSES.map(k => `<option value="${k}" ${howToStatusFilter === k ? 'selected' : ''}>${k}</option>`).join('')}<option value="none" ${howToStatusFilter === 'none' ? 'selected' : ''}>No status set</option>`, "OL.setHowToFilter('status', this.value)") : ''}
                     ${isVaultView ? '' : sel('howto-filter-source', 'Source', `<option value="">Master and local</option><option value="master" ${howToSource === 'master' ? 'selected' : ''}>Master guides</option><option value="local" ${howToSource === 'local' ? 'selected' : ''}>Local guides</option>`, "OL.setHowToFilter('source', this.value)")}
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -312,7 +315,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     }, {});
 
     const visibilityOrder = Object.values(GUIDE_AUDIENCES).map((a) => a.label);
-    const statusOrder = [...RESOURCE_STATUSES, 'No status'];
+    const statusOrder = [...GUIDE_STATUSES, 'No status'];
     const sortedCats = Object.keys(grouped).sort((a, b) => {
         if (howToGroup === 'visibility' && isVaultView) return visibilityOrder.indexOf(a) - visibilityOrder.indexOf(b);
         if (howToGroup === 'status' && isVaultView) return statusOrder.indexOf(a) - statusOrder.indexOf(b);
@@ -326,7 +329,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     // Same markup and sizes as a resource list row: title (11px) and sub-title (10px) on the first row with the status
     // dot at its right, the tags on the row below, and the favorite / archive / delete buttons showing on hover.
     const guideStatusDot = (ht) => {
-        const st = guideStatus(ht), c = st ? RESOURCE_STATUS_COLORS[st] : 'var(--text-muted)';
+        const st = guideStatus(ht), c = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
         return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status"
             onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')"><span style="width:7px;height:7px;border-radius:50%;background:${c};"></span>${esc(st || 'No status')}</span>`;
     };
@@ -575,7 +578,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
     const isMaster = !isLocal;
     const canDelete = isAdmin || isLocal;
     const isShared = client?.sharedMasterIds?.includes(ht.id);
-    const st = guideStatus(ht), stColor = st ? RESOURCE_STATUS_COLORS[st] : 'var(--text-muted)';
+    const st = guideStatus(ht), stColor = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
     // Same build as a resource card: title on its own row, tags under it, a footer row with the status dot, and the
     // favorite / duplicate / archive / delete buttons in a small menu at the top right that shows on hover.
     return `
@@ -677,7 +680,7 @@ export function openGuideEditor(htId, draftObj = null) {
                 ${!isLocal && !String(ht.id).startsWith('draft') && (isAdmin || state.adminMode === true || state.teamMemberMode === true)
                     ? `<select class="fvi-input" title="Guide status" style="width:auto; padding:4px 8px; font-size:11px;" onchange="OL.handleHowToSave('${ht.id}', 'status', this.value)">
                            <option value="" ${guideStatus(ht) ? '' : 'selected'}>No status</option>
-                           ${RESOURCE_STATUSES.map((st) => `<option value="${st}" ${guideStatus(ht) === st ? 'selected' : ''}>${st}</option>`).join('')}
+                           ${GUIDE_STATUSES.map((st) => `<option value="${st}" ${guideStatus(ht) === st ? 'selected' : ''}>${st}</option>`).join('')}
                        </select>` + guideScopePill(ht) : ''}
 
                 ${canEdit && !String(ht.id).startsWith('draft') ? `
