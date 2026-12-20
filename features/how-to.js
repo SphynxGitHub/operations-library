@@ -874,7 +874,7 @@ export function openGuideEditor(htId, draftObj = null) {
                         </div>
                         <div id="ge-category-wrap">${guideCategorySelectHtml(ht.category || 'General', canEdit)}</div>
                         <input type="text" id="ge-subcategory" class="fvi-input" list="ge-subcategory-list" style="width:100%;box-sizing:border-box;margin-top:6px;" placeholder="Sub-category (optional)" value="${esc(ht.subCategory || '')}" ${canEdit ? '' : 'disabled'} onchange="OL._geSaveField('subCategory', this.value.trim())">
-                        <datalist id="ge-subcategory-list">${[...new Set([...(state.master.howToLibrary || []), ...((getActiveClient()?.projectData?.localHowTo) || [])].map((g) => String(g.subCategory || '').trim()).filter(Boolean))].sort().map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+                        <datalist id="ge-subcategory-list">${[...new Set(guidesInScope().map((g) => String(g.subCategory || '').trim()).filter(Boolean))].sort().map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>
                     </div>
 
                     <!-- Related Apps -->
@@ -951,9 +951,16 @@ export function _geToggleBlockMenu() {
 
 // ── SAVE FIELD ─────────────────────────────────────
 // ── CATEGORY PICKER (a dropdown of the categories already in use, plus "Add new category") ──────────────
-function guideCategoryChoices(current) {
+// The guides whose categories can be offered: in the Vault all of them; in a client project only that project's own guides
+// and the master guides actually imported into it, so a master category does not show up until one of its guides is.
+function guidesInScope() {
     const client = getActiveClient();
-    const all = [...(state.master.howToLibrary || []), ...((client?.projectData?.localHowTo) || [])].map(guideCategory);
+    const master = state.master.howToLibrary || [];
+    const inVault = window.location.hash.startsWith('#/vault') || !client;
+    return inVault ? master : [...master.filter((ht) => isGuideVisibleInProject(ht, client)), ...((client.projectData && client.projectData.localHowTo) || [])];
+}
+function guideCategoryChoices(current) {
+    const all = guidesInScope().map(guideCategory);
     const seen = new Map();
     ['General', ...all, current].filter(Boolean).forEach((c) => { const k = String(c).trim().toLowerCase(); if (k && !seen.has(k)) seen.set(k, String(c).trim()); });
     return [...seen.values()].sort((a, b) => a === 'General' ? -1 : b === 'General' ? 1 : a.localeCompare(b));
