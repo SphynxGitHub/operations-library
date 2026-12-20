@@ -16,6 +16,7 @@ import * as OLWorkflows from './features/flow-visualizer/workflows.js';
 import * as OLTeam from './features/team.js';
 import './features/offboarding.js';
 import './features/how-to-favorites.js';
+import './features/request-forms.js';
 import './features/client-home.js';
 import './features/type-migrate.js';
 import './features/referrals.js';

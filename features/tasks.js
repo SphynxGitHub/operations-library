@@ -228,6 +228,7 @@ export function renderClientTaskManager() {
         </div>
 
         <!-- RECENTLY CLOSED + PENDING CLIENT REVIEW (pinned, so a late change does not mean flipping to Closed) -->
+        ${typeof OL.requestFormsPanelHtml === 'function' ? OL.requestFormsPanelHtml(client) : ''}
         <div id="client-review-panel">${OL.clientTaskFilterState.status === 'Open' && typeof OL.clientReviewPanelHtml === 'function' ? OL.clientReviewPanelHtml(client) : ''}</div>
 
         <div class="card" style="padding: 20px;">
