@@ -98,7 +98,23 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
   const base = jotformApiBase(region);
   // The Labels endpoints answer "User is not logged in" to a key in the address; they want it as the APIKEY header.
   const hdr = { APIKEY: key };
-  const first = await getJson(f, `${base}/user/labels`, hdr, key);
+  // Jotform's Labels calls have answered "User is not logged in" to some key placements, so each call tries the header, then the
+  // address, then both, and the error says which call failed and what each try was answered.
+  const call = async (path: string): Promise<any> => {
+    const sep = path.includes("?") ? "&" : "?";
+    const tries: Array<[string, string, Record<string, string>]> = [
+      ["header", `${base}${path}`, hdr],
+      ["address", `${base}${path}${sep}apiKey=${encodeURIComponent(key)}`, {}],
+      ["both", `${base}${path}${sep}apiKey=${encodeURIComponent(key)}`, hdr],
+    ];
+    const notes: string[] = [];
+    for (const [how, url, h] of tries) {
+      try { return await getJson(f, url, h, key); }
+      catch (e: any) { notes.push(`${how}: ${String(e?.message || e).slice(0, 120)}`); }
+    }
+    throw new UpstreamError(502, `Jotform refused ${path.split("?")[0]} (${base.replace("https://", "")}). ${notes.join(" | ")}`);
+  };
+  const first = await call(`/user/labels`);
   const content = first?.content;
   const asList = (c: any): any[] => {
     if (Array.isArray(c)) return c;
@@ -117,7 +133,7 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
     if (hasResources(l)) { out.push(l); continue; }
     const resources: any[] = [];
     for (let offset = 0; offset < 2000; offset += 100) {
-      const page = await getJson(f, `${base}/label/${encodeURIComponent(String(l.id))}/resources?offset=${offset}&limit=100`, hdr, key);
+      const page = await call(`/label/${encodeURIComponent(String(l.id))}/resources?offset=${offset}&limit=100`);
       const c = page?.content;
       const list: any[] = Array.isArray(c) ? c : (Array.isArray(c?.resources) ? c.resources : (Array.isArray(c?.items) ? c.items : []));
       resources.push(...list);
