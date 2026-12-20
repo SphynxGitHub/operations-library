@@ -29,7 +29,24 @@ let howToVisibility = '';   // Master Vault only: '' (all) or who can see the gu
 let howToStatusFilter = '';  // Master Vault only: '' (all), one of RESOURCE_STATUSES, or 'none' (no status set)
 // A master guide's own status uses the same four as project resources (Pending, In Process, Built, In Review). Not set until someone picks one.
 const guideStatus = (ht) => (RESOURCE_STATUSES.includes(ht && ht.status) ? ht.status : '');
-const statusPill = (ht) => { const st = guideStatus(ht); return st ? `<span class="pill tiny soft" title="Guide status" style="font-size:8px; display:inline-flex; align-items:center; gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:${RESOURCE_STATUS_COLORS[st]};"></span>${esc(st)}</span>` : ''; };
+// Clickable on a card or row (Master Vault): opens the same status menu as a resource's status pill.
+const statusPill = (ht) => {
+    const st = guideStatus(ht), color = st ? RESOURCE_STATUS_COLORS[st] : 'var(--text-muted)';
+    return `<span class="pill tiny" title="Click to change status" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')" style="background:${st ? color + '22' : 'transparent'}; color:${color}; border:1px solid ${st ? color + '44' : 'var(--line)'}; font-size:8px; font-weight:bold; padding:2px 6px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:${color};"></span>${esc(st || 'No status')}</span>`;
+};
+export function openGuideStatusMenu(event, htId) {
+    const ht = (state.master.howToLibrary || []).find((h) => String(h.id) === String(htId));
+    if (!ht) throw new Error(`Guide ${htId} not found.`);
+    const cur = guideStatus(ht), popover = OL.createPopoverContainer(event);
+    const btn = (value, label, color) => `<button class="btn tiny soft" style="display:flex; align-items:center; gap:8px; width:100%; text-align:left; justify-content:flex-start; padding:6px 8px; ${cur === value ? 'border:1px solid var(--accent); background:rgba(var(--accent-rgb),0.1);' : ''}" onclick="OL.setGuideStatus('${esc(htId)}', '${esc(value)}'); OL.closePopoverDropdown();"><span style="width:8px; height:8px; border-radius:50%; background:${color}; flex-shrink:0;"></span><span style="flex:1;">${esc(label)}</span>${cur === value ? '<i data-lucide="check" style="width:12px;height:12px;color:var(--accent);"></i>' : ''}</button>`;
+    popover.innerHTML = `<div class="tiny bold uppercase muted" style="margin-bottom:6px; padding:2px 4px;">Update Status</div><div style="display:grid; gap:4px; max-height:260px; overflow-y:auto;">${btn('', 'No status', 'var(--text-muted)')}${RESOURCE_STATUSES.map((n) => btn(n, n, RESOURCE_STATUS_COLORS[n])).join('')}</div>`;
+    if (window.lucide) window.lucide.createIcons();
+}
+export function setGuideStatus(htId, value) {
+    if (value && !RESOURCE_STATUSES.includes(value)) throw new Error(`Unknown status: ${value}`);
+    handleHowToSave(htId, 'status', value);
+    rerunHowToSearch();
+}
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
 let howToCategory = '', howToSource = '', howToGroup = 'category', howToPanel = '';
 let howToShowArchived = false;   // archived guides are hidden from the library unless this is on
@@ -2778,7 +2795,7 @@ export function toggleSOPToResource(sopId, resId) {
 // ---- bridge: keep OL.*/window.* calls working until callers import directly ----
 window.OL = window.OL || {};
 Object.assign(window.OL, {
-    searchHowTo, setHowToFavsOnly, setHowToInternalOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, setHowToThen, howToTreeSelect, howToOutlineToggle, howToOutlineRow, howToOutlineAll, howToDotsPaint, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
+    searchHowTo, setHowToFavsOnly, setHowToInternalOnly, howToTogglePanel, setHowToFilter, clearHowToFilters, setHowToLayout, setHowToGroup, setHowToThen, openGuideStatusMenu, setGuideStatus, howToTreeSelect, howToOutlineToggle, howToOutlineRow, howToOutlineAll, howToDotsPaint, guidesForClient, filterResourceSOPLinker, toggleSOPToResource,
     openGuideEditor, closeGuideEditor, getProjectsSharingSOP, openLocalHowToEditor,
     openHowToEditorModal, promoteLocalSOPToMaster, toggleHTApp, filterHTAppSearch,
     parseVideoEmbed, toggleHTResource, filterHTResourceSearch, toggleSOPSharing,
