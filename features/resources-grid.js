@@ -1259,6 +1259,8 @@ function _renderResourceGroupsImpl(container, items) {
         return (parts.length === 1 && !parts[0].label) ? [] : parts.map((x) => ({ ...x, label: x.label || 'No sub-group' }));
     };
     const ls = (k) => state[k] || (state[k] = {});
+    // In the tree and the outline you pick a folder to see what is in it, so nothing is folded inside its parent form here
+    const flat = (items) => { const t = state.libTuck; state.libTuck = false; try { return OL.collapseVersions(items); } finally { state.libTuck = t; } };
     const icn = (n, sz = 14, st = '') => `<i data-lucide="${n}" style="width:${sz}px;height:${sz}px;flex-shrink:0;${st}"></i>`;
     const selIds = (items) => esc(items.map((r) => r.id).join(','));
     const tick = (items) => `<input type="checkbox" data-res-group="${selIds(items)}" title="Select every resource here" onclick="event.stopPropagation()" onchange="OL.toggleResourceGroupSelect(this.getAttribute('data-res-group'), this.checked)" style="margin:0;flex-shrink:0;">`;
@@ -1281,7 +1283,7 @@ function _renderResourceGroupsImpl(container, items) {
             const node = found ? (cur.s ? found.parts.find((q) => q.label === cur.s) : found.g) : null;
             const items = node ? node.items : standardItems;
             const crumb = ['All resources', cur.g, cur.s].filter(Boolean);
-            const list = OL.collapseVersions(items);
+            const list = flat(items);
             treeHtml = `<div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:24px;">
                 <div style="width:270px;flex-shrink:0;position:sticky;top:90px;max-height:calc(100vh - 120px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;background:var(--panel-soft);">${rows.join('')}</div>
                 <div style="flex:1;min-width:0;">
@@ -1291,7 +1293,7 @@ function _renderResourceGroupsImpl(container, items) {
         } else {
             const open = ls('libOutlineOpen');
             const orow = (key, label, n, depth, lead, items, bold) => `<div onclick="OL.outlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;${bold ? 'font-weight:600;' : ''}">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${tick(items)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span></div>`;
-            const resRows = (items, depth) => `<div style="padding-left:${depth * 24}px;display:flex;flex-direction:column;gap:2px;padding-top:4px;padding-bottom:6px;">${OL.collapseVersions(items).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>`;
+            const resRows = (items, depth) => `<div style="padding-left:${depth * 24}px;display:flex;flex-direction:column;gap:2px;padding-top:4px;padding-bottom:6px;">${flat(items).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>`;
             outlineHtml = `<div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${plan.map(({ g, parts }) => {
                 const gk = `g|${g.label}`;
                 let out = orow(gk, g.label, g.items.length, 0, icn(g.icon || 'folder', 14, 'color:var(--accent);'), g.items, true);
