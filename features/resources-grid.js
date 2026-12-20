@@ -146,6 +146,21 @@ function _renderResourceManagerImpl() {
             <div id="lib-filters-panel" style="display:${open === 'filters' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                     ${sel('lib-filter-type', 'Type', `<option value="">All Types</option>${types.map(t => `<option value="${esc(t)}">${esc(t)} (${typeCount[t]})</option>`).join('')}`)}
+                    ${(() => {
+                        // folders with their sub-groups, each with how many resources it holds
+                        const tree = new Map(); let none = 0;
+                        source.forEach((r) => {
+                            if (!r || (!state.showArchivedResources && r.isArchived)) return;
+                            const f = String(r.folder || '').trim(), g = String(r.subGroup || '').trim();
+                            if (!f) { none++; return; }
+                            if (!tree.has(f)) tree.set(f, { n: 0, subs: new Map() });
+                            const node = tree.get(f); node.n++;
+                            if (g) node.subs.set(g, (node.subs.get(g) || 0) + 1);
+                        });
+                        const byName = (a, b) => String(a).localeCompare(String(b));
+                        const opts = [...tree.keys()].sort(byName).map((f) => `<option value="${esc(f)}">${esc(f)} (${tree.get(f).n})</option>${[...tree.get(f).subs.keys()].sort(byName).map((g) => `<option value="${esc(f)}||${esc(g)}">${esc(f)} / ${esc(g)} (${tree.get(f).subs.get(g)})</option>`).join('')}`).join('');
+                        return sel('lib-filter-folder', 'Folder / sub-group', `<option value="">All folders</option>${opts}${none ? `<option value="__none__">No folder (${none})</option>` : ''}`);
+                    })()}
                     ${sel('lib-filter-app', 'App', `<option value="">All Apps</option>${apps.map(a => `<option value="${a}">${a}</option>`).join('')}`)}
                     ${sel('lib-filter-assignee', 'Owner', `<option value="">All Owners</option>${team.map(m => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('')}`)}
                     ${sel('lib-filter-updated', 'Updated', `<option value="">Any time</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="older90">Older than 90 days</option><option value="none">No edit date yet</option>`)}
@@ -236,6 +251,7 @@ function _syncResourceLibraryFiltersImpl() {
     const logicF = document.getElementById('lib-filter-logic')?.value || "";
     const scopeStatusF = document.getElementById('lib-filter-scoping-status')?.value || "";
     const partyF = document.getElementById('lib-filter-party')?.value || "";
+    const folderF = document.getElementById('lib-filter-folder')?.value || "";
     const updatedF = document.getElementById('lib-filter-updated')?.value || "";
     const sinceRaw = document.getElementById('lib-filter-updated-since')?.value || "";
     const sinceMs = sinceRaw ? new Date(`${sinceRaw}T00:00:00`).getTime() : 0;
@@ -254,6 +270,13 @@ function _syncResourceLibraryFiltersImpl() {
 
         const matchesQuery = !query || res.name.toLowerCase().includes(query) || (res.description || "").toLowerCase().includes(query);
         const matchesType = !typeF || res.type === typeF;
+        const matchesFolder = (() => {
+            if (!folderF) return true;
+            const f = String(res.folder || '').trim();
+            if (folderF === '__none__') return !f;
+            const [wantF, wantG] = folderF.split('||');
+            return f === wantF && (!wantG || String(res.subGroup || '').trim() === wantG);
+        })();
         const matchesApp = !appF || res.appName === appF || (res.steps || []).some(s => s.appName === appF);
         const matchesDataTag = !dataTagF || (res.steps || []).some(s => (s.datapoints || []).some(d => String(d.id) === String(dataTagF)));
         
@@ -284,7 +307,7 @@ function _syncResourceLibraryFiltersImpl() {
         else if (updatedF) matchesUpdated = age !== null && age <= Number(updatedF);
         if (sinceMs) matchesUpdated = matchesUpdated && !!upd && upd >= sinceMs;
 
-        return matchesQuery && matchesType && matchesApp && matchesDataTag && matchesAssignee && matchesStatus && matchesLogic && matchesScopeStatus && matchesParty && matchesUpdated;
+        return matchesQuery && matchesType && matchesFolder && matchesApp && matchesDataTag && matchesAssignee && matchesStatus && matchesLogic && matchesScopeStatus && matchesParty && matchesUpdated;
     });
 
     // 🔍 DIAGNOSTIC: if filters have wiped out an otherwise non-empty
@@ -711,7 +734,7 @@ if (!document.getElementById('res-row-style')) {
 }
 
 const LIB_CONTROLS = [
-    ['lib-filter-type', 'Type'], ['lib-filter-app', 'App'], ['lib-filter-assignee', 'Owner'], ['lib-filter-updated', 'Updated'],
+    ['lib-filter-type', 'Type'], ['lib-filter-folder', 'Folder'], ['lib-filter-app', 'App'], ['lib-filter-assignee', 'Owner'], ['lib-filter-updated', 'Updated'],
     ['lib-filter-scoped', 'Scoping'], ['lib-filter-party', 'Party'], ['lib-filter-logic', 'Logic'], ['lib-filter-updated-since', 'Since']
 ];
 const LIB_QUICK_LABELS = { favorites: 'Favorites', notOnMap: 'Not on map', needsReview: 'Needs review', sameName: 'Same name', orphan: 'Nothing uses it', noSteps: 'No steps', synced: 'Synced from app' };
@@ -1396,7 +1419,7 @@ export function clearResourceFilters() {
     // search/type/app/data-tag. Previously assignee/scoped/party/logic were
     // left as-is, so "Clear" didn't actually clear the whole filter set.
     const filterIds = [
-        'lib-filter-input', 'lib-filter-type', 'lib-filter-app', 'lib-filter-data-tag',
+        'lib-filter-input', 'lib-filter-type', 'lib-filter-folder', 'lib-filter-app', 'lib-filter-data-tag',
         'lib-filter-assignee', 'lib-filter-scoped', 'lib-filter-party',
         'lib-filter-logic', 'lib-filter-scoping-status', 'lib-filter-updated', 'lib-filter-updated-since'
     ];
