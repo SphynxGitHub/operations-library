@@ -720,6 +720,9 @@ export function renderRoundGroup(roundName, items, baseRate, showUnits, clientNa
                     <div class="price-sub">Gross $${roundGrossValue.toLocaleString()}${totalRoundSavings > 0 ? ` · -$${totalRoundSavings.toLocaleString()}` : ''}</div>
                 </div>
                 <div class="col-actions">
+                    <button class="btn tiny soft" onclick="OL.openDebrief(${Number(roundNum)})" title="Debrief document for this round: scope, what was completed, change notes, testing checklist, common errors">
+                        <i data-lucide="file-text" style="width:11px;height:11px;"></i>
+                    </button>
                     <button class="btn tiny soft" onclick="OL.openRoundRoleAssignmentsModal('${client.id}', '${sheet.id}', ${Number(roundNum)})" title="Role Assignments & Comp for this round">
                         <i data-lucide="percent" style="width:11px;height:11px;"></i>
                     </button>
