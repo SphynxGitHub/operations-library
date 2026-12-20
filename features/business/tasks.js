@@ -2601,6 +2601,13 @@ OL.syncQuickDueField = function(assigneeId, dueId, wrapId, statusId) {
         const st = document.getElementById(statusId);
         if (st && [...st.options].some((o) => o.value === 'Client Task')) st.value = 'Client Task';
     }
+    // A developer or vendor as the assignee starts as a Developer/Third Party Task.
+    if (statusId) {
+        const clientId = document.getElementById('quick-task-client')?.value || (typeof getActiveClient === 'function' ? getActiveClient()?.id : '') || '';
+        const isThirdParty = (OL.thirdPartyAssignees || []).includes(a) || OL.classifyTask({ assignee: a, clientId }, clientId ? state.clients?.[clientId] : undefined).key === 'thirdparty';
+        const st = document.getElementById(statusId);
+        if (isThirdParty && st && [...st.options].some((o) => o.value === OL.DEV_3P_STATUS)) st.value = OL.DEV_3P_STATUS;
+    }
     const box = (wrapId && document.getElementById(wrapId)) || due;   // hide the label too when there is one
     box.style.display = hide ? 'none' : '';
     if (hide) due.value = '';
