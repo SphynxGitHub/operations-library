@@ -13,6 +13,7 @@
 import { state, esc, uid, getActiveClient, updateAndSync } from '../core/data.js';
 import { requestIdsForTask } from '../core/task-links.js';
 import { runsForItem } from '../core/testing.js';
+import { requestResourceIds } from '../core/request-pricing.js';
 
 const OL = (window.OL = window.OL || {});
 
@@ -40,6 +41,26 @@ function hoursUsed(client, item) {
 const titleOf = (client, item) => (OL.requestItemTitle ? OL.requestItemTitle(client, item) : (item.name || 'Request'));
 const isCompleted = (item) => ['Done', 'Approved'].includes(String(item.status || '')) || (OL.isClosedStatus && OL.isClosedStatus(item.status));
 
+// The apps a round touches: every app named on the resources of its requests (the resource itself, its steps, and Zap step apps).
+export function roundApps(client, items) {
+    const names = new Set(), ids = new Set();
+    const add = (n, id) => { const k = String(n || '').trim().toLowerCase(); if (k) names.add(k); if (id) ids.add(String(id)); };
+    items.forEach((i) => requestResourceIds(i).forEach((rid) => {
+        const res = OL.getResourceById ? OL.getResourceById(rid) : null;
+        if (!res) return;
+        add(res.appName, res.appId);
+        (res.steps || []).forEach((st) => { add(st.appName, st.appId); if (st.zap) add(st.zap.app); });
+    }));
+    // a project app may point at a master app: count both
+    (client.projectData.localApps || []).forEach((a) => { if ((ids.has(String(a.id)) || names.has(String(a.name || '').trim().toLowerCase())) && a.masterRefId) ids.add(String(a.masterRefId)); });
+    return { names, ids };
+}
+export function intelForRound(client, items) {
+    const { names, ids } = roundApps(client, items);
+    return (OL.intelState?.rows || []).filter((r) => ['common_error', 'gotcha'].includes(r.kind)
+        && (Array.isArray(r.apps) ? r.apps : []).some((a) => (a.id && ids.has(String(a.id))) || names.has(String(a.name || '').trim().toLowerCase())));
+}
+
 const debriefOf = (client, round) => {
     const all = client.projectData.debriefs || {};
     const d = all[String(round)] || {};
@@ -60,7 +81,8 @@ OL.openDebrief = async function (round) {
 
 function renderDebriefWindow() {
     const d = OL._debrief, client = state.clients[d.clientId], sheet = sheetOf(client), items = itemsOfRound(sheet, d.round);
-    const intel = (OL.intelState?.rows || []).filter((r) => ['common_error', 'gotcha'].includes(r.kind));
+    const intel = intelForRound(client, items);
+    const appList = [...roundApps(client, items).names].sort().join(', ');
     const chk = (k, label) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" ${d.include[k] ? 'checked' : ''} onchange="OL._debrief.include.${k}=this.checked"> ${label}</label>`;
     OL.showOverlayModal(`
         <div style="padding:24px;width:100%;max-width:none;" onclick="event.stopPropagation()">
@@ -82,10 +104,11 @@ function renderDebriefWindow() {
                 </div>`).join('')}
             </div>
 
-            <div class="bold tiny uppercase muted" style="margin-bottom:6px;">Common errors (from the Intel Library)</div>
+            <div class="bold tiny uppercase muted" style="margin-bottom:6px;">Common errors for the apps in this round (from the Intel Library)</div>
+            <div class="tiny muted" style="margin-bottom:6px;">Apps found: ${esc(appList || 'none. The round\'s resources have no app set.')}</div>
             <div style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px;">
                 ${intel.length ? intel.map((r) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;padding:3px 0;"><input type="checkbox" class="dbf-intel" value="${esc(r.id)}" ${d.intelIds.includes(r.id) ? 'checked' : ''}>
-                    <span><b>${esc(r.title)}</b>${(r.apps || []).length ? ` <span class="tiny muted">${esc(r.apps.map((a) => a.name).join(', '))}</span>` : ''}</span></label>`).join('') : '<div class="tiny muted">The Intel Library has no common errors or gotchas yet. You can add rows by hand below.</div>'}
+                    <span><b>${esc(r.title)}</b>${(r.apps || []).length ? ` <span class="tiny muted">${esc(r.apps.map((a) => a.name).join(', '))}</span>` : ''}</span></label>`).join('') : '<div class="tiny muted">The Intel Library has no common errors or gotchas for these apps yet. You can add rows by hand below.</div>'}
             </div>
             <div id="dbf-errors" style="display:grid;gap:6px;margin-bottom:6px;">${d.errors.map((e, n) => errorRowHtml(e, n)).join('')}</div>
             <button class="btn tiny soft" style="margin-bottom:18px;" onclick="OL.debriefAddError()"><i data-lucide="plus" style="width:11px;height:11px;"></i> Add an error by hand</button>
@@ -194,7 +217,8 @@ export function buildDebriefHtml(client, round, d, notes = {}) {
     }
 
     if (d.include.errors) {
-        const fromIntel = (OL.intelState?.rows || []).filter((r) => d.intelIds.includes(r.id)).map((r) => ({ message: r.title, cause: r.details || '', fix: r.how_to_avoid || '' }));
+        const allowed = new Set(intelForRound(client, items).map((r) => r.id));
+        const fromIntel = (OL.intelState?.rows || []).filter((r) => d.intelIds.includes(r.id) && allowed.has(r.id)).map((r) => ({ message: r.title, cause: r.details || '', fix: r.how_to_avoid || '' }));
         const rows = [...fromIntel, ...d.errors];
         if (rows.length) parts.push(`<div class="${parts.length ? 'pg' : ''}">${head('Troubleshooting')}<h2>Common errors and how to fix them</h2>
             <table><tr><th>Message you may receive</th><th>Likely cause</th><th>Fix</th></tr>
