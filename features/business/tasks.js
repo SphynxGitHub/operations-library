@@ -15,7 +15,10 @@ OL.globalTaskFilterState = {
     assignee: 'All',   
     dateRange: 'All',  
     groupBy: 'client', 
-    subGroupBy: 'none' 
+    subGroupBy: 'none',
+    layout: 'list',        // list | tree | outline
+    treeG: '', treeS: '',  // the group (and sub-group) picked in the Folder tree layout
+    outlineOpen: {}, outlineLvl: {}
 };
 
 // Estimate column width, and the space to its right (timer 26+4+44, billable 34, avatar 56, three 10px gaps, row padding 14).
@@ -804,6 +807,13 @@ OL.renderBusinessTaskManager = function() {
                         <option value="type" ${OL.globalTaskFilterState.subGroupBy === 'type' ? 'selected' : ''}>Task Type</option>
                         <option value="resource" ${OL.globalTaskFilterState.subGroupBy === 'resource' ? 'selected' : ''}>Related Resource</option>
                     </select>
+
+                    <span class="tiny muted bold uppercase">Layout:</span>
+                    <select class="modal-input tiny" style="width: auto;" onchange="OL.setGlobalTaskFilter('layout', this.value)">
+                        <option value="list" ${OL.globalTaskFilterState.layout === 'list' ? 'selected' : ''}>Grouped list</option>
+                        <option value="tree" ${OL.globalTaskFilterState.layout === 'tree' ? 'selected' : ''}>Folder tree + results</option>
+                        <option value="outline" ${OL.globalTaskFilterState.layout === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>
+                    </select>
                 </div>
             </div>
 
@@ -923,8 +933,69 @@ OL.setGlobalTaskFilter = function(key, val) {
     OL.renderBusinessTaskManager();
 };
 
+// ---- Folder tree and Outline layouts for the Task Manager ------------------------------------------------------------------
+OL.taskTreeSelect = function(gE, sE) { const f = OL.globalTaskFilterState; f.treeG = decodeURIComponent(gE); f.treeS = decodeURIComponent(sE || ''); OL.renderBusinessTaskManager(); };
+OL.taskOutlineToggle = function(kE) { const o = OL.globalTaskFilterState.outlineOpen, k = decodeURIComponent(kE); o[k] = !o[k]; OL.renderBusinessTaskManager(); };
+OL.taskOutlineRow = function(kE, n, subsStr) {
+    const f = OL.globalTaskFilterState; n = Number(n); const k = decodeURIComponent(kE), subs = String(subsStr || '').split('§§').filter(Boolean);
+    f.outlineOpen[k] = n >= 2; f.outlineLvl[k] = n;
+    if (n >= 3) subs.forEach((x) => { f.outlineOpen[x] = true; });
+    OL.renderBusinessTaskManager();
+};
+OL.taskOutlineAll = function(n) {
+    const f = OL.globalTaskFilterState, K = OL._taskOutlineKeys || { groups: [], subs: [] }; n = Number(n);
+    K.groups.forEach((k) => { f.outlineOpen[k] = n >= 2; f.outlineLvl[k] = n; }); K.subs.forEach((k) => { f.outlineOpen[k] = n >= 3; });
+    OL.renderBusinessTaskManager();
+};
+OL.taskDotsPaint = function(box, n) {
+    n = Number(n); [...box.children].forEach((w, i) => { const d = w.firstElementChild; d.style.background = i < n ? 'var(--text-muted)' : 'transparent'; d.style.opacity = i < n ? '.7' : '.45'; });
+};
+OL.renderTaskTreeOutline = function(plan, layout, todayStr) {
+    const f = OL.globalTaskFilterState, enc = encodeURIComponent;
+    if (!plan.length) return '<div class="muted tiny" style="padding:20px;">No tasks match.</div>';
+    const icn = (n, sz = 14) => `<i data-lucide="${n}" style="width:${sz}px;height:${sz}px;flex-shrink:0;"></i>`;
+    const rowsOf = (tasks) => OL.sortTasksMentionsFirst(OL.sortTasksWithSubtasksNested(tasks)).map((t) => OL.renderTaskRowWithMentions(t, todayStr)).join('');
+    const total = plan.reduce((n, g) => n + g.tasks.length, 0);
+    if (layout === 'tree') {
+        const g = plan.find((x) => x.key === f.treeG), s = g ? g.subs.find((q) => q.title === f.treeS) : null;
+        const row = (label, n, depth, on, click, lead) => `<div onclick="${click}" class="is-clickable" style="display:flex;align-items:center;gap:6px;padding:6px 8px 6px ${8 + depth * 16}px;border-radius:8px;font-size:12px;${on ? 'background:rgba(var(--accent-rgb),0.12);color:var(--accent);font-weight:600;' : ''}">${lead}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span></div>`;
+        const rows = [row('All tasks', total, 0, !g, "OL.taskTreeSelect('','')", icn('layers', 13))];
+        plan.forEach((x) => {
+            rows.push(row(x.title, x.tasks.length, 0, g === x && !s, `OL.taskTreeSelect('${enc(x.key)}','')`, icn('folder', 13)));
+            if (g === x) x.subs.forEach((q) => rows.push(row(q.title, q.tasks.length, 1, s === q, `OL.taskTreeSelect('${enc(x.key)}','${enc(q.title)}')`, icn('folder', 13))));
+        });
+        const tasks = s ? s.tasks : (g ? g.tasks : plan.flatMap((x) => x.tasks));
+        const crumb = ['All tasks', g && g.title, s && s.title].filter(Boolean);
+        return `<div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:24px;">
+            <div style="width:270px;flex-shrink:0;position:sticky;top:90px;max-height:calc(100vh - 120px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;background:var(--panel-soft);">${rows.join('')}</div>
+            <div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">${OL.renderGroupSelectCheckbox(tasks)}<span class="tiny muted">${crumb.map((c, i) => i === crumb.length - 1 ? `<b style="color:var(--text);">${esc(c)}</b>` : esc(c)).join(' / ')} &middot; ${tasks.length} task${tasks.length === 1 ? '' : 's'}</span></div>
+            <div style="display:grid;gap:8px;">${rowsOf(tasks)}</div>${OL.taskGroupTotalHtml(tasks)}</div></div>`;
+    }
+    const open = f.outlineOpen, K = { groups: plan.map((x) => 'g|' + x.key), subs: plan.flatMap((x) => x.subs.map((q) => `s|${x.key}|${q.title}`)) };
+    OL._taskOutlineKeys = K;
+    const anyOpen = K.groups.some((k) => open[k]), allG = K.groups.length && K.groups.every((k) => open[k]);
+    const level = !anyOpen ? 1 : (allG ? (K.subs.every((k) => open[k]) ? 3 : (K.subs.some((k) => open[k]) ? 0 : 2)) : 0);
+    const dots = (max, val, call, label) => `<span data-val="${val}" onclick="event.stopPropagation()" onmouseleave="OL.taskDotsPaint(this, this.dataset.val)" role="group" aria-label="${esc(label)}" style="display:inline-flex;align-items:center;">${Array.from({ length: max }, (_, i) => `<span role="button" tabindex="0" aria-label="${esc(label)} ${i + 1}" onmouseenter="OL.taskDotsPaint(this.parentNode, ${i + 1})" onclick="${call(i + 1)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call(i + 1)}}" style="width:16px;height:22px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"><span style="width:7px;height:7px;border-radius:50%;pointer-events:none;border:1px solid var(--text-muted);background:${i < val ? 'var(--text-muted)' : 'transparent'};opacity:${i < val ? .7 : .45};"></span></span>`).join('')}</span>`;
+    const orow = (key, label, n, depth, lead, slider) => `<div onclick="OL.taskOutlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span>${slider}<span class="tiny muted" style="min-width:28px;text-align:right;">${n}</span></div>`;
+    const body = plan.map((x) => {
+        const gk = 'g|' + x.key, subKeys = x.subs.map((q) => `s|${x.key}|${q.title}`);
+        let out = orow(gk, x.title, x.tasks.length, 0, icn('folder', 14), dots(3, !open[gk] ? 1 : Math.max(2, f.outlineLvl[gk] || 2), (n) => `OL.taskOutlineRow('${enc(gk)}', ${n}, '${esc(subKeys.join('§§')).replace(/'/g, '&#39;')}')`, `Expand ${x.title}`));
+        if (open[gk]) {
+            if (!x.subs.length) out += `<div style="padding:8px 12px 12px 36px;display:grid;gap:8px;">${rowsOf(x.tasks)}</div>`;
+            else x.subs.forEach((q) => {
+                const qk = `s|${x.key}|${q.title}`;
+                out += orow(qk, q.title, q.tasks.length, 1, icn('folder', 13), dots(2, open[qk] ? 2 : 1, (n) => `OL.taskOutlineRow('${enc(qk)}', ${n}, '')`, `Expand ${q.title}`));
+                if (open[qk]) out += `<div style="padding:8px 12px 12px 60px;display:grid;gap:8px;">${rowsOf(q.tasks)}</div>`;
+            });
+        }
+        return out;
+    }).join('');
+    return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span>${dots(3, level, (n) => `OL.taskOutlineAll(${n})`, 'Expand every level')}<span class="tiny muted">${['Mixed', 'All closed', 'Groups open', 'Groups and sub-groups open'][level]}</span></div>
+        <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${body}</div>`;
+};
+
 OL.renderFilteredTaskGroups = function(allTasks) {
-    const { query, status, assignee, dateRange, groupBy, subGroupBy } = OL.globalTaskFilterState;
+    const { query, status, assignee, dateRange, groupBy, subGroupBy, layout } = OL.globalTaskFilterState;
 
     const now = new Date();
     const todayStr = OL.localDateStr(now);
@@ -1036,6 +1107,16 @@ OL.renderFilteredTaskGroups = function(allTasks) {
         if (!groups[groupKey]) groups[groupKey] = [];
         groups[groupKey].push(task);
     });
+
+    if (layout === 'tree' || layout === 'outline') {
+        const plan = Object.entries(groups).filter(([, tasks]) => tasks.length > 0).map(([key, tasks]) => {
+            const reqInfo = groupBy === 'request' ? groupRequestInfo[key] : null;
+            const m = new Map();
+            if (subGroupBy !== 'none') tasks.forEach((t) => { const k = (subGroupBy === 'type' ? t.taskType : (t.resourceName || 'Unassigned Resource')) || 'General'; (m.get(k) || m.set(k, []).get(k)).push(t); });
+            return { key, title: reqInfo ? reqInfo.title : key, tasks, subs: [...m.entries()].map(([title, ts]) => ({ title, tasks: ts })) };
+        });
+        return OL.renderTaskTreeOutline(plan, layout, todayStr);
+    }
 
     return Object.entries(groups).filter(([, tasks]) => tasks.length > 0).map(([groupTitleKey, tasks]) => {
         const groupHours = tasks.reduce((sum, t) => sum + (t.loggedHours || 0), 0);
