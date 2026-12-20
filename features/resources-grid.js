@@ -452,7 +452,7 @@ OL.resourceTypeTile = function(res, size = 30) {
 const rpill = (inner, tone) => {
     const c = tone === 'warn' ? '#d97706' : tone === 'bad' ? '#ef4444' : 'var(--text-muted)';
     const bd = tone === 'warn' ? '#d9770655' : tone === 'bad' ? '#ef444455' : 'var(--line)';
-    return `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid ${bd};color:${c};white-space:nowrap;line-height:1.4;">${inner}</span>`;
+    return `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid ${bd};color:${c};white-space:nowrap;line-height:1.4;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;">${inner}</span>`;
 };
 const rIcon = (n, s = 11) => `<i data-lucide="${n}" style="width:${s}px;height:${s}px;"></i>`;
 // The workflow, stage and "Not on map" pills open a small placement menu right on the card or row, instead of the full resource
