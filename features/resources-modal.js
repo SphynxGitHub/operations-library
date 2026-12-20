@@ -162,8 +162,7 @@ export function renderResourceCard(res, opts = {}) {
                 <div style="display:flex; align-items:center; gap:8px; min-width:0; padding-right:26px;">
                     ${opts.selectable ? `<input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="margin:0; flex-shrink:0;"
                            onclick="event.stopPropagation()" onchange="${opts.members ? `OL.toggleResourceGroupSelect('${esc(opts.members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${opts.members ? 'Select all versions' : 'Select for bulk update'}">` : ''}
-                    ${typeof OL.resourceTypeTile === 'function' ? OL.resourceTypeTile(res, 20) : ''}
-                    <span style="font-size:10px; color:var(--text-muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${sub}${isMaster ? ' \u00b7 Master' : ''}</span>
+                    ${isMaster ? `<span style="font-size:10px; color:var(--text-muted);">Master</span>` : ''}
                 </div>
                 <div style="min-width:0; padding-right:26px;">
                     <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:11px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name || "Unnamed")}</div>
@@ -196,6 +195,7 @@ export function renderResourceCard(res, opts = {}) {
 
             ${typeof OL.versionChipsHtml === 'function' ? OL.versionChipsHtml(opts.members) : ''}
             <div class="card-body" style="margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:11px; color:var(--text-muted);">
+                ${typeof OL.resourceTypeTile === 'function' ? `<span title="${esc(sub.replace(/&amp;/g, '&'))}" style="display:inline-flex;">${OL.resourceTypeTile(res, 20)}</span>` : ''}
                 ${stat}
                 ${typeof OL.resourceStatusDot === 'function' ? OL.resourceStatusDot(res) : OL.renderResourceStatusPill(res)}
                 <span style="margin-left:auto; display:inline-flex; align-items:center; gap:8px;">
