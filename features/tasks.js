@@ -186,9 +186,23 @@ export function renderClientTaskManager() {
                     </select>
                 </div>
 
+                
+
+                <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
+                    <i data-lucide="list-checks" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
+                    <select id="client-quick-task-status" class="modal-input tiny" style="padding-left:26px; width:100%;">
+                        ${masterStatuses.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn tiny primary qtf-field" style="flex:0 0 110px; min-width:100px; height:36px; font-weight: bold; display:flex; align-items:center; justify-content:center; gap:4px;">
+                    <i data-lucide="plus" style="width:14px;height:14px;"></i> Add
+                </button>
+            
+                <div style="flex-basis:100%;height:0;"></div>
                 <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
                     <i data-lucide="user" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
-                    <select id="client-quick-task-assignee" class="modal-input tiny" style="padding-left:26px; width:100%;" onchange="OL.syncQuickDueField('client-quick-task-assignee', 'client-quick-task-duedate')">
+                    <select id="client-quick-task-assignee" class="modal-input tiny" style="padding-left:26px; width:100%;" onchange="OL.syncQuickDueField('client-quick-task-assignee', 'client-quick-task-duedate', '', 'client-quick-task-status')">
                         <option value="Sphynx Task" selected>Sphynx Task</option>
                         <option value="Client Task">Client Task</option>
                         ${(state.master?.sphynxTeam || []).length ? `
@@ -208,17 +222,6 @@ export function renderClientTaskManager() {
                 </div>
 
                 <input type="date" id="client-quick-task-duedate" class="modal-input tiny qtf-field" style="flex:1 1 150px; min-width:150px;" title="Due Date">
-
-                <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
-                    <i data-lucide="list-checks" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
-                    <select id="client-quick-task-status" class="modal-input tiny" style="padding-left:26px; width:100%;">
-                        ${masterStatuses.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}
-                    </select>
-                </div>
-
-                <button type="submit" class="btn tiny primary qtf-field" style="flex:0 0 110px; min-width:100px; height:36px; font-weight: bold; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i data-lucide="plus" style="width:14px;height:14px;"></i> Add
-                </button>
             </form>
         </div>
 

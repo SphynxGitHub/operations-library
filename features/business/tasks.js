@@ -715,14 +715,7 @@ OL.renderBusinessTaskManager = function() {
 
                 <input type="text" id="quick-task-title" class="modal-input tiny qtf-field" style="flex:2 1 260px; min-width:220px; text-align: left;" placeholder="Task title or deliverable description..." required>
         
-                <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
-                    <i data-lucide="user" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
-                    <select id="quick-task-assignee" class="modal-input tiny" style="padding-left:26px; width:100%;" onchange="OL.syncQuickDueField('quick-task-assignee', 'quick-task-duedate')">
-                        ${OL.buildQuickTaskAssigneeOptions('')}
-                    </select>
-                </div>
-        
-                <input type="date" id="quick-task-duedate" class="modal-input tiny qtf-field" style="flex:1 1 150px; min-width:150px;" title="Due Date">
+                
         
                 <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
                     <i data-lucide="list-checks" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
@@ -745,6 +738,16 @@ OL.renderBusinessTaskManager = function() {
                         </button>
                     </div>
                 </div>
+            
+                <div style="flex-basis:100%;height:0;"></div>
+                <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
+                    <i data-lucide="user" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
+                    <select id="quick-task-assignee" class="modal-input tiny" style="padding-left:26px; width:100%;" onchange="OL.syncQuickDueField('quick-task-assignee', 'quick-task-duedate', '', 'quick-task-status')">
+                        ${OL.buildQuickTaskAssigneeOptions('')}
+                    </select>
+                </div>
+        
+                <input type="date" id="quick-task-duedate" class="modal-input tiny qtf-field" style="flex:1 1 150px; min-width:150px;" title="Due Date">
             </form>
         </div>
 
@@ -2586,11 +2589,16 @@ OL.updateQuickTaskTeamDropdown = function(clientId) {
 };
 
 // Client tasks don't have due dates, so the date box is hidden while a client assignee is picked.
-OL.syncQuickDueField = function(assigneeId, dueId, wrapId) {
+OL.syncQuickDueField = function(assigneeId, dueId, wrapId, statusId) {
     const a = document.getElementById(assigneeId)?.value || 'Sphynx Task';
     const due = document.getElementById(dueId);
     if (!due) return;
     const hide = OL.computeIsClientTask(a);
+    // A task given to the client (or someone on the client's team) starts as a Client Task.
+    if (hide && statusId) {
+        const st = document.getElementById(statusId);
+        if (st && [...st.options].some((o) => o.value === 'Client Task')) st.value = 'Client Task';
+    }
     const box = (wrapId && document.getElementById(wrapId)) || due;   // hide the label too when there is one
     box.style.display = hide ? 'none' : '';
     if (hide) due.value = '';
