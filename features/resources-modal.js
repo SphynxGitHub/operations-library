@@ -159,12 +159,14 @@ export function renderResourceCard(res, opts = {}) {
              style="${scopeData ? `border-left: 4px solid ${statusColor} !important;` : ''}${unplaced ? 'border-style:dashed !important;' : ''} opacity:${res.isArchived ? '0.5' : '1'}; padding: 12px; position:relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
 
             <div class="card-header" style="display:flex; flex-direction:column; align-items:stretch; gap: 6px;">
-                ${opts.selectable ? `<input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="margin:0; align-self:flex-start; flex-shrink:0;"
-                       onclick="event.stopPropagation()" onchange="${opts.members ? `OL.toggleResourceGroupSelect('${esc(opts.members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${opts.members ? 'Select all versions' : 'Select for bulk update'}">` : ''}
-                <div style="flex:1; min-width:0; padding-right:26px;">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0; padding-right:26px;">
+                    ${opts.selectable ? `<input type="checkbox" data-res-sel="${esc(res.id)}" ${OL.bulkResourceSelection?.[res.id] ? 'checked' : ''} style="margin:0; flex-shrink:0;"
+                           onclick="event.stopPropagation()" onchange="${opts.members ? `OL.toggleResourceGroupSelect('${esc(opts.members.map(m => m.id).join(','))}', this.checked)` : `OL.toggleResourceSelect('${esc(res.id)}', this.checked)`}" title="${opts.members ? 'Select all versions' : 'Select for bulk update'}">` : ''}
+                    ${typeof OL.resourceTypeTile === 'function' ? OL.resourceTypeTile(res, 20) : ''}
+                    <span style="font-size:10px; color:var(--text-muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${sub}${isMaster ? ' \u00b7 Master' : ''}</span>
+                </div>
+                <div style="min-width:0; padding-right:26px;">
                     <div class="card-title" style="font-family:inherit !important; font-weight:600 !important; font-size:11px !important; line-height: 1.35; word-break: break-word; white-space: normal;">${OL.resFavMarkHtml ? OL.resFavMarkHtml(res) : ''}${esc(res.name || "Unnamed")}</div>
-                    <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">${sub}${isMaster ? ' \u00b7 Master' : ''}</div>
-                    <div style="clear:both;"></div>
                 </div>
                 <div class="card-actions res-hover-acts" style="display:flex; flex-direction:column; align-items:center; gap:3px; position:absolute; top:6px; right:6px; padding:4px 3px; border-radius:8px; background:var(--panel-soft); border:1px solid var(--line); z-index:2;">
                     ${(!isMaster && getActiveClient()?.meta?.status === 'Partner') ? `
