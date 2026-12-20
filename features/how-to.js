@@ -323,31 +323,46 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
 
     OL._howToCats = sortedCats;
     const isList = OL.getViewMode('howto') === 'list';
-    // Same shape as a resource card: title and sub-title on their own full-width rows, then a row for everything else
+    // Same markup and sizes as a resource list row: title (11px) and sub-title (10px) on the first row with the status
+    // dot at its right, the tags on the row below, and the favorite / archive / delete buttons showing on hover.
+    const guideStatusDot = (ht) => {
+        const st = guideStatus(ht), c = st ? RESOURCE_STATUS_COLORS[st] : 'var(--text-muted)';
+        return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status"
+            onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')"><span style="width:7px;height:7px;border-radius:50%;background:${c};"></span>${esc(st || 'No status')}</span>`;
+    };
     const listRow = (ht) => {
         const isLocal = String(ht.id).includes('local');
+        const showStatus = isVaultView && !isLocal;
         return `
-        <div style="display:flex;flex-direction:column;gap:6px;padding:10px 16px;opacity:${ht.isArchived ? '0.55' : '1'};
+        <div class="res-hoverable" style="position:relative;display:flex;align-items:center;gap:12px;padding:10px 34px 10px 14px;
                     background:var(--panel-soft);border:1px solid var(--panel-border);
-                    border-radius:8px;cursor:pointer;transition:border-color 0.2s;"
+                    border-radius:10px;cursor:pointer;transition:border-color 0.2s;
+                    opacity:${ht.isArchived ? '0.5' : '1'};"
              onclick="OL.openGuideEditor('${ht.id}')"
              onmouseover="this.style.borderColor='var(--accent)'"
              onmouseout="this.style.borderColor='var(--panel-border)'">
-            <div style="font-weight:600;font-size:13px;width:100%;">${esc(ht.name||'Untitled Guide')}</div>
-            ${ht.summary ? `<div style="font-size:11px;color:var(--text-muted);width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ht.summary)}</div>` : ''}
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <i data-lucide="book-open" style="width:13px;height:13px;color:var(--accent);flex-shrink:0;" title="How-to guide"></i>
-                <span class="pill tiny ${isLocal ? 'soft' : 'vault'}" style="font-size:8px;">${isLocal ? 'LOCAL' : 'MASTER'}</span>
-                ${isVaultView && !isLocal ? statusPill(ht) + guideScopePill(ht) : ''}
-                ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:8px;">ARCHIVED</span>' : ''}
-                <span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;">
-                    ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 13) : ''}
-                    ${guideActionButtons(ht, 12)}
-                    <button class="card-delete-btn" style="position:static;" onclick="event.stopPropagation();OL.deleteSOP('${client?.id}','${ht.id}')">
-                        <i data-lucide="x" style="width:12px;height:12px;"></i>
-                    </button>
-                </span>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-weight:600;font-size:11px;line-height:1.3;word-break:break-word;">${esc(ht.name||'Untitled Guide')}</div>
+                        ${ht.summary ? `<div style="font-size:10px;color:var(--text-muted);margin-top:2px;">${esc(ht.summary)}</div>` : ''}
+                    </div>
+                    ${showStatus ? guideStatusDot(ht) : ''}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <i data-lucide="book-open" style="width:13px;height:13px;color:var(--accent);flex-shrink:0;" title="How-to guide"></i>
+                    <span class="pill tiny ${isLocal ? 'soft' : 'vault'}" style="font-size:8px;">${isLocal ? 'LOCAL' : 'MASTER'}</span>
+                    ${showStatus ? guideScopePill(ht) : ''}
+                    ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:8px;">ARCHIVED</span>' : ''}
+                </div>
             </div>
+            <span class="res-hover-acts" style="position:absolute;right:6px;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:0;">
+                ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 12) : ''}
+                ${guideActionButtons(ht, 12)}
+                <button class="card-delete-btn" style="position:static;" onclick="event.stopPropagation();OL.deleteSOP('${client?.id}','${ht.id}')">
+                    <i data-lucide="x" style="width:12px;height:12px;"></i>
+                </button>
+            </span>
         </div>`;
     };
     const layout = OL.getViewMode('howto');
