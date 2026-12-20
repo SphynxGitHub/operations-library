@@ -99,11 +99,23 @@ OL.clientTaskFilterState = {
     status: 'Open',     // 'Open' | 'Closed' | 'All' | Specific Status
     assignee: 'All',   // 'All' | 'Sphynx' | 'Client' | '3rdParty' | Member Name
     dateRange: 'All',  // 'All' | 'Overdue' | 'Today' | 'Week' | 'Month'
-    groupBy: 'request', // 'request' | 'status' | 'assignee' | 'none'
+    groupBy: 'request', // 'request' | 'status' | 'assignee' | 'date' | 'type' | 'resource' | 'none'
+    subGroupBy: 'none', // a second level inside each group; same choices as groupBy
+    layout: 'list',     // list | tree | outline
+    treeG: '', treeS: '',
+    outlineOpen: {}, outlineLvl: {},
     // Tasks the client owns are gathered into one "Waiting on <client>" group, whatever the grouping above:
     // 'bottom' | 'top' | 'off' (mixed in with the rest). A per-browser preference.
     clientGroup: (() => { try { const v = localStorage.getItem('ol_client_task_group_v1'); return ['top', 'bottom', 'off'].includes(v) ? v : 'bottom'; } catch (e) { return 'bottom'; } })()
 };
+
+// Group, Sub-Group and Layout are remembered in this browser.
+const CLIENT_VIEW_KEY = 'ol_client_task_view', CLIENT_VIEW_FIELDS = ['groupBy', 'subGroupBy', 'layout'];
+try {
+    const saved = JSON.parse(localStorage.getItem(CLIENT_VIEW_KEY) || '{}');
+    const ok = { groupBy: ['request', 'status', 'assignee', 'date', 'type', 'resource', 'none'], subGroupBy: ['none', 'request', 'status', 'assignee', 'date', 'type', 'resource'], layout: ['list', 'tree', 'outline'] };
+    CLIENT_VIEW_FIELDS.forEach((k) => { if (ok[k].includes(saved[k])) OL.clientTaskFilterState[k] = saved[k]; });
+} catch (e) { /* nothing saved, or storage blocked: keep the defaults */ }
 
 export function renderClientTaskManager() {
     const main = document.getElementById("mainContent");
@@ -254,9 +266,22 @@ export function renderClientTaskManager() {
                     <span class="tiny muted bold uppercase">Group:</span>
                     <select class="modal-input tiny" style="width: auto;" onchange="OL.setClientTaskFilter('groupBy', this.value)">
                         <option value="request" ${OL.clientTaskFilterState.groupBy === 'request' ? 'selected' : ''}>Request (parent)</option>
-                        <option value="status" ${OL.clientTaskFilterState.groupBy === 'status' ? 'selected' : ''}>Status</option>
-                        <option value="assignee" ${OL.clientTaskFilterState.groupBy === 'assignee' ? 'selected' : ''}>Assignee</option>
+                        ${[['status', 'Status'], ['assignee', 'Assignee'], ['date', 'Due Date'], ['type', 'Task Type'], ['resource', 'Related Resource']].map(([v, l]) => `<option value="${v}" ${OL.clientTaskFilterState.groupBy === v ? 'selected' : ''}>${l}</option>`).join('')}
                         <option value="none" ${OL.clientTaskFilterState.groupBy === 'none' ? 'selected' : ''}>Flat List</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <span class="tiny muted bold uppercase">Sub-Group:</span>
+                    <select class="modal-input tiny" style="width: auto;" onchange="OL.setClientTaskFilter('subGroupBy', this.value)">
+                        <option value="none" ${OL.clientTaskFilterState.subGroupBy === 'none' ? 'selected' : ''}>None</option>
+                        ${[['request', 'Request'], ['status', 'Status'], ['assignee', 'Assignee'], ['date', 'Due Date'], ['type', 'Task Type'], ['resource', 'Related Resource']].map(([v, l]) => `<option value="${v}" ${OL.clientTaskFilterState.subGroupBy === v ? 'selected' : ''}>${l}</option>`).join('')}
+                    </select>
+                    <span class="tiny muted bold uppercase">Layout:</span>
+                    <select class="modal-input tiny" style="width: auto;" onchange="OL.setClientTaskFilter('layout', this.value)">
+                        <option value="list" ${OL.clientTaskFilterState.layout === 'list' ? 'selected' : ''}>Grouped list</option>
+                        <option value="tree" ${OL.clientTaskFilterState.layout === 'tree' ? 'selected' : ''}>Folder tree + results</option>
+                        <option value="outline" ${OL.clientTaskFilterState.layout === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>
                     </select>
                 </div>
 
@@ -285,8 +310,10 @@ export function renderClientTaskManager() {
     });
 }
 
+OL.renderClientTaskManager = renderClientTaskManager;
 OL.setClientTaskFilter = function(key, val) {
     OL.clientTaskFilterState[key] = val;
+    if (CLIENT_VIEW_FIELDS.includes(key)) { try { localStorage.setItem(CLIENT_VIEW_KEY, JSON.stringify(Object.fromEntries(CLIENT_VIEW_FIELDS.map((k) => [k, OL.clientTaskFilterState[k]])))); } catch (e) { /* not remembered, still applies now */ } }
     if (key === 'clientGroup') { try { localStorage.setItem('ol_client_task_group_v1', val); } catch (e) { /* preference only */ } }
     renderClientTaskManager();
 };
@@ -303,7 +330,7 @@ OL.markRequestDoneFromTasks = async function(itemId) {
 OL.markMaintenanceRequestDoneFromTasks = OL.markRequestDoneFromTasks;
 
 OL.renderFilteredClientTaskGroups = function(tasks) {
-    const { query, status, assignee, groupBy, clientGroup } = OL.clientTaskFilterState;
+    const { query, status, assignee, groupBy, clientGroup, subGroupBy, layout } = OL.clientTaskFilterState;
     const now = new Date();
     const todayStr = OL.localDateStr(now);
     const masterStatuses = OL.getSystemStatuses ? OL.getSystemStatuses() : [];
@@ -355,6 +382,29 @@ OL.renderFilteredClientTaskGroups = function(tasks) {
     const devIds = new Set(devOwned.map(t => t.id));
     const rest = pinned ? filtered.filter(t => !clientIds.has(t.id) && !devIds.has(t.id)) : filtered;
 
+    // What a task is filed under for a given grouping: the same rule for Group and for Sub-Group
+    const dateBucket = (t) => {
+        if (!t.dueDate) return 'No Due Date';
+        const d = OL.localDayKey(t.dueDate);
+        if (d === todayStr) return 'Today';
+        if (d < todayStr) return 'Overdue';
+        const w = new Date(); w.setDate(w.getDate() + 7);
+        return d <= OL.localDateStr(w) ? 'This Week' : 'Later';
+    };
+    const keyFor = (t, mode) => {
+        if (mode === 'status') return t.status || 'Pending Sphynx Action';
+        if (mode === 'assignee') return t.assignee || 'Sphynx Task';
+        if (mode === 'date') return dateBucket(t);
+        if (mode === 'type') return t.taskType || 'Sphynx Task';
+        if (mode === 'resource') return t.resourceName || 'No Resource';
+        if (mode === 'request') {
+            const it = requestIdsForTask(t).map(id => OL.findRequestItem(client, id)).filter(Boolean)[0];
+            return it ? OL.requestItemTitle(client, it) : 'No Request';
+        }
+        return 'General';
+    };
+    const subMode = (subGroupBy === groupBy) ? 'none' : subGroupBy;
+
     const renderRest = () => {
         if (!rest.length && !emptyReqs.length) return '';
         if (groupBy === 'none') {
@@ -366,6 +416,7 @@ OL.renderFilteredClientTaskGroups = function(tasks) {
         rest.forEach(task => {
             let groupKey = 'Other';
             if (groupBy === 'status') groupKey = task.status || 'Pending Sphynx Action';
+            else if (groupBy === 'date' || groupBy === 'type' || groupBy === 'resource') groupKey = keyFor(task, groupBy);
             else if (groupBy === 'assignee') {
                 if (task.assignees && task.assignees.length > 1) {
                     task.assignees.forEach(a => { (groups[a] = groups[a] || []).push(task); });   // shown under each person on it
@@ -403,6 +454,15 @@ OL.renderFilteredClientTaskGroups = function(tasks) {
         // Requests first (as parents), loose tasks last.
         const entries = Object.entries(groups).sort(([a], [b]) => (a === 'No Request') - (b === 'No Request'));
 
+        if (layout === 'tree' || layout === 'outline') {
+            const plan = entries.filter(([, ts]) => ts.length > 0).map(([key, ts]) => {
+                const m = new Map();
+                if (subMode !== 'none') ts.forEach((t) => { const k = keyFor(t, subMode) || 'General'; (m.get(k) || m.set(k, []).get(k)).push(t); });
+                return { key, title: reqMeta[key] ? reqMeta[key].title : key, tasks: ts, subs: [...m.entries()].map(([title, tasks]) => ({ title, tasks })) };
+            });
+            return OL.renderTaskTreeOutline(plan, layout, todayStr, 'client');
+        }
+
         return entries.map(([groupKey, groupTasks]) => {
             const req = reqMeta[groupKey];
             const groupTitle = req ? req.title : groupKey;
@@ -419,7 +479,11 @@ OL.renderFilteredClientTaskGroups = function(tasks) {
                 ${req && !['Done', "Don't Do"].includes(String(req.status || '')) ? `<button class="btn tiny soft" style="text-transform:none; letter-spacing:0;" onclick="event.stopPropagation(); OL.markRequestDoneFromTasks('${esc(req.id)}')" title="Close out this request">Mark done</button>` : ''}
             </div>
             <div style="display: grid; gap: 8px; ${req ? 'padding-left:14px; border-left:2px solid rgba(100,198,162,0.3);' : ''}">
-                ${groupTasks.length ? OL.sortTasksWithSubtasksNested(groupTasks).map(t => OL.renderTaskRowHTML(t, todayStr)).join('') : '<div class="tiny muted">No tasks on this request yet.</div>'}
+                ${!groupTasks.length ? '<div class="tiny muted">No tasks on this request yet.</div>' : subMode === 'none' ? OL.sortTasksWithSubtasksNested(groupTasks).map(t => OL.renderTaskRowHTML(t, todayStr)).join('') : (() => {
+                    const m = new Map();
+                    groupTasks.forEach((t) => { const k = keyFor(t, subMode) || 'General'; (m.get(k) || m.set(k, []).get(k)).push(t); });
+                    return [...m.entries()].map(([title, ts]) => `<div class="tiny muted uppercase bold" style="margin:6px 0 2px;">${esc(title)} <span class="pill tiny soft" style="font-size:10px;">${ts.length}</span></div>` + OL.sortTasksWithSubtasksNested(ts).map(t => OL.renderTaskRowHTML(t, todayStr)).join('')).join('');
+                })()}
             </div>
             ${groupTasks.length ? OL.taskGroupTotalHtml(groupTasks) : ''}
         </div>

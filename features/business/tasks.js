@@ -944,27 +944,32 @@ OL.setGlobalTaskFilter = function(key, val) {
 };
 
 // ---- Folder tree and Outline layouts for the Task Manager ------------------------------------------------------------------
-OL.taskTreeSelect = function(gE, sE) { const f = OL.globalTaskFilterState; f.treeG = decodeURIComponent(gE); f.treeS = decodeURIComponent(sE || ''); OL.renderBusinessTaskManager(); };
-OL.taskOutlineToggle = function(kE) { const o = OL.globalTaskFilterState.outlineOpen, k = decodeURIComponent(kE); o[k] = !o[k]; OL.renderBusinessTaskManager(); };
+// The same tree and outline code drives the Task Manager and a client project's Tasks page; this says which one is on screen.
+OL._taskCtx = 'global';
+const ctxF = () => OL._taskCtx === 'client' ? OL.clientTaskFilterState : OL.globalTaskFilterState;
+const ctxRe = () => OL._taskCtx === 'client' ? OL.renderClientTaskManager() : OL.renderBusinessTaskManager();
+OL.taskTreeSelect = function(gE, sE) { const f = ctxF(); f.treeG = decodeURIComponent(gE); f.treeS = decodeURIComponent(sE || ''); ctxRe(); };
+OL.taskOutlineToggle = function(kE) { const o = ctxF().outlineOpen, k = decodeURIComponent(kE); o[k] = !o[k]; ctxRe(); };
 OL.taskOutlineRow = function(kE, n, subsStr) {
-    const f = OL.globalTaskFilterState; n = Number(n); const k = decodeURIComponent(kE), subs = String(subsStr || '').split('§§').filter(Boolean);
+    const f = ctxF(); n = Number(n); const k = decodeURIComponent(kE), subs = String(subsStr || '').split('§§').filter(Boolean);
     f.outlineOpen[k] = n >= 2; f.outlineLvl[k] = n;
     if (n >= 3) subs.forEach((x) => { f.outlineOpen[x] = true; });
-    OL.renderBusinessTaskManager();
+    ctxRe();
 };
 OL.taskOutlineAll = function(n) {
-    const f = OL.globalTaskFilterState, K = OL._taskOutlineKeys || { groups: [], subs: [] }; n = Number(n);
+    const f = ctxF(), K = OL._taskOutlineKeys || { groups: [], subs: [] }; n = Number(n);
     K.groups.forEach((k) => { f.outlineOpen[k] = n >= 2; f.outlineLvl[k] = n; }); K.subs.forEach((k) => { f.outlineOpen[k] = n >= 3; });
-    OL.renderBusinessTaskManager();
+    ctxRe();
 };
 OL.taskDotsPaint = function(box, n) {
     n = Number(n); [...box.children].forEach((w, i) => { const d = w.firstElementChild; d.style.background = i < n ? 'var(--text-muted)' : 'transparent'; d.style.opacity = i < n ? '.7' : '.45'; });
 };
-OL.renderTaskTreeOutline = function(plan, layout, todayStr) {
-    const f = OL.globalTaskFilterState, enc = encodeURIComponent;
+OL.renderTaskTreeOutline = function(plan, layout, todayStr, ctx) {
+    OL._taskCtx = ctx || 'global';
+    const f = ctxF(), enc = encodeURIComponent;
     if (!plan.length) return '<div class="muted tiny" style="padding:20px;">No tasks match.</div>';
     const icn = (n, sz = 14) => `<i data-lucide="${n}" style="width:${sz}px;height:${sz}px;flex-shrink:0;"></i>`;
-    const rowsOf = (tasks) => OL.sortTasksMentionsFirst(OL.sortTasksWithSubtasksNested(tasks)).map((t) => OL.renderTaskRowWithMentions(t, todayStr)).join('');
+    const rowsOf = (tasks) => ctx === 'client' ? OL.sortTasksWithSubtasksNested(tasks).map((t) => OL.renderTaskRowHTML(t, todayStr)).join('') : OL.sortTasksMentionsFirst(OL.sortTasksWithSubtasksNested(tasks)).map((t) => OL.renderTaskRowWithMentions(t, todayStr)).join('');
     const total = plan.reduce((n, g) => n + g.tasks.length, 0);
     if (layout === 'tree') {
         const g = plan.find((x) => x.key === f.treeG), s = g ? g.subs.find((q) => q.title === f.treeS) : null;
