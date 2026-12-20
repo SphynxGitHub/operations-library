@@ -570,55 +570,40 @@ function guideScopePill(ht, { clickable = true } = {}) {
 export function renderHowToCard(clientId, ht, isClientView) {
     const client = state.clients[clientId];
     const isAdmin = window.FORCE_ADMIN === true;
-    
     const isVaultView = window.location.hash.includes('vault');
     const isLocal = String(ht.id).includes('local');
     const isMaster = !isLocal;
     const canDelete = isAdmin || isLocal;
     const isShared = client?.sharedMasterIds?.includes(ht.id);
-
+    const st = guideStatus(ht), stColor = st ? RESOURCE_STATUS_COLORS[st] : 'var(--text-muted)';
+    // Same build as a resource card: title on its own row, tags under it, a footer row with the status dot, and the
+    // favorite / duplicate / archive / delete buttons in a small menu at the top right that shows on hover.
     return `
-        <div class="card hover-trigger ${isMaster ? (isShared ? 'is-shared' : 'is-private') : 'is-local'}" 
-             style="cursor: pointer; position: relative; opacity: ${ht.isArchived ? '0.55' : '1'};" 
+        <div class="card is-clickable res-hoverable hover-trigger ${isMaster ? (isShared ? 'is-shared' : 'is-private') : 'is-local'}"
+             style="opacity:${ht.isArchived ? '0.5' : '1'}; padding:12px; position:relative; display:flex; flex-direction:column; justify-content:space-between; gap:10px;"
              onclick="OL.openGuideEditor('${ht.id}')">
-
-            <div class="card-header" style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <i data-lucide="book-open" style="width:14px; height:14px; color:var(--accent); opacity:0.8;"></i>
-                    <div class="card-title ht-card-title-${ht.id}">${esc(ht.name || 'Untitled Guide')}</div>
+            <div class="card-header" style="display:flex; flex-direction:column; align-items:stretch; gap:6px;">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0; padding-right:26px;">
+                    <span style="font-size:10px; color:var(--text-muted);">${isMaster ? 'Master' : 'Local'}</span>
                 </div>
-
-                ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 14) : ''}
-                ${canDelete ? guideActionButtons(ht, 14) : ''}
-                ${canDelete ? `
-                <button class="card-delete-btn" 
-                        style="position:static;"
-                        title="${isVaultView ? 'Delete Master Source' : (isMaster ? 'Remove from Client View' : 'Delete Permanently')}" 
-                        onclick="event.stopPropagation(); OL.deleteSOP('${clientId}', '${ht.id}')">
-                    <i data-lucide="x" style="width:14px; height:14px;"></i>
-                </button>
-                ` : ''}
-                ${(isLocal && client?.meta?.status === 'Partner') ? `
-                <button class="card-delete-btn" style="position:static;" title="Push to a client" onclick="event.stopPropagation(); OL.openPushLocalItemToClientModal('howto', '${ht.id}')">
-                    <i data-lucide="send" style="width:14px; height:14px;"></i>
-                </button>
-                ` : ''}
+                <div style="min-width:0; padding-right:26px;">
+                    <div class="card-title ht-card-title-${ht.id}" style="font-family:inherit !important; font-weight:600 !important; font-size:11px !important; line-height:1.35; word-break:break-word; white-space:normal;">${esc(ht.name || 'Untitled Guide')}</div>
+                </div>
+                <div class="card-actions res-hover-acts" style="display:flex; flex-direction:column; align-items:center; gap:3px; position:absolute; top:6px; right:6px; padding:4px 3px; border-radius:8px; background:var(--panel-soft); border:1px solid var(--line); z-index:2;">
+                    ${(isLocal && client?.meta?.status === 'Partner') ? `<button class="card-delete-btn" style="position:static; padding:2px;" title="Push to a client" onclick="event.stopPropagation(); OL.openPushLocalItemToClientModal('howto', '${ht.id}')"><i data-lucide="send" style="width:12px;height:12px;"></i></button>` : ''}
+                    ${OL.guideFavButtonHtml ? OL.guideFavButtonHtml(ht, 12) : ''}
+                    ${canDelete ? guideActionButtons(ht, 12) : ''}
+                    ${canDelete ? `<button class="card-delete-btn" style="position:static; padding:2px;" title="${isVaultView ? 'Delete Master Source' : (isMaster ? 'Remove from Client View' : 'Delete Permanently')}" onclick="event.stopPropagation(); OL.deleteSOP('${clientId}', '${ht.id}')"><i data-lucide="x" style="width:12px;height:12px;"></i></button>` : ''}
+                </div>
             </div>
-            
-            <div class="card-body" style="padding-top: 12px;">
-                <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 10px;">
-                    <span class="pill tiny ${isMaster ? 'vault' : 'local'}" style="font-size: 8px; letter-spacing: 0.05em; display:flex; align-items:center; gap:4px;">
-                        <i data-lucide="${isMaster ? 'shield-check' : 'map-pin'}" style="width:10px; height:10px;"></i>
-                        ${isMaster ? 'MASTER' : 'LOCAL'}
-                    </span>
-
-                    ${ht.isArchived ? '<span class="pill tiny danger" style="font-size: 8px;">ARCHIVED</span>' : ''}
-                    ${isVaultView && isMaster ? statusPill(ht) : ''}
-                    ${!isClientView && isMaster ? guideScopePill(ht) : ''}
-                </div>
-                <p class="small muted" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; font-size: 11px;">
-                    ${esc(ht.summary || 'No summary provided.')}
-                </p>
+            <div class="card-badges" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+                ${ht.isArchived ? '<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(239,68,68,0.1);color:#ef4444;border:1px solid rgba(239,68,68,0.3);">Archived</span>' : ''}
+                ${!isClientView && isMaster ? guideScopePill(ht) : ''}
+            </div>
+            ${ht.summary ? `<div style="font-size:10px; color:var(--text-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(ht.summary)}</div>` : ''}
+            <div class="card-body" style="margin-top:auto; padding-top:8px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:11px; color:var(--text-muted);">
+                <i data-lucide="book-open" style="width:14px;height:14px;color:var(--accent);" title="How-to guide"></i>
+                ${isVaultView && isMaster ? `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')"><span style="width:7px;height:7px;border-radius:50%;background:${stColor};"></span>${esc(st || 'No status')}</span>` : ''}
             </div>
         </div>
     `;

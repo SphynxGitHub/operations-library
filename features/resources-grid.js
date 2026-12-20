@@ -80,7 +80,7 @@ function _renderResourceManagerImpl() {
                 <div class="small muted subheader">Full technical catalog for ${esc(client?.meta.name || 'Global')}</div>
             </div>
             <div class="header-actions" style="flex:none; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:10px;">
-                ${isVaultView ? '' : `<button type="button" id="lib-q-favorites" class="btn small soft" data-quick="favorites" onclick="OL.libToggleQuick('favorites')" style="display:flex;align-items:center;gap:6px;${(state.libQuick || {}).favorites ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites <span class="pill tiny" data-quick-count="favorites" style="display:none;"></span></button>`}
+                ${`<button type="button" id="lib-q-favorites" class="btn small soft" data-quick="favorites" onclick="OL.libToggleQuick('favorites')" style="display:flex;align-items:center;gap:6px;${(state.libQuick || {}).favorites ? 'background:var(--panel-soft); border:1px solid var(--accent); color:var(--accent);' : ''}"><i data-lucide="star" style="width:14px;height:14px;"></i> Favorites <span class="pill tiny" data-quick-count="favorites" style="display:none;"></span></button>`}
                 ${isVaultView ? (state.adminMode ? `
                     <button class="btn small soft" onclick="OL.openResourceTypeManager()" title="The master list of resource types and their icons" style="display:flex; align-items:center; gap:6px;">
                         <i data-lucide="settings" style="width:14px; height:14px;"></i> Types

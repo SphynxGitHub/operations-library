@@ -59,7 +59,11 @@ const listOf = (key) => {
     return Array.isArray(list) ? list.map(String) : [];
 };
 // Set of resource ids (as text) the signed-in person has starred on the open project; with includeTeam, plus the team favorites.
+// In the Master Vault there is no project to keep them on, so each master resource records who starred it (res.favoredBy, a list
+// of names), the same as master guides. Those stars are personal only: there are no team favorites in the Vault.
+const vaultFavSet = () => new Set((state.master.resources || []).filter((r) => Array.isArray(r.favoredBy) && r.favoredBy.includes(who())).map((r) => String(r.id)));
 OL.resFavSet = function (includeTeam = false) {
+    if (inVault()) return vaultFavSet();
     const out = new Set(listOf(who()));
     if (includeTeam) listOf(TEAM).forEach((x) => out.add(x));
     return out;
@@ -68,8 +72,21 @@ OL.resIsFav = (id) => OL.resFavSet(true).has(String(id));
 OL.resIsTeamFav = (id) => listOf(TEAM).includes(String(id));
 
 OL.toggleResFavorite = function (id, asTeam = false) {
+    if (inVault()) {
+        try {
+            if (asTeam) throw new Error('The Master Vault has personal favorites only.');
+            const res = (state.master.resources || []).find((r) => String(r.id) === String(id));
+            if (!res) throw new Error(`Resource ${id} was not found in the master library.`);
+            const me = who(), cur = new Set(Array.isArray(res.favoredBy) ? res.favoredBy : []);
+            if (cur.has(me)) cur.delete(me); else cur.add(me);
+            res.favoredBy = [...cur];
+            OL.persist();
+        } catch (e) { alert(e.message); throw e; }
+        if (typeof OL.syncResourceLibraryFilters === 'function') OL.syncResourceLibraryFilters();
+        return;
+    }
     const client = getActiveClient();
-    if (!client || !client.projectData || inVault()) { alert('Favorites are kept per project. Open a client project to use them.'); return; }
+    if (!client || !client.projectData) { alert('Favorites are kept per project. Open a client project to use them.'); return; }
     if (asTeam && !canSetTeam()) { alert('You do not have permission to set team favorites. Ask an admin to switch it on for you.'); return; }
     const me = asTeam ? TEAM : who();
     const key = String(id);
@@ -89,7 +106,7 @@ OL.toggleResFavorite = function (id, asTeam = false) {
 // a moment so the star changes on screen first.
 function repaintFavorite(id) {
     const q = (attr) => [...document.querySelectorAll(`[${attr}]`)].filter((el) => el.getAttribute(attr) === id);
-    const byId = (id2) => ((getActiveClient()?.projectData?.localResources) || []).find((r) => String(r.id) === id2);
+    const byId = (id2) => ((inVault() ? state.master.resources : getActiveClient()?.projectData?.localResources) || []).find((r) => String(r.id) === id2);
     const res = byId(id);
     if (res) {
         q('data-fav-btn').forEach((el) => { el.innerHTML = favButtonInner(res, Number(el.getAttribute('data-fav-size')) || 12); });
@@ -102,7 +119,7 @@ function repaintFavorite(id) {
 
 // The star button for a card or row (hover tools). Empty in the Master Vault, where favorites are not kept.
 OL.resFavButtonHtml = function (res, size = 12) {
-    if (inVault() || !res) return '';
+    if (!res) return '';
     return `<span data-fav-btn="${esc(String(res.id))}" data-fav-size="${size}" style="display:contents;">${favButtonInner(res, size)}</span>`;
 };
 function favButtonInner(res, size) {
@@ -110,12 +127,12 @@ function favButtonInner(res, size) {
     const team = OL.resIsTeamFav(res.id);
     const on = mine;
     // Admins, and anyone an admin allowed, also get a second button for the whole team.
-    const teamBtn = canSetTeam() ? `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${team ? '#3b82f6' : 'var(--text-muted)'};" title="${team ? 'Remove from the team favorites' : 'Add to everyone\'s favorites on this project'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}', true)"><i data-lucide="users" style="width:${size}px;height:${size}px;${team ? 'fill:rgba(59,130,246,.25);' : ''}"></i></button>` : '';
+    const teamBtn = (canSetTeam() && !inVault()) ? `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${team ? '#3b82f6' : 'var(--text-muted)'};" title="${team ? 'Remove from the team favorites' : 'Add to everyone\'s favorites on this project'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}', true)"><i data-lucide="users" style="width:${size}px;height:${size}px;${team ? 'fill:rgba(59,130,246,.25);' : ''}"></i></button>` : '';
     return `<button class="card-delete-btn" style="position:static; padding:2px; background:none; border:none; cursor:pointer; color:${on ? '#f59e0b' : 'var(--text-muted)'};" title="${on ? 'Remove from your favorites' : 'Add to your favorites'}" onclick="event.stopPropagation(); OL.toggleResFavorite('${esc(String(res.id))}')"><i data-lucide="star" style="width:${size}px;height:${size}px;${on ? 'fill:#f59e0b;' : ''}"></i></button>` + teamBtn;
 };
 // A small always-visible star beside the name of a favorited resource.
 OL.resFavMarkHtml = function (res) {
-    if (inVault() || !res) return '';
+    if (!res) return '';
     return `<span data-fav-mark="${esc(String(res.id))}" style="display:contents;">${favMarkInner(res)}</span>`;
 };
 function favMarkInner(res) {
