@@ -81,7 +81,7 @@ export async function setGuideStatus(htId, value) {
     }
 }
 // Filters / View panel state (matches the resource library): kept while the person moves around the app
-let howToCategory = '', howToSource = '', howToGroup = (() => { try { const v = localStorage.getItem('ol_howto_group'); return ['category', 'visibility', 'status', 'none'].includes(v) ? v : 'category'; } catch (e) { return 'category'; } })(), howToPanel = '';
+let howToCategory = '', howToSource = '', howToGroup = (() => { try { const v = localStorage.getItem('ol_howto_group'); return ['category', 'subcategory', 'visibility', 'status', 'none'].includes(v) ? v : 'category'; } catch (e) { return 'category'; } })(), howToPanel = '';
 let howToShowArchived = false;   // archived guides are hidden from the library unless this is on
 const listedGuides = (guides) => (howToShowArchived ? guides : guides.filter((ht) => !ht.isArchived));
 const isLocalGuide = (ht) => String(ht.id).includes('local');
@@ -100,7 +100,7 @@ function filterGuides(guides) {
 }
 // Count tiles for the pinned bar: one per category in what is currently shown. The grouped renderer fills this in.
 let howToTilesHtml = '';
-let howToThen = (() => { try { const v = localStorage.getItem('ol_howto_then'); return ['none', 'subcategory', 'visibility', 'status'].includes(v) ? v : 'none'; } catch (e) { return 'none'; } })();       // second grouping level: none | subcategory | visibility | status
+let howToThen = (() => { try { const v = localStorage.getItem('ol_howto_then'); return ['none', 'category', 'subcategory', 'visibility', 'status'].includes(v) ? v : 'none'; } catch (e) { return 'none'; } })();       // second grouping level: none | subcategory | visibility | status
 let howToNodeSub = '';
 let howToOutlineLvl = {};
 let howToNode = '';           // the group picked in the Folder tree layout
@@ -167,7 +167,7 @@ export function setHowToLayout(mode) {
     renderHowToLibrary();
 }
 export function setHowToThen(mode) {
-    if (!['none', 'subcategory', 'visibility', 'status'].includes(mode)) throw new Error(`Unknown second grouping: ${mode}`);
+    if (!['none', 'category', 'subcategory', 'visibility', 'status'].includes(mode)) throw new Error(`Unknown second grouping: ${mode}`);
     howToThen = mode; howToNodeSub = '';
     try { localStorage.setItem('ol_howto_then', mode); } catch (e) { /* not remembered, still applies now */ }
     renderHowToLibrary();
@@ -189,7 +189,7 @@ export function howToDotsPaint(box, n) {
     n = Number(n); [...box.children].forEach((w, i) => { const d = w.firstElementChild; d.style.background = i < n ? 'var(--text-muted)' : 'transparent'; d.style.opacity = i < n ? '.7' : '.45'; });
 }
 export function setHowToGroup(mode) {
-    if (!['category', 'visibility', 'status', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
+    if (!['category', 'subcategory', 'visibility', 'status', 'none'].includes(mode)) throw new Error(`Unknown grouping: ${mode}`);
     howToGroup = mode;
     try { localStorage.setItem('ol_howto_group', mode); } catch (e) { /* not remembered, still applies now */ }
     renderHowToLibrary();
@@ -314,8 +314,8 @@ export function renderHowToLibrary() {
             </div>
             <div id="howto-view-panel" style="display:${howToPanel === 'view' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                    ${sel('howto-group', 'Group by', `<option value="category" ${howToGroup === 'category' ? 'selected' : ''}>Category</option>${isVaultView ? `<option value="visibility" ${howToGroup === 'visibility' ? 'selected' : ''}>Visibility</option><option value="status" ${howToGroup === 'status' ? 'selected' : ''}>Status</option>` : ''}<option value="none" ${howToGroup === 'none' ? 'selected' : ''}>No grouping</option>`, "OL.setHowToGroup(this.value)")}
-                    ${sel('howto-then', 'Then by', `<option value="none" ${howToThen === 'none' ? 'selected' : ''}>Nothing</option><option value="subcategory" ${howToThen === 'subcategory' ? 'selected' : ''}>Sub-category</option>${isVaultView ? `<option value="visibility" ${howToThen === 'visibility' ? 'selected' : ''}>Visibility</option><option value="status" ${howToThen === 'status' ? 'selected' : ''}>Status</option>` : ''}`, "OL.setHowToThen(this.value)")}
+                    ${sel('howto-group', 'Group by', `${[['category', 'Category'], ['subcategory', 'Sub-category'], ...(isVaultView ? [['visibility', 'Visibility'], ['status', 'Status']] : []), ['none', 'No grouping']].map(([v, l]) => `<option value="${v}" ${howToGroup === v ? 'selected' : ''}>${l}</option>`).join('')}`, "OL.setHowToGroup(this.value)")}
+                    ${sel('howto-then', 'Then by', `${[['none', 'Nothing'], ['category', 'Category'], ['subcategory', 'Sub-category'], ...(isVaultView ? [['visibility', 'Visibility'], ['status', 'Status']] : [])].map(([v, l]) => `<option value="${v}" ${howToThen === v ? 'selected' : ''}>${l}</option>`).join('')}`, "OL.setHowToThen(this.value)")}
                     ${sel('howto-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
                     ${sel('howto-layout', 'Layout', `<option value="cards" ${['list', 'tree', 'outline'].includes(OL.getViewMode('howto')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option><option value="tree" ${OL.getViewMode('howto') === 'tree' ? 'selected' : ''}>Folder tree + results</option><option value="outline" ${OL.getViewMode('howto') === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>`, "OL.setHowToLayout(this.value)")}
                 </div>
@@ -337,11 +337,14 @@ export function renderHowToLibrary() {
 // anything uncategorized), sorted alphabetically with "General" last so the
 // named categories lead.
 function renderHowToGroupedByCategory(guides, client, isVaultView) {
+    // What a guide is filed under for a given grouping: the same rule for Group by and for Then by
+    const keyOf = (ht, mode) => mode === 'none' ? 'All guides'
+        : mode === 'subcategory' ? (String(ht.subCategory || '').trim() || 'No sub-category')
+        : (mode === 'visibility' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
+        : (mode === 'status' && isVaultView) ? (guideStatus(ht) || 'No status')
+        : (ht.category || 'General');
     const grouped = guides.reduce((acc, ht) => {
-        const cat = howToGroup === 'none' ? 'All guides'
-            : (howToGroup === 'visibility' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
-            : (howToGroup === 'status' && isVaultView) ? (guideStatus(ht) || 'No status')
-            : (ht.category || 'General');
+        const cat = keyOf(ht, howToGroup);
         if (!acc[cat]) acc[cat] = [];
         acc[cat].push(ht);
         return acc;
@@ -352,8 +355,8 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const sortedCats = Object.keys(grouped).sort((a, b) => {
         if (howToGroup === 'visibility' && isVaultView) return visibilityOrder.indexOf(a) - visibilityOrder.indexOf(b);
         if (howToGroup === 'status' && isVaultView) return statusOrder.indexOf(a) - statusOrder.indexOf(b);
-        if (a === 'General') return 1;
-        if (b === 'General') return -1;
+        const tail = (x) => (x === 'General' || /^No /.test(x)) ? 1 : 0;
+        if (tail(a) !== tail(b)) return tail(a) - tail(b);
         return a.localeCompare(b);
     });
 
@@ -404,9 +407,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     };
     const layout = OL.getViewMode('howto');
     // Second grouping level inside each group (sub-category, or visibility / status in the vault)
-    const subLabel = (ht) => howToThen === 'subcategory' ? (String(ht.subCategory || '').trim() || 'No sub-category')
-        : (howToThen === 'visibility' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
-        : (howToThen === 'status' && isVaultView) ? (guideStatus(ht) || 'No status') : '';
+    const subLabel = (ht) => howToThen === 'none' ? '' : keyOf(ht, howToThen);
     const subsOf = (cat) => {
         if (howToThen === 'none' || howToThen === howToGroup) return [];
         const m = new Map(); grouped[cat].forEach((ht) => { const k = subLabel(ht); if (!k) return; (m.get(k) || m.set(k, []).get(k)).push(ht); });
