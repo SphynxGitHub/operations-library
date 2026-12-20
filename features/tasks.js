@@ -548,7 +548,7 @@ OL.createClientQuickTask = function(clientId) {
     const assignee = document.getElementById('client-quick-task-assignee')?.value || 'Sphynx Task';
     const status = document.getElementById('client-quick-task-status')?.value || 'Pending Sphynx Action';
     // Client tasks have no due date of their own.
-    const dueDate = OL.computeIsClientTask(assignee) ? '' : (document.getElementById('client-quick-task-duedate')?.value || '');
+    const dueDate = (OL.computeIsClientTask(assignee) || OL.quickAssigneeIsThirdParty(assignee, clientId)) ? '' : (document.getElementById('client-quick-task-duedate')?.value || '');
     const requestId = (document.getElementById('client-quick-task-request')?.value || '').replace(/^__new__$/, '');
 
     if (!title) return;

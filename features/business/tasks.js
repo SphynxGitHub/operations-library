@@ -2591,22 +2591,22 @@ OL.updateQuickTaskTeamDropdown = function(clientId) {
 };
 
 // Client tasks don't have due dates, so the date box is hidden while a client assignee is picked.
+// A developer or vendor as the assignee (the project is passed when it is known, so people on its team are recognised).
+OL.quickAssigneeIsThirdParty = function(a, clientId) {
+    if (!a) return false;
+    return (OL.thirdPartyAssignees || []).includes(a) || OL.classifyTask({ assignee: a, clientId }, clientId ? state.clients?.[clientId] : undefined).key === 'thirdparty';
+};
 OL.syncQuickDueField = function(assigneeId, dueId, wrapId, statusId) {
     const a = document.getElementById(assigneeId)?.value || 'Sphynx Task';
     const due = document.getElementById(dueId);
     if (!due) return;
-    const hide = OL.computeIsClientTask(a);
-    // A task given to the client (or someone on the client's team) starts as a Client Task.
-    if (hide && statusId) {
-        const st = document.getElementById(statusId);
-        if (st && [...st.options].some((o) => o.value === 'Client Task')) st.value = 'Client Task';
-    }
-    // A developer or vendor as the assignee starts as a Developer/Third Party Task.
+    const clientId = document.getElementById('quick-task-client')?.value || (typeof getActiveClient === 'function' ? getActiveClient()?.id : '') || '';
+    const isClient = OL.computeIsClientTask(a), isThirdParty = !isClient && OL.quickAssigneeIsThirdParty(a, clientId);
+    const hide = isClient || isThirdParty;   // neither has a due date of its own: the follow-up task chases them
     if (statusId) {
-        const clientId = document.getElementById('quick-task-client')?.value || (typeof getActiveClient === 'function' ? getActiveClient()?.id : '') || '';
-        const isThirdParty = (OL.thirdPartyAssignees || []).includes(a) || OL.classifyTask({ assignee: a, clientId }, clientId ? state.clients?.[clientId] : undefined).key === 'thirdparty';
         const st = document.getElementById(statusId);
-        if (isThirdParty && st && [...st.options].some((o) => o.value === OL.DEV_3P_STATUS)) st.value = OL.DEV_3P_STATUS;
+        const want = isClient ? 'Client Task' : isThirdParty ? OL.DEV_3P_STATUS : '';
+        if (want && st && [...st.options].some((o) => o.value === want)) st.value = want;
     }
     const box = (wrapId && document.getElementById(wrapId)) || due;   // hide the label too when there is one
     box.style.display = hide ? 'none' : '';
@@ -5167,7 +5167,7 @@ OL.createGlobalQuickTask = function() {
     const assignee = document.getElementById('quick-task-assignee')?.value || 'Sphynx Task';
     const status = document.getElementById('quick-task-status')?.value || 'Pending Sphynx Action';
     // Client tasks have no due date of their own.
-    const dueDate = OL.computeIsClientTask(assignee) ? '' : (document.getElementById('quick-task-duedate')?.value || '');
+    const dueDate = (OL.computeIsClientTask(assignee) || OL.quickAssigneeIsThirdParty(assignee, clientId)) ? '' : (document.getElementById('quick-task-duedate')?.value || '');
     const requestId = (document.getElementById('quick-task-request')?.value || '').replace(/^__new__$/, '');
 
     if (!title) {
