@@ -1292,16 +1292,24 @@ function _renderResourceGroupsImpl(container, items) {
                 </div></div>`;
         } else {
             const open = ls('libOutlineOpen');
-            const orow = (key, label, n, depth, lead, items, bold) => `<div onclick="OL.outlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;${bold ? 'font-weight:600;' : ''}">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${tick(items)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span><span class="tiny muted" style="font-weight:400;">${n}</span></div>`;
+            const mini = (key, max, val, subs) => `<span onclick="event.stopPropagation()" title="${max === 3 ? '1 closed, 2 sub-groups, 3 everything below' : '1 closed, 2 open'}" style="display:inline-flex;align-items:center;gap:4px;font-weight:400;"><input type="range" min="1" max="${max}" step="1" value="${val}" data-subs="${esc(subs.join('|'))}" aria-label="Expand below ${esc(key)}" onchange="OL.outlineRowLevel('${enc(key)}', this.value, this.getAttribute('data-subs'))" style="width:${max === 3 ? 54 : 36}px;margin:0;"></span>`;
+            const orow = (key, label, n, depth, lead, items, bold, slider = '') => `<div onclick="OL.outlineToggle('${enc(key)}')" class="is-clickable" style="display:flex;align-items:center;gap:8px;padding:9px 12px 9px ${12 + depth * 24}px;border-bottom:1px solid var(--line);font-size:12px;${bold ? 'font-weight:600;' : ''}">${icn(open[key] ? 'chevron-down' : 'chevron-right', 12)}${tick(items)}${lead}<span style="flex:1;min-width:0;">${esc(label)}</span>${slider}<span class="tiny muted" style="font-weight:400;min-width:28px;text-align:right;">${n}</span></div>`;
+            const allKeys = { groups: [], subs: [] };
+            plan.forEach(({ g, parts }) => { allKeys.groups.push(`g|${g.label}`); parts.forEach((q) => allKeys.subs.push(`s|${g.label}|${q.label}`)); });
+            state.libOutlineKeys = allKeys;
+            const gLevel = allKeys.groups.some((k) => open[k]) ? (allKeys.subs.length && allKeys.subs.every((k) => open[k]) ? 3 : 2) : 1;
             const resRows = (items, depth) => `<div style="padding-left:${depth * 24}px;display:flex;flex-direction:column;gap:2px;padding-top:4px;padding-bottom:6px;">${flat(items).map(({ res, members }) => OL._renderResourceListRow(res, members)).join('')}</div>`;
-            outlineHtml = `<div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${plan.map(({ g, parts }) => {
+            outlineHtml = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span class="tiny muted">Expand all</span><input type="range" min="1" max="3" step="1" value="${gLevel}" aria-label="Expand every level" onchange="OL.outlineLevel(this.value)" style="width:110px;margin:0;"><span class="tiny muted">${['All closed', 'Groups open', 'Groups and sub-groups open'][gLevel - 1]}</span></div>
+            <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;background:var(--panel-soft);">${plan.map(({ g, parts }) => {
                 const gk = `g|${g.label}`;
-                let out = orow(gk, g.label, g.items.length, 0, icn(g.icon || 'folder', 14, 'color:var(--accent);'), g.items, true);
+                const subKeys = parts.map((q) => `s|${g.label}|${q.label}`);
+                const gv = !open[gk] ? 1 : (!parts.length || subKeys.every((k) => open[k]) ? 3 : 2);
+                let out = orow(gk, g.label, g.items.length, 0, icn(g.icon || 'folder', 14, 'color:var(--accent);'), g.items, true, mini(g.label, 3, gv, subKeys));
                 if (open[gk]) {
                     if (!parts.length) out += resRows(g.items, 1);
                     else parts.forEach((q) => {
                         const qk = `s|${g.label}|${q.label}`;
-                        out += orow(qk, q.label, q.items.length, 1, icn('folder', 13, 'color:var(--text-muted);'), q.items, false);
+                        out += orow(qk, q.label, q.items.length, 1, icn('folder', 13, 'color:var(--text-muted);'), q.items, false, mini(q.label, 2, open[qk] ? 2 : 1, ['@' + qk]));
                         if (open[qk]) out += resRows(q.items, 2);
                     });
                 }
@@ -1459,6 +1467,20 @@ OL.treeToggle = function(gE) {
 };
 // Outline layout: open or close a row in place.
 OL.outlineToggle = function(kE) { const o = state.libOutlineOpen || (state.libOutlineOpen = {}), k = decodeURIComponent(kE); o[k] = !o[k]; syncResourceLibraryFilters(); };
+// Outline sliders: the top one sets every row (1 closed, 2 groups open, 3 groups and sub-groups open); a row's own slider
+// sets what is below it (group: 1 closed, 2 open with sub-groups closed, 3 everything below open; sub-group: 1 closed, 2 open).
+OL.outlineLevel = function(v) {
+    v = Number(v); const k = state.libOutlineKeys || { groups: [], subs: [] }, o = state.libOutlineOpen || (state.libOutlineOpen = {});
+    k.groups.forEach((x) => { o[x] = v >= 2; }); k.subs.forEach((x) => { o[x] = v >= 3; });
+    syncResourceLibraryFilters();
+};
+OL.outlineRowLevel = function(keyE, v, subsStr) {
+    v = Number(v); const key = decodeURIComponent(keyE), o = state.libOutlineOpen || (state.libOutlineOpen = {});
+    const subs = String(subsStr || '').split('|').filter(Boolean);
+    if (subs[0] && subs[0].startsWith('@')) o[subs[0].slice(1)] = v >= 2;
+    else { o[`g|${key}`] = v >= 2; subs.forEach((x) => { o[x] = v >= 3; }); }
+    syncResourceLibraryFilters();
+};
 // (older) Folders-only layout, level 1: a card per group (folder, type...). Opening one shows that group's sub-group cards, or its
 // resources straight away if it has no sub-groups.
 OL.drillGroup = function(modeE, groupE, typeKeyE, hasSubs) {
