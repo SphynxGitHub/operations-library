@@ -37,8 +37,16 @@ const statusPill = (ht) => {
     const st = guideStatus(ht), color = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
     return `<span class="pill tiny" title="Click to change status" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')" style="background:${st ? color + '22' : 'transparent'}; color:${color}; border:1px solid ${st ? color + '44' : 'var(--line)'}; font-size:8px; font-weight:bold; padding:2px 6px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:${color};"></span>${esc(st || 'No status')}</span>`;
 };
+// The status dot and name. In the Vault, and on a project's own guides, it opens the status menu; on a master guide shown in a
+// project it is the master's status, read-only (change it in the Vault).
+const guideStatusHtml = (ht, editable) => {
+    const st = guideStatus(ht), c = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
+    return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;${editable ? 'cursor:pointer;' : ''}" title="${editable ? 'Click to change status' : 'Status set on the master guide'}"
+        data-guide-status="${esc(ht.id)}" ${editable ? `onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')"` : ''}>${guideStatusInner(ht)}</span>`;
+};
 export function openGuideStatusMenu(event, htId) {
-    const ht = (state.master.howToLibrary || []).find((h) => String(h.id) === String(htId));
+    const ht = (state.master.howToLibrary || []).find((h) => String(h.id) === String(htId))
+        || ((getActiveClient()?.projectData?.localHowTo) || []).find((h) => String(h.id) === String(htId));
     if (!ht) throw new Error(`Guide ${htId} not found.`);
     const cur = guideStatus(ht), popover = OL.createPopoverContainer(event);
     const btn = (value, label, color) => `<button class="btn tiny soft" style="display:flex; align-items:center; gap:8px; width:100%; text-align:left; justify-content:flex-start; padding:6px 8px; ${cur === value ? 'border:1px solid var(--accent); background:rgba(var(--accent-rgb),0.1);' : ''}" onclick="OL.setGuideStatus('${esc(htId)}', '${esc(value)}'); OL.closePopoverDropdown();"><span style="width:8px; height:8px; border-radius:50%; background:${color}; flex-shrink:0;"></span><span style="flex:1;">${esc(label)}</span>${cur === value ? '<i data-lucide="check" style="width:12px;height:12px;color:var(--accent);"></i>' : ''}</button>`;
@@ -91,8 +99,8 @@ function filterGuides(guides) {
     if (howToSource) guides = guides.filter((ht) => (howToSource === 'local') === isLocalGuide(ht));
     if (window.location.hash.startsWith('#/vault')) {
         if (howToVisibility) guides = guides.filter((ht) => guideAudience(ht) === howToVisibility);
-        if (howToStatusFilter) guides = guides.filter((ht) => (howToStatusFilter === 'none' ? !guideStatus(ht) : guideStatus(ht) === howToStatusFilter));
     }
+    if (howToStatusFilter) guides = guides.filter((ht) => (howToStatusFilter === 'none' ? !guideStatus(ht) : guideStatus(ht) === howToStatusFilter));
     if (howToFavsOnly && typeof OL.guideFavSet === 'function') { const favs = OL.guideFavSet(true); guides = guides.filter((ht) => favs.has(String(ht.id))); }
     const words = howToQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return guides;
@@ -304,7 +312,7 @@ export function renderHowToLibrary() {
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                     ${sel('howto-filter-category', 'Category', `<option value="">All categories</option>${categories.map(c => `<option value="${esc(c)}" ${howToCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}`, "OL.setHowToFilter('category', this.value)")}
                     ${isVaultView ? sel('howto-filter-visibility', 'Visibility', `<option value="">All visibility</option>${Object.keys(GUIDE_AUDIENCES).map(k => `<option value="${k}" ${howToVisibility === k ? 'selected' : ''}>${GUIDE_AUDIENCES[k].label}</option>`).join('')}`, "OL.setHowToFilter('visibility', this.value)") : ''}
-                    ${isVaultView ? sel('howto-filter-status', 'Status', `<option value="">All statuses</option>${GUIDE_STATUSES.map(k => `<option value="${k}" ${howToStatusFilter === k ? 'selected' : ''}>${k}</option>`).join('')}<option value="none" ${howToStatusFilter === 'none' ? 'selected' : ''}>No status set</option>`, "OL.setHowToFilter('status', this.value)") : ''}
+                    ${sel('howto-filter-status', 'Status', `<option value="">All statuses</option>${GUIDE_STATUSES.map(k => `<option value="${k}" ${howToStatusFilter === k ? 'selected' : ''}>${k}</option>`).join('')}<option value="none" ${howToStatusFilter === 'none' ? 'selected' : ''}>No status set</option>`, "OL.setHowToFilter('status', this.value)") : ''}
                     ${isVaultView ? '' : sel('howto-filter-source', 'Source', `<option value="">Master and local</option><option value="master" ${howToSource === 'master' ? 'selected' : ''}>Master guides</option><option value="local" ${howToSource === 'local' ? 'selected' : ''}>Local guides</option>`, "OL.setHowToFilter('source', this.value)")}
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -314,8 +322,8 @@ export function renderHowToLibrary() {
             </div>
             <div id="howto-view-panel" style="display:${howToPanel === 'view' ? 'block' : 'none'}; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                    ${sel('howto-group', 'Group by', `${[['category', 'Category'], ['subcategory', 'Sub-category'], ...(isVaultView ? [['visibility', 'Visibility'], ['status', 'Status']] : []), ['none', 'No grouping']].map(([v, l]) => `<option value="${v}" ${howToGroup === v ? 'selected' : ''}>${l}</option>`).join('')}`, "OL.setHowToGroup(this.value)")}
-                    ${sel('howto-then', 'Then by', `${[['none', 'Nothing'], ['category', 'Category'], ['subcategory', 'Sub-category'], ...(isVaultView ? [['visibility', 'Visibility'], ['status', 'Status']] : [])].map(([v, l]) => `<option value="${v}" ${howToThen === v ? 'selected' : ''}>${l}</option>`).join('')}`, "OL.setHowToThen(this.value)")}
+                    ${sel('howto-group', 'Group by', `${[['category', 'Category'], ['subcategory', 'Sub-category'], ...(isVaultView ? [['visibility', 'Visibility']] : []), ['status', 'Status'], ['none', 'No grouping']].map(([v, l]) => `<option value="${v}" ${howToGroup === v ? 'selected' : ''}>${l}</option>`).join('')}`, "OL.setHowToGroup(this.value)")}
+                    ${sel('howto-then', 'Then by', `${[['none', 'Nothing'], ['category', 'Category'], ['subcategory', 'Sub-category'], ...(isVaultView ? [['visibility', 'Visibility']] : []), ['status', 'Status']].map(([v, l]) => `<option value="${v}" ${howToThen === v ? 'selected' : ''}>${l}</option>`).join('')}`, "OL.setHowToThen(this.value)")}
                     ${sel('howto-archived', 'Archived', `<option value="hide" ${howToShowArchived ? '' : 'selected'}>Hide archived</option><option value="show" ${howToShowArchived ? 'selected' : ''}>Show archived</option>`, "OL.setHowToFilter('archived', this.value)")}
                     ${sel('howto-layout', 'Layout', `<option value="cards" ${['list', 'tree', 'outline'].includes(OL.getViewMode('howto')) ? '' : 'selected'}>Cards</option><option value="list" ${OL.getViewMode('howto') === 'list' ? 'selected' : ''}>List</option><option value="tree" ${OL.getViewMode('howto') === 'tree' ? 'selected' : ''}>Folder tree + results</option><option value="outline" ${OL.getViewMode('howto') === 'outline' ? 'selected' : ''}>Outline (expand in place)</option>`, "OL.setHowToLayout(this.value)")}
                 </div>
@@ -341,7 +349,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const keyOf = (ht, mode) => mode === 'none' ? 'All guides'
         : mode === 'subcategory' ? (String(ht.subCategory || '').trim() || 'No sub-category')
         : (mode === 'visibility' && isVaultView) ? GUIDE_AUDIENCES[guideAudience(ht)].label
-        : (mode === 'status' && isVaultView) ? (guideStatus(ht) || 'No status')
+        : (mode === 'status') ? (guideStatus(ht) || 'No status')
         : (ht.category || 'General');
     const grouped = guides.reduce((acc, ht) => {
         const cat = keyOf(ht, howToGroup);
@@ -354,7 +362,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const statusOrder = [...GUIDE_STATUSES, 'No status'];
     const sortedCats = Object.keys(grouped).sort((a, b) => {
         if (howToGroup === 'visibility' && isVaultView) return visibilityOrder.indexOf(a) - visibilityOrder.indexOf(b);
-        if (howToGroup === 'status' && isVaultView) return statusOrder.indexOf(a) - statusOrder.indexOf(b);
+        if (howToGroup === 'status') return statusOrder.indexOf(a) - statusOrder.indexOf(b);
         const tail = (x) => (x === 'General' || /^No /.test(x)) ? 1 : 0;
         if (tail(a) !== tail(b)) return tail(a) - tail(b);
         return a.localeCompare(b);
@@ -364,14 +372,10 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
     const isList = OL.getViewMode('howto') === 'list';
     // Same markup and sizes as a resource list row: title (11px) and sub-title (10px) on the first row with the status
     // dot at its right, the tags on the row below, and the favorite / archive / delete buttons showing on hover.
-    const guideStatusDot = (ht) => {
-        const st = guideStatus(ht), c = st ? GUIDE_STATUS_COLORS[st] : 'var(--text-muted)';
-        return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status"
-            data-guide-status="${esc(ht.id)}" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')">${guideStatusInner(ht)}</span>`;
-    };
+    const guideStatusDot = (ht) => guideStatusHtml(ht, isVaultView || String(ht.id).includes('local'));
     const listRow = (ht) => {
         const isLocal = String(ht.id).includes('local');
-        const showStatus = isVaultView && !isLocal;
+        const showStatus = !isVaultView || !isLocal;
         return `
         <div class="res-hoverable" style="position:relative;display:flex;align-items:center;gap:12px;padding:10px 34px 10px 14px;
                     background:var(--panel-soft);border:1px solid var(--panel-border);
@@ -392,7 +396,7 @@ function renderHowToGroupedByCategory(guides, client, isVaultView) {
                     <i data-lucide="book-open" style="width:13px;height:13px;color:var(--accent);flex-shrink:0;" title="How-to guide"></i>
                     <span class="pill tiny ${isLocal ? 'soft' : 'vault'}" style="font-size:8px;">${isLocal ? 'LOCAL' : 'MASTER'}</span>
                     ${guideFolderTag(ht)}
-                    ${showStatus ? guideScopePill(ht) : ''}
+                    ${isVaultView && showStatus ? guideScopePill(ht) : ''}
                     ${ht.isArchived ? '<span class="pill tiny danger" style="font-size:8px;">ARCHIVED</span>' : ''}
                 </div>
             </div>
@@ -642,7 +646,7 @@ export function renderHowToCard(clientId, ht, isClientView) {
             ${ht.summary ? `<div style="font-size:10px; color:var(--text-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(ht.summary)}</div>` : ''}
             <div class="card-body" style="margin-top:auto; padding-top:8px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:11px; color:var(--text-muted);">
                 <i data-lucide="book-open" style="width:14px;height:14px;color:var(--accent);" title="How-to guide"></i>
-                ${isVaultView && isMaster ? `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;" title="Click to change status" data-guide-status="${esc(ht.id)}" onclick="event.stopPropagation(); OL.openGuideStatusMenu(event, '${esc(ht.id)}')">${guideStatusInner(ht)}</span>` : ''}
+                ${(!isVaultView || isMaster) ? guideStatusHtml(ht, isVaultView || isLocal) : ''}
             </div>
         </div>
     `;
