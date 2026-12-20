@@ -1615,6 +1615,7 @@ export async function importJotform(client, opts = {}) {
     // not imported and not flagged as removed.
     const chosen = jotformFolderChoice(client);
     let reconcileOpts = {};
+    let labelTree = null;
     if (chosen.length) {
         const tree = jotformFolderTree(await importFrom('jotform', client.id, creds.id, { region: jfRegion, folders: true }));
         const gone = chosen.filter((c) => !tree.byId.has(String(c.id)));
@@ -1622,6 +1623,7 @@ export async function importJotform(client, opts = {}) {
         const allowed = jotformFormIdsIn(tree, chosen.map((c) => String(c.id)));
         forms = forms.filter((f) => f && allowed.has(String(f.id)));
         reconcileOpts = { outOfScope: (r) => !allowed.has(String(r.externalId)) };
+        labelTree = tree;
     }
     const library = client.projectData.localResources || (client.projectData.localResources = []);
     const cardOf = (id) => library.find((r) => r && r.source === 'jotform' && String(r.externalId) === String(id));
@@ -1691,6 +1693,32 @@ export async function importJotform(client, opts = {}) {
         });
     });
     const summary = commitPull(client, 'jotform', items, { reconcileOpts, afterReconcile: (lib) => linkSeededFlow(lib, 'jotform') });
+
+    // Folder and sub-group follow the form's label: the label that was chosen is the folder and the labels inside it are the
+    // sub-group. A card that was moved by hand (its folder no longer matches what the import set last time) is left where it is.
+    if (labelTree) {
+        const chosenIds = new Set(chosen.map((c) => String(c.id)));
+        const chainOf = (f) => { const out = []; let cur = f, guard = 0; while (cur && guard++ < 20) { out.unshift(cur); cur = cur.parentId ? labelTree.byId.get(cur.parentId) : null; } return out; };
+        const placeOf = new Map();   // form id -> { folder, subGroup, depth }
+        labelTree.folders.forEach((lab) => {
+            const chain = chainOf(lab);
+            const rootAt = chain.findIndex((x) => chosenIds.has(x.id));   // the highest chosen label above (or at) this one
+            if (rootAt < 0) return;
+            const folder = chain[rootAt].name, subGroup = chain.slice(rootAt + 1).map((x) => x.name).join(' / ');
+            lab.formIds.forEach((fid) => { const had = placeOf.get(String(fid)); if (!had || chain.length > had.depth) placeOf.set(String(fid), { folder, subGroup, depth: chain.length }); });
+        });
+        (client.projectData.localResources || []).forEach((card) => {
+            if (!card || card.source !== 'jotform') return;
+            const fid = /^jfemail-(\d+)-/.exec(String(card.externalId))?.[1] || String(card.externalId);
+            const want = placeOf.get(String(fid));
+            if (!want) return;
+            const last = card.jfPlace;
+            const untouched = !card.folder || (last && card.folder === last.folder && String(card.subGroup || '') === last.subGroup);
+            if (!untouched) return;
+            card.folder = want.folder; card.subGroup = want.subGroup;
+            card.jfPlace = { folder: want.folder, subGroup: want.subGroup };
+        });
+    }
 
     // keep what was read on each form's card (and its logic, for the "Form logic" callout)
     fresh.forEach((d, id) => {
