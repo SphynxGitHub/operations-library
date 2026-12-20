@@ -102,10 +102,11 @@ export async function jotformLabels(key: string, f: FetchFn, region: unknown = "
   // address, then both, and the error says which call failed and what each try was answered.
   const call = async (path: string): Promise<any> => {
     const sep = path.includes("?") ? "&" : "?";
+    const q = `${sep}apikey=${encodeURIComponent(key)}`;   // lowercase: what Jotform's own Labels calls were answered with
     const tries: Array<[string, string, Record<string, string>]> = [
+      ["address", `${base}${path}${q}`, {}],
       ["header", `${base}${path}`, hdr],
-      ["address", `${base}${path}${sep}apiKey=${encodeURIComponent(key)}`, {}],
-      ["both", `${base}${path}${sep}apiKey=${encodeURIComponent(key)}`, hdr],
+      ["both", `${base}${path}${q}`, hdr],
     ];
     const notes: string[] = [];
     for (const [how, url, h] of tries) {
