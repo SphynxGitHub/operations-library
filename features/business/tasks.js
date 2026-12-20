@@ -717,12 +717,7 @@ OL.renderBusinessTaskManager = function() {
         
                 
         
-                <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
-                    <i data-lucide="list-checks" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
-                    <select id="quick-task-status" class="modal-input tiny" style="padding-left:26px; width:100%;">
-                        ${masterStatuses.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}
-                    </select>
-                </div>
+                
         
                 <div class="qtf-field add-split-btn" style="flex:0 0 auto;">
                     <button type="submit" class="btn tiny primary" style="min-width:96px; height:36px; font-weight: bold; display:flex; align-items:center; justify-content:center; gap:4px;" title="Add — defaults to Task, hover for the Request option">
@@ -748,6 +743,13 @@ OL.renderBusinessTaskManager = function() {
                 </div>
         
                 <input type="date" id="quick-task-duedate" class="modal-input tiny qtf-field" style="flex:1 1 150px; min-width:150px;" title="Due Date">
+
+                <div class="qtf-field" style="flex:1 1 170px; min-width:160px; position:relative; display:flex; align-items:center;">
+                    <i data-lucide="list-checks" style="position:absolute; left:8px; width:13px; height:13px; color:var(--muted); pointer-events:none;"></i>
+                    <select id="quick-task-status" class="modal-input tiny" style="padding-left:26px; width:100%;">
+                        ${masterStatuses.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}
+                    </select>
+                </div>
             </form>
         </div>
 
