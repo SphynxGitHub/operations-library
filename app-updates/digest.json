@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T11:00:00Z",
+  "updatedAt": "2026-12-23T11:30:00Z",
   "items": [
     {
       "app": "Claude",
@@ -895,6 +895,14 @@
       "date": "2026-12-11",
       "summary": "eMoney updated its prospecting and onboarding tools, adding a Document Processing tool that turns documents like W-2s and investment statements into data ready for plans. Source is trade press, not the vendor.",
       "sourceUrl": "https://thinkadvisor.com/2026/12/11/emoney-updates-prospecting-onboarding-tools/",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "Wealthbox",
+      "kind": "feature",
+      "date": "2026-12-15",
+      "summary": "Wealthbox added AI Widgets (describe a dashboard widget in plain language and it builds charts, tables or summaries from CRM data; Premier and Enterprise) and an AI Template Assistant that drafts workflow, note and task templates from a prompt (workflow templates need Pro or higher).",
+      "sourceUrl": "https://www.wealthbox.com/ai-powered-widgets-templates-describe-it-build-it/",
       "checkedAt": "2026-12-23"
     }
   ]
