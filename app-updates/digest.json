@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T10:30:00Z",
+  "updatedAt": "2026-12-23T11:00:00Z",
   "items": [
     {
       "app": "Claude",
@@ -776,6 +776,126 @@
       "summary": "Project Manager agent status reports, previously limited to premium plans, are now available to basic-plan users in Microsoft 365 Copilot.",
       "sourceUrl": "https://learn.microsoft.com/en-us/copilot/improve/release-notes",
       "checkedAt": "2026-12-22"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-22",
+      "summary": "Team Chat added: one-click calls to a teammate, assigning client conversations, importing Slack history and scheduled messages.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-21",
+      "summary": "Call screening: callers state their name before the phone rings, unknown numbers can be screened, and an AI screener can answer calls.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "A new MCP server lets Claude or ChatGPT look up conversations, calls and contacts in CurrentClient and take a few approved actions.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-17",
+      "summary": "A live calls board shows waiting and active calls firm-wide, with listen, whisper, join, take-over and redirect options.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-16",
+      "summary": "Call handoff moves a live call between computer and phone without dropping the caller.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-14",
+      "summary": "Fax: send and receive faxes as PDFs from a dedicated fax line inside the app.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-11",
+      "summary": "File shares: secure client-document links protected by email code or password, with malware scanning, view tracking and expiry.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-10",
+      "summary": "Calendar integration: connect Google Calendar or Outlook to see teammates' busy/free status when transferring calls.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "CurrentClient",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Contact rules check calls and texts against calling hours, frequency limits and holidays in the client's time zone, and log each decision.",
+      "sourceUrl": "https://currentclient.com/changelog",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "ActiveCampaign",
+      "kind": "feature",
+      "date": "2026-12-17",
+      "summary": "Campaigns can be paused, resumed and stopped from the Active Intelligence chat, with an approval card before resuming; Smart Send setup chat can also redraft on request.",
+      "sourceUrl": "https://www.activecampaign.com/release-notes/feed.md",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "ActiveCampaign",
+      "kind": "feature",
+      "date": "2026-12-17",
+      "summary": "Contact and deal pages now show notes from linked records, and the segment builder gained an 'is not unsubscribed from list' condition.",
+      "sourceUrl": "https://www.activecampaign.com/release-notes/feed.md",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "ActiveCampaign",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Automation steps can reuse earlier AI output to fill contact fields, custom AI tasks support up to 20 named text outputs, and the automations list can be filtered by AI trigger.",
+      "sourceUrl": "https://www.activecampaign.com/release-notes/feed.md",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "Mailchimp",
+      "kind": "feature",
+      "date": "2026-12-09",
+      "summary": "Mailchimp launched an MCP server so AI tools can review campaign results, segment contacts and draft or schedule campaigns, with changes previewed and confirmed first. Free on all plans.",
+      "sourceUrl": "https://mailchimp.com/en/whats-new/",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "Zapier Email",
+      "kind": "pricing",
+      "date": "2026-12-22",
+      "summary": "Zapier MCP tool calls are free until 12 p.m. ET on 2027-01-05, after which each call counts as one task. No plan tier price changes were seen.",
+      "sourceUrl": "https://zapier.com/pricing.md",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "eMoney",
+      "kind": "feature",
+      "date": "2026-12-11",
+      "summary": "eMoney updated its prospecting and onboarding tools, adding a Document Processing tool that turns documents like W-2s and investment statements into data ready for plans. Source is trade press, not the vendor.",
+      "sourceUrl": "https://thinkadvisor.com/2026/12/11/emoney-updates-prospecting-onboarding-tools/",
+      "checkedAt": "2026-12-23"
     }
   ]
 }
