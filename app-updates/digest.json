@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-26T10:24:00Z",
+  "updatedAt": "2026-12-27T10:35:00Z",
   "items": [
     {
       "app": "Claude",
@@ -695,22 +695,6 @@
       "date": "2026-10-28",
       "summary": "Wealthbox Vault is a $29 per user per month add-on with unlimited file storage, full-content search, file versions and a Compliance Monitor role; AI document features are included on every plan.",
       "sourceUrl": "https://www.wealthbox.com/introducing-wealthbox-vault-advanced-file-storage-and-ai-powered-document-management/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Wealthbox",
-      "kind": "feature",
-      "date": "2026-10-27",
-      "summary": "Wealthbox opened an MCP-based Developer Portal for approved technology partners to build and submit AI integrations; Holistiplan and Nitrogen integrations are already available.",
-      "sourceUrl": "https://www.wealthbox.com/wealthbox-introduces-developer-portal-to-expand-ai-integrations-for-financial-advisors/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Holistiplan",
-      "kind": "feature",
-      "date": "2026-10-27",
-      "summary": "Holistiplan launched a Strategy Library of pre-built tax planning scenarios and expanded document collection (IRS transcripts, pay stubs) and modeling (Schedule E, scenario analysis).",
-      "sourceUrl": "https://www.holistiplan.com/news/holistiplan-announces-strategy-library-with-pre-built-planning-scenarios-expands-document-collection-and-modeling-capabilities-2/",
       "checkedAt": "2026-11-20"
     },
     {
