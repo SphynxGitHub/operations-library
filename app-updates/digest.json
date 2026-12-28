@@ -1,6 +1,22 @@
 {
-  "updatedAt": "2026-12-28T11:40:00Z",
+  "updatedAt": "2026-12-28T21:12:30Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "release",
+      "date": "2026-12-21",
+      "summary": "Claude Opus 5.6 launched for long-running agentic and knowledge work, priced at $4 per million input tokens and $20 per million output tokens on the API.",
+      "sourceUrl": "https://platform.claude.com/docs/en/release-notes/overview",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Google Chat gets a dedicated Agents section in the conversation list on desktop, Android and iOS, making AI agents easier to find and organize.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/weekly-recap-12-18-2026.html",
+      "checkedAt": "2026-12-28"
+    },
     {
       "app": "Google Workspace",
       "kind": "feature",
