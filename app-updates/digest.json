@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-27T10:35:00Z",
+  "updatedAt": "2026-12-28T10:23:58Z",
   "items": [
     {
       "app": "Claude",
@@ -687,14 +687,6 @@
       "date": "2026-10-29",
       "summary": "Zocks adds Collaborative Booking for multi-participant scheduling, customizable scheduling email templates and two dedicated Administrative Assistant roles.",
       "sourceUrl": "https://www.zocks.io/blog/october-2026-product-update",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Wealthbox",
-      "kind": "pricing",
-      "date": "2026-10-28",
-      "summary": "Wealthbox Vault is a $29 per user per month add-on with unlimited file storage, full-content search, file versions and a Compliance Monitor role; AI document features are included on every plan.",
-      "sourceUrl": "https://www.wealthbox.com/introducing-wealthbox-vault-advanced-file-storage-and-ai-powered-document-management/",
       "checkedAt": "2026-11-20"
     },
     {
