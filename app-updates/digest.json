@@ -1,6 +1,14 @@
 {
-  "updatedAt": "2026-12-28T21:12:30Z",
+  "updatedAt": "2026-12-28T21:12:39Z",
   "items": [
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-22",
+      "summary": "Projects in Claude can now send messages to each other (beta on Pro, Max and Ultra plans), which could help coordinate separate workstreams.",
+      "sourceUrl": "https://claude.com/changelog/projects-can-message-each-other",
+      "checkedAt": "2026-12-28"
+    },
     {
       "app": "Claude",
       "kind": "release",
