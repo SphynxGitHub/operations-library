@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T21:12:39Z",
+  "updatedAt": "2026-12-28T21:13:01Z",
   "items": [
     {
       "app": "Claude",
@@ -935,6 +935,30 @@
       "date": "2026-12-28",
       "summary": "Claude Enterprise's beta model router (shown as \"auto\" in the model picker) picks a model and effort level per request. Models released in December 2026 reach it on January 5, 2027, and admins who opt out of a model update must also turn the router off for members to keep them off the new model.",
       "sourceUrl": "https://support.claude.com/en/articles/18415222-model-router-in-unified-claude-beta",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-22",
+      "summary": "Claude Enterprise usage and cost analytics reports now show some costs during the month instead of only after it closes. Model, product and context_window fields can now be null, and Nov/Dec totals may be higher than previously saved reports, so re-pull both months.",
+      "sourceUrl": "https://platform.claude.com/docs/en/release-notes/overview",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Workspace Studio flows gained per-step approvals, custom Gmail label triggers and webhook headers, which helps with approval-style automations. Calendar on the web can also temporarily display another time zone, which is handy for scheduling.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/weekly-recap-12-18-2026.html",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Google Meet",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Users can now make and answer 1:1 Google Meet calls from the Meet tab inside the Gmail iOS app.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/weekly-recap-12-18-2026.html",
       "checkedAt": "2026-12-28"
     }
   ]
