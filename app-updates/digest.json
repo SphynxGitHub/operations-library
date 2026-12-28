@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T10:23:58Z",
+  "updatedAt": "2026-12-28T21:10:55Z",
   "items": [
     {
       "app": "Claude",
@@ -880,6 +880,14 @@
       "summary": "Wealthbox added AI Widgets (describe a dashboard widget in plain language and it builds charts, tables or summaries from CRM data; Premier and Enterprise) and an AI Template Assistant that drafts workflow, note and task templates from a prompt (workflow templates need Pro or higher).",
       "sourceUrl": "https://www.wealthbox.com/ai-powered-widgets-templates-describe-it-build-it/",
       "checkedAt": "2026-12-23"
+    },
+    {
+      "app": "Claude",
+      "kind": "feature",
+      "date": "2026-12-28",
+      "summary": "Claude Enterprise's beta model router (shown as \"auto\" in the model picker) picks a model and effort level per request. Models released in December 2026 reach it on January 5, 2027, and admins who opt out of a model update must also turn the router off for members to keep them off the new model.",
+      "sourceUrl": "https://support.claude.com/en/articles/18415222-model-router-in-unified-claude-beta",
+      "checkedAt": "2026-12-28"
     }
   ]
 }
