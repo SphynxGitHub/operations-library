@@ -1,6 +1,30 @@
 {
-  "updatedAt": "2026-12-28T21:10:55Z",
+  "updatedAt": "2026-12-28T11:40:00Z",
   "items": [
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Google Calendar on the web can now temporarily show another time zone without changing your main time zone setting, which helps when scheduling across regions.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/weekly-recap-12-18-2026.html",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Google Workspace",
+      "kind": "feature",
+      "date": "2026-12-18",
+      "summary": "Workspace Studio flows gained per-step approvals, custom Gmail label triggers and webhook headers, giving more control over how automations start, get reviewed and connect to outside services.",
+      "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/weekly-recap-12-18-2026.html",
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Claude",
+      "kind": "pricing",
+      "date": "2026-12-21",
+      "summary": "Anthropic released Claude Opus 5.6 ($4 input / $20 output per million tokens) and Claude Sonnet 5.6 ($2 / $10), both with adaptive thinking always on, on the Claude API and the major cloud platforms.",
+      "sourceUrl": "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+      "checkedAt": "2026-12-28"
+    },
     {
       "app": "Claude",
       "kind": "feature",
