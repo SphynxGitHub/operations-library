@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T21:13:01Z",
+  "updatedAt": "2026-12-29T10:23:56Z",
   "items": [
     {
       "app": "Claude",
@@ -711,30 +711,6 @@
       "date": "2026-11-03",
       "summary": "Formula Fields arrive on Premier and Enterprise plans, calculating numbers and dates that show on records, report columns and filters.",
       "sourceUrl": "https://www.wealthbox.com/introducing-formula-fields-in-wealthbox/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Wealthbox",
-      "kind": "feature",
-      "date": "2026-10-29",
-      "summary": "Wealthbox is available in Apple CarPlay on all plans for voice-created contacts, notes and tasks and asking about your day; it needs iOS 26.4 or later and a CarPlay-compatible vehicle.",
-      "sourceUrl": "https://www.wealthbox.com/wealthbox-is-now-available-in-carplay/",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Zocks",
-      "kind": "feature",
-      "date": "2026-10-29",
-      "summary": "Zocks adds prefilled, validated Schwab account opening (Ultimate plan) and live Schwab balances, positions, cost basis and gains in Meeting Prep, Ask Anything and forms on all plans.",
-      "sourceUrl": "https://www.zocks.io/blog/october-2026-product-update",
-      "checkedAt": "2026-11-20"
-    },
-    {
-      "app": "Zocks",
-      "kind": "feature",
-      "date": "2026-10-29",
-      "summary": "Zocks adds Collaborative Booking for multi-participant scheduling, customizable scheduling email templates and two dedicated Administrative Assistant roles.",
-      "sourceUrl": "https://www.zocks.io/blog/october-2026-product-update",
       "checkedAt": "2026-11-20"
     },
     {
