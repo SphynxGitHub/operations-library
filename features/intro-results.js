@@ -55,7 +55,7 @@ export function introResultHtml(client) {
     const when = cur?.recordedAt ? new Date(cur.recordedAt).toLocaleDateString() : '';
     const qDone = client.projectData?.introQuestionnaire?.completedAt;
     return `<span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <button class="btn tiny primary" onclick="OL.openIntroQuestionnaire('${id}')">${qDone ? 'Open intro call questionnaire' : 'Intro call questionnaire'}</button>
+        <button class="btn tiny primary" onclick="OL.openIntroQuestionnaire('${id}')">${qDone ? 'Open Preliminary Questionnaire' : 'Preliminary Questionnaire'}</button>
         <select id="ir-outcome-${id}" class="modal-input tiny" style="width:auto;" title="Intro call outcome">
             <option value="">Intro call outcome...</option>${INTRO_OUTCOMES.map(opt).join('')}
         </select>
