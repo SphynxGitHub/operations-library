@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-29T14:58:08Z",
+  "updatedAt": "2026-12-30T10:19:17Z",
   "items": [
     {
       "app": "Claude",
@@ -936,6 +936,14 @@
       "summary": "Users can now make and answer 1:1 Google Meet calls from the Meet tab inside the Gmail iOS app.",
       "sourceUrl": "https://workspaceupdates.googleblog.com/2026/12/weekly-recap-12-18-2026.html",
       "checkedAt": "2026-12-28"
+    },
+    {
+      "app": "Wealthbox",
+      "kind": "feature",
+      "date": "2026-12-16",
+      "summary": "Wealthbox launched a ChatGPT plugin, available on all Wealthbox plans, that brings client context into ChatGPT for meeting prep, client snapshots, follow-up tracking and drafting communications, with notes and tasks savable back to Wealthbox. Some firms need a ChatGPT workspace admin to enable it first.",
+      "sourceUrl": "https://www.techdogs.com/tech-news/pr-newswire/wealthbox-brings-client-intelligence-into-chatgpt",
+      "checkedAt": "2026-12-30"
     }
   ]
 }
