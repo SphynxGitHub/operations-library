@@ -266,11 +266,10 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
         who: '',
-        closeout: '',
+        closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
         estimate: `${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
             ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
         close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
-            ${sel('outcome', 'Final outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}
             ${sel('followUp', 'Set a date to follow up and check in?', YN, a.followUp)}
             <label class="iq-f" id="iq-date-wrap" style="${a.followUp === 'Yes' ? '' : 'display:none;'}"><span class="tiny muted">Follow up on (blank = in 3 days)</span><input class="modal-input" type="date" data-iq="followUpDate" value="${esc(a.followUpDate || '')}" onchange="OL.introQSave(this)"></label></div>
             ${area('internalNotes', 'Internal notes', a.internalNotes, 5)}`,
@@ -422,15 +421,6 @@ window.OL.introQSave = async function (el) {
 window.OL.introQComplete = async function () {
     try {
         await window.OL.introQApplyApps();
-        // When we cannot assist, the result fields are hidden, so the outcome is set from what the request actually is
-        const root = document.getElementById('iq-root');
-        if (root?.querySelector('[data-iq="canAssist"]')?.value === 'No') {
-            const sel = root.querySelector('[data-iq="outcome"]'), fu = root.querySelector('[data-iq="followUp"]');
-            if (!sel || !fu) throw new Error('The result fields are missing from the form.');
-            sel.value = root.querySelector('[data-iq="actualRequest"]')?.value === 'Virtual Assisting' ? 'VA or Paraplanner' : 'Not a Good Fit';
-            fu.value = 'No';
-            if (sel.value !== 'VA or Paraplanner' && sel.value !== 'Not a Good Fit') throw new Error('Could not set the outcome for a call we cannot assist with.');
-        }
         const { clientId, answers } = await persist(true);
         if (!answers.outcome) throw new Error('Choose the final outcome first.');
         const made = await recordIntroResult(clientId, { outcome: answers.outcome, followUp: answers.followUp === 'Yes', followUpDate: answers.followUpDate || '', source: 'questionnaire' });
