@@ -36,10 +36,14 @@ function arielleOnCall(evt) { const l = eventAssignees(evt); return !l.length ||
 // Inline answer controls inside the script. They carry data-iq like the form fields, so they save with the rest, and the
 // script re-renders on each change to show or hide the next piece (same idea as Jotform conditional logic).
 const ESTIMATES = [
+    ['adhoc', 'Ad-hoc hourly troubleshooting', '$350/hr, starting with one coaching session'],
     ['small', 'Small, defined-scope project', '1 hour at $350 = $350'],
     ['documented', 'Workflows documented', '3 hours, $1,000 (a small discount on $1,050)'],
     ['undocumented', 'Workflows not documented', '6 hours, $2,000 (a small discount on $2,100)']];
+// A small, clearly defined troubleshooting call that we can help with and that has no other areas: ad-hoc hourly, no estimate questions
+export const quickTroubleshoot = (a) => /troubleshoot/i.test(a.situation || '') && a.canAssist === 'Yes' && a.otherAreas === 'No';
 function suggestEstimate(a) {
+    if (quickTroubleshoot(a)) return 'adhoc';
     if (/^yes/i.test(a.clearIdea || '')) return 'small';
     if (a.writtenWorkflows === 'Yes') return 'documented';
     if (a.writtenWorkflows === 'No') return 'undocumented';
@@ -120,7 +124,7 @@ const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' :
     steps.push({ key: 'other', hidden: proj || no, html: (proj || no) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
     const sug = suggestEstimate(a), chosen = ESTIMATES.find((e) => e[0] === (a.estimate || ''));
-    steps.push({ key: 'estimate', hidden: no, html: no ? '' : H('Upfront estimate') + qs.map(say).join('')
+    steps.push({ key: 'estimate', hidden: no, html: no ? '' : quickTroubleshoot(a) ? H('Upfront estimate') + note('Suggested from the answers: Ad-hoc hourly troubleshooting.') + say('"Because this is a clearly-defined, small scope troubleshooting project, our recommendation is to do this as an ad-hoc hourly engagement. Arielle will meet with you over Zoom and help you do hands-on troubleshooting during the call. Our hourly rate is $350 and after that first call if it seems like more time is needed you\'ll have a clear idea and can discuss next steps at that time. When we wrap up I\'ll send you a recap email with the link to book a coaching session included."') : H('Upfront estimate') + qs.map(say).join('')
         + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
         + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
     steps.push({ key: 'close', hidden: no, html: no ? '' : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
@@ -261,11 +265,11 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
         closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
-        estimate: `<div class="iq-g">${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
+        estimate: `<div id="iq-est-fields" style="${quickTroubleshoot(a) ? 'display:none;' : ''}"><div class="iq-g">${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
             ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
-            ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
+            ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}</div>
             ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
         close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
             ${sel('followUp', 'Set a date to follow up and check in?', YN, a.followUp)}
@@ -408,6 +412,7 @@ window.OL.introQAttendee = async function (box) {
 
 let iqEvt = null;
 window.OL.introQSave = async function (el) {
+    try { const f = document.getElementById('iq-est-fields'); if (f) f.style.display = quickTroubleshoot(collect()) ? 'none' : ''; } catch (e) { console.error('estimate fields toggle failed', e); }
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
