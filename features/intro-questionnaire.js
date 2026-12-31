@@ -118,12 +118,11 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         <div>
           <div class="iq-g">${txt('firstName', 'First name', a.firstName)}${txt('lastName', 'Last name', a.lastName)}${txt('email', 'Email', a.email, 'email')}${txt('company', 'Company', a.company)}${txt('website', 'Website', a.website)}
             ${txt('meetingDate', 'Meeting date and time', a.meetingDate || '', 'datetime-local')}${sel('filler', 'Form filler', FILLERS, a.filler)}${sel('crm', 'CRM', CRMS, a.crm)}${sel('heard', 'How did they hear about us?', HEARD, a.heard)}
-            ${txt('referrer', "Referring person's name", a.referrer)}</div>
+            ${txt('referrer', "Referring person's name", a.referrer)}${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}</div>
           ${head('Confirm what they told us when booking')}
           ${bookedHtml}
-          ${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}
           <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
-          ${area('infoFix', 'If not, what needs to be fixed?', a.infoFix, 2)}
+          <div id="iq-fix-wrap" style="${a.infoCorrect === 'No' ? '' : 'display:none;'}">${area('infoFix', 'What needs to be fixed?', a.infoFix, 2)}</div>
           ${head('What they are looking for')}
           ${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
           ${area('systems', 'Which systems are you looking for help with?', a.systems, 2)}
@@ -176,6 +175,7 @@ async function persist(final) {
 }
 
 window.OL.introQSave = async function (el) {
+    if (el?.getAttribute?.('data-iq') === 'infoCorrect') { const w = document.getElementById('iq-fix-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
     catch (e) { window.OL.showToast?.('Could not save the questionnaire: ' + (e.message || e)); throw e; }
