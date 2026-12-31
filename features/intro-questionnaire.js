@@ -71,7 +71,7 @@ export function scriptHtml(a, evt) {
         '"Which apps are involved, and do you have admin access to each one?"',
         '"Who can get us API keys or logins, and how quickly?"',
         '"Is your CRM clean enough to automate on, or would it need cleanup first?"'];
-    const follow = note('The goal of this call is only the upfront time estimate. Do not pick a plan.');
+    const follow = '';
     return `
     ${h('1. Open')}
     ${say('"Can you hear us ok?" Wait for a yes.')}
