@@ -235,15 +235,12 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const booked = parseBooking(evt?.description);
     const a = prefill(client, saved, bookingToAnswers(booked));
     if (evt?.start && !a.meetingDate) a.meetingDate = new Date(evt.start).toISOString().slice(0, 16);
-    const bookedHtml = Object.keys(booked).length
-        ? `<div class="tiny" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;line-height:1.5;"><div class="muted" style="margin-bottom:3px;">What they entered when booking</div>${[...BOOKING_LABELS, ANYTHING_ELSE].filter((l) => booked[l]).map((l) => `<div><b>${esc(l.replace(/:$/, ''))}</b> ${esc(booked[l].replace(/\n/g, ', '))}</div>`).join('')}</div>`
-        : '';
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
     const right = {
         open: attendeesHtml(evt),
-        booked: `${bookedHtml}${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
-            <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
-            <div id="iq-fix-wrap" style="${a.infoCorrect === 'No' ? '' : 'display:none;'}">${area('infoFix', 'What needs to be fixed?', a.infoFix, 2)}</div>`,
+        booked: `${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
+            ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
+            ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
         listen: `${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
             ${area('systems', 'Which systems are you looking for help with?', a.systems, 2)}
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
@@ -398,7 +395,6 @@ let iqEvt = null;
 window.OL.introQSave = async function (el) {
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
-    if (el?.getAttribute?.('data-iq') === 'infoCorrect') { const w = document.getElementById('iq-fix-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
     catch (e) { window.OL.showToast?.('Could not save the questionnaire: ' + (e.message || e)); throw e; }
