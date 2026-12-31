@@ -82,14 +82,14 @@ export function scriptSteps(a, evt) {
         ? note('They gave a lot of detail. Say it back briefly, then skip ahead to what they have tried, and do not re-ask what they already told us.')
         : amount === 1 ? note('They gave a little. Say it back, then ask them to fill in the rest.') : '';
     const invite = /troubleshoot/i.test(sit)
-        ? '"I\'d love to hear a little more detail about what you\'ve tried so far and where you\'re getting stuck."'
+        ? '"Can you tell me more about the issue you\'re experiencing vs. what you\'re wanting to happen?"'
         : /preparing for a project/i.test(sit)
             ? '"I\'d love to hear a little more information about your vision."'
             : /question|additional information/i.test(sit)
                 ? '"I\'d love to know how I can provide more information and answer your questions."'
                 : '"I\'d love to hear a little more detail about what you\'re looking for."';
     const ask = /troubleshoot/i.test(sit)
-        ? ['"Walk me through what is happening, what you expected, and what you have tried so far."', '"When did it last work correctly, and did anything change around then?"']
+        ? ['"Was it working before and now it\'s giving you an error, or have you not been able to get it to work yet?"', '"What have you tried so far and where are you getting stuck?"', '"Have you made any recent changes that may have caused or contributed to the issue?"']
         : /preparing for a project/i.test(sit)
             ? ['"What would a good result look like for you, and what is driving the timing?"', '"What have you tried or put in place so far, and where are you getting stuck?"']
             : ['"What have you tried so far, and where are you getting stuck?"', '"What would be most helpful to walk away with today?"'];
@@ -112,9 +112,10 @@ export function scriptSteps(a, evt) {
         + (!a.actualRequest ? note('Choose what it is actually a request for on the right.')
             : partner ? say('"But we have a great referral for you, ' + esc(partner) + '. As soon as we hop off the call I\'ll send you a recap email including that information."')
                 : note('No recommended partner is set yet for ' + esc(a.actualRequest) + '.') + say('"Unfortunately we don\'t yet have a partner for this particular area that we can refer you to, but if anyone comes our way we\'ll send their information to you."'));
-    steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline });
+const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline;
     const no0 = a.canAssist === 'No';
-    steps.push({ key: 'listen', hidden: no0, html: no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
+    const listenHtml = no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('');
+    steps.push({ key: 'booked', html: bookedHtml3 + listenHtml });
     const no = a.canAssist === 'No';
     steps.push({ key: 'other', hidden: proj || no, html: (proj || no) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
@@ -256,13 +257,13 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         booked: `<div class="iq-g">${sel('canAssist', 'Does this sound like something we can assist with?', YN, a.canAssist)}</div>
             <div id="iq-actual-wrap" style="${a.canAssist === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('actualRequest', 'This is actually a request for...', ACTUAL_REQUESTS, a.actualRequest)}</div></div>
             ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
-            ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
-        listen: `${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
+            ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}
+            <div id="iq-listen-wrap" style="${a.canAssist === 'No' ? 'display:none;' : ''}">${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             <div class="iq-g">${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
             ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
-            ${area('vision', 'Their vision for what they want to do', a.vision)}`,
+            ${area('vision', 'Their vision for what they want to do', a.vision)}</div>`,
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
         who: '',
@@ -412,7 +413,7 @@ let iqEvt = null;
 window.OL.introQSave = async function (el) {
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
-    if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
+    if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none';  const l = document.getElementById('iq-listen-wrap'); if (l) l.style.display = el.value === 'No' ? 'none' : '';}
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
     catch (e) { window.OL.showToast?.('Could not save the questionnaire: ' + (e.message || e)); throw e; }
