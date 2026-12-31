@@ -59,6 +59,13 @@ export function scriptHtml(a, evt) {
     const lead = amount >= 2
         ? note('They gave a lot of detail. Say it back briefly, then skip ahead to what they have tried, and do not re-ask what they already told us.')
         : amount === 1 ? note('They gave a little. Say it back, then ask them to fill in the rest.') : '';
+    const invite = /troubleshoot/i.test(sit)
+        ? '"I\'d love to hear a little more detail about what you\'ve tried so far and where you\'re getting stuck."'
+        : /preparing for a project/i.test(sit)
+            ? '"I\'d love to hear a little more information about your vision."'
+            : /question|additional information/i.test(sit)
+                ? '"I\'d love to know how I can provide more information and answer your questions."'
+                : '"I\'d love to hear a little more detail about what you\'re looking for."';
     const ask = /troubleshoot/i.test(sit)
         ? ['"Walk me through what is happening, what you expected, and what you have tried so far."', '"When did it last work correctly, and did anything change around then?"']
         : /preparing for a project/i.test(sit)
@@ -80,7 +87,7 @@ export function scriptHtml(a, evt) {
     ${say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."')}
     ${h('3. What they booked for' + (company ? ' (' + company + ')' : ''))}
     ${lead}${ref.join('')}
-    ${say('"I\'d love to hear a little more detail about what you\'ve tried so far and where you\'re getting stuck."')}
+    ${say(invite)}
     ${h('4. Listen, then ask')}
     ${ask.map(say).join('')}${follow}
     ${qs.map(say).join('')}
