@@ -43,8 +43,9 @@ const ESTIMATES = [
 export const quickTroubleshoot = (a) => /troubleshoot/i.test(a.situation || '') && a.canAssist === 'Yes' && a.otherAreas === 'No';
 function suggestEstimate(a) {
     if (quickTroubleshoot(a)) return 'adhoc';
-    if (a.writtenWorkflows === 'Yes') return 'documented';
-    // Documented (and following it) = 3 hours. Not documented, or not confident = 6 hours, unless they will finish documenting first.
+    // Documented and confident = 3 hours. Not documented, or not confident and wanting help = 6 hours.
+    // Not written down, not confident and no help wanted: no estimate, they finish documenting first.
+    if (a.writtenWorkflows === 'Yes') return (a.processConfident === 'No' && a.wantsProcessHelp === 'Yes') ? 'undocumented' : 'documented';
     if (a.writtenWorkflows === 'No') return (a.processConfident === 'No' && a.wantsProcessHelp === 'No') ? '' : 'undocumented';
     return '';
 }
@@ -126,7 +127,7 @@ const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' :
         return H('Upfront estimate')
             + say('"Thank you for that information. At a high level, it sounds like something we can assist you with. I have a few more questions for you and that\'ll give us an answer as far as the best next step."')
             + say('"What is the current state of your workflows and standard operating procedures? Are they written down and documented in a way that you follow consistently?"')
-            + (wf === 'Yes' ? say('"Great! Can you tell me where they are currently stored?"') : '')
+            + (wf === 'Yes' ? say('"Great! Can you tell me where they are currently stored?"') + say('"And do you feel confident in those processes as they stand, or are you looking for assistance improving them?"') : '')
             + (wf === 'No' ? say('"Ok, understood. Do you feel confident in your processes as they stand, even though they\'re not currently documented, or are you looking for assistance with process development?"') : '')
             + (finishFirst ? say('"Given that information, our recommendation is to complete that project first and then come back to us. We need your documented workflows in order to review and suggest areas of opportunity and implement those recommendations. If you\'d like we can set a follow up date to touch base with you or we can leave the ball in your court and you can reach out when you\'re ready."') + note('No estimate for this path. Set a follow-up date on the next row if they want one.')
                 : (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer the questions on the right to get a suggestion.'))
@@ -275,9 +276,9 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
         estimate: `<div id="iq-est-fields" style="${quickTroubleshoot(a) ? 'display:none;' : ''}"><div class="iq-g">${sel('writtenWorkflows', 'Workflows and SOPs written down and followed consistently?', YN, a.writtenWorkflows)}</div>
             <div id="iq-w-stored" style="${a.writtenWorkflows === 'Yes' ? '' : 'display:none;'}">${txt('workflowsStored', 'Where are they stored?', a.workflowsStored)}</div>
-            <div id="iq-w-nodoc" style="${a.writtenWorkflows === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('processConfident', 'Confident in their processes as they stand?', YN, a.processConfident)}</div>
+            <div id="iq-w-nodoc" style="${a.writtenWorkflows === 'Yes' || a.writtenWorkflows === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('processConfident', 'Confident in their processes as they stand?', YN, a.processConfident)}</div>
               <div id="iq-w-help" style="${a.processConfident === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('wantsProcessHelp', 'Looking for assistance with process development?', YN, a.wantsProcessHelp)}</div>
-                <div id="iq-w-reason" style="${a.wantsProcessHelp === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('noHelpReason', 'Reason', ['DIYing it', 'Already working with an outside consultant', 'Other'], a.noHelpReason)}</div></div></div></div>
+                <div id="iq-w-reason" style="${a.processConfident === 'No' && a.wantsProcessHelp === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('noHelpReason', 'Reason', ['DIYing it', 'Already working with an outside consultant', 'Other'], a.noHelpReason)}</div></div></div></div>
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}</div>
@@ -430,9 +431,9 @@ window.OL.introQSave = async function (el) {
     } catch (e) { console.error('assist question move failed', e); }
     try {
         const c = collect(), show = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
-        show('iq-w-stored', c.writtenWorkflows === 'Yes'); show('iq-w-nodoc', c.writtenWorkflows === 'No');
-        show('iq-w-help', c.writtenWorkflows === 'No' && c.processConfident === 'No');
-        show('iq-w-reason', c.writtenWorkflows === 'No' && c.processConfident === 'No' && c.wantsProcessHelp === 'No');
+        show('iq-w-stored', c.writtenWorkflows === 'Yes'); show('iq-w-nodoc', c.writtenWorkflows === 'Yes' || c.writtenWorkflows === 'No');
+        show('iq-w-help', c.processConfident === 'No');
+        show('iq-w-reason', c.processConfident === 'No' && c.wantsProcessHelp === 'No');
     } catch (e) { console.error('estimate questions toggle failed', e); }
     try { const f = document.getElementById('iq-est-fields'); if (f) f.style.display = quickTroubleshoot(collect()) ? 'none' : ''; } catch (e) { console.error('estimate fields toggle failed', e); }
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
