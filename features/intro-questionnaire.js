@@ -111,18 +111,22 @@ export function scriptSteps(a, evt) {
         + say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx.${withMe ? ' ' + withMe : ''}"`)
         + (chadOnCall(evt) ? '' : note('Chad is not marked as attending. Add him on the right if he joins.'))
         + H('Purpose') + say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."') });
+    // For "questions / more information" calls, "can we assist" is only asked once they name other areas (in the other-areas step)
+    const isQ = /question|additional information/i.test(sit);
+    const ca = (isQ && a.otherAreas !== 'Yes') ? '' : a.canAssist;
     const partner = PARTNERS[a.actualRequest || ''] || '';
-    const decline = a.canAssist !== 'No' ? '' : say('"Understood. What you\'re describing is not our area of expertise."')
+    const decline = ca !== 'No' ? '' : say('"Understood. What you\'re describing is not our area of expertise."')
         + (!a.actualRequest ? note('Choose what it is actually a request for on the right.')
             : partner ? say('"But we have a great referral for you, ' + esc(partner) + '. As soon as we hop off the call I\'ll send you a recap email including that information."')
                 : note('No recommended partner is set yet for ' + esc(a.actualRequest) + '.') + say('"Unfortunately we don\'t yet have a partner for this particular area that we can refer you to, but if anyone comes our way we\'ll send their information to you."'));
-const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline;
-    const no0 = a.canAssist === 'No';
+const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + (isQ ? '' : decline);
+    const no0 = ca === 'No' && !isQ;
     const listenHtml = no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('');
     steps.push({ key: 'booked', html: bookedHtml3 + listenHtml });
-    const no = a.canAssist === 'No';
-    steps.push({ key: 'other', hidden: proj || no, html: (proj || no) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
-        + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
+    const no = ca === 'No', hideOther = proj || (no && !isQ);
+    steps.push({ key: 'other', hidden: hideOther, html: hideOther ? '' : H('Other areas') + say(isQ ? '"Now that we\'ve addressed your questions, are there any other areas you wanted us to look at as far as your workflows or automation?"' : '"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
+        + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.')
+            + (isQ ? (ca === 'No' ? decline : note('Does this sound like something we can assist with? Answer on the right.')) : '') : '') });
     const sug = suggestEstimate(a), chosen = ESTIMATES.find((e) => e[0] === (a.estimate || ''));
     steps.push({ key: 'estimate', hidden: no, html: no ? '' : quickTroubleshoot(a) ? H('Upfront estimate') + note('Suggested from the answers: Ad-hoc hourly troubleshooting.') + say('"Because this is a clearly-defined, small scope troubleshooting project, our recommendation is to do this as an ad-hoc hourly engagement. Arielle will meet with you over Zoom and help you do hands-on troubleshooting during the call. Our hourly rate is $350 and after that first call if it seems like more time is needed you\'ll have a clear idea and can discuss next steps at that time. When we wrap up I\'ll send you a recap email with the link to book a coaching session included."') : H('Upfront estimate') + qs.map(say).join('')
         + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
@@ -255,15 +259,18 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const a = prefill(client, saved, bookingToAnswers(booked));
     if (evt?.start && !a.meetingDate) a.meetingDate = new Date(evt.start).toISOString().slice(0, 16);
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
+    const isQ0 = /question|additional information/i.test(a.situation || '');
+    const caHtml = `<div id="iq-ca"><div class="iq-g">${sel('canAssist', 'Does this sound like something we can assist with?', YN, a.canAssist)}</div>
+        <div id="iq-actual-wrap" style="${a.canAssist === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('actualRequest', 'This is actually a request for...', ACTUAL_REQUESTS, a.actualRequest)}</div></div></div>`;
     const right = {
         open: attendeesHtml(evt),
-        booked: `<div class="iq-g">${sel('canAssist', 'Does this sound like something we can assist with?', YN, a.canAssist)}</div>
-            <div id="iq-actual-wrap" style="${a.canAssist === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('actualRequest', 'This is actually a request for...', ACTUAL_REQUESTS, a.actualRequest)}</div></div>
+        booked: `<div id="iq-ca-slot-booked">${isQ0 ? '' : caHtml}</div>
             ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
             ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
 
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
-            <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
+            <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>
+            <div id="iq-ca-slot-other" style="${isQ0 && a.otherAreas === 'Yes' ? '' : 'display:none;'}">${isQ0 ? caHtml : ''}</div>`,
         closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
         estimate: `<div id="iq-est-fields" style="${quickTroubleshoot(a) ? 'display:none;' : ''}"><div class="iq-g">${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
             ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
@@ -412,6 +419,11 @@ window.OL.introQAttendee = async function (box) {
 
 let iqEvt = null;
 window.OL.introQSave = async function (el) {
+    try {
+        const cur = collect(), isQ = /question|additional information/i.test(cur.situation || '');
+        const ca = document.getElementById('iq-ca'), sb = document.getElementById('iq-ca-slot-booked'), so = document.getElementById('iq-ca-slot-other');
+        if (ca && sb && so) { (isQ ? so : sb).appendChild(ca); so.style.display = isQ && cur.otherAreas === 'Yes' ? '' : 'none'; }
+    } catch (e) { console.error('assist question move failed', e); }
     try { const f = document.getElementById('iq-est-fields'); if (f) f.style.display = quickTroubleshoot(collect()) ? 'none' : ''; } catch (e) { console.error('estimate fields toggle failed', e); }
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
