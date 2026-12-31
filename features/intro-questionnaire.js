@@ -114,14 +114,15 @@ export function scriptSteps(a, evt) {
                 : note('No recommended partner is set for ' + esc(a.actualRequest) + ' yet.'));
     steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline });
     steps.push({ key: 'listen', html: H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
-    steps.push({ key: 'other', hidden: proj, html: proj ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
+    const no = a.canAssist === 'No';
+    steps.push({ key: 'other', hidden: proj || no, html: (proj || no) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
-    steps.push({ key: 'who', html: H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."') });
+    steps.push({ key: 'who', hidden: no, html: no ? '' : H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."') });
     const sug = suggestEstimate(a), chosen = ESTIMATES.find((e) => e[0] === (a.estimate || ''));
-    steps.push({ key: 'estimate', html: H('Upfront estimate')
+    steps.push({ key: 'estimate', hidden: no, html: no ? '' : H('Upfront estimate')
         + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
         + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
-    steps.push({ key: 'close', html: H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
+    steps.push({ key: 'close', html: no ? note('Referral call: record the outcome on the right. The recap email goes out after the call.') : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
     return steps;
 }
 function refreshScript(a, evt) {
