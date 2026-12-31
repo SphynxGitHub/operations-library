@@ -448,6 +448,15 @@ window.OL.introQSave = async function (el) {
         show('iq-w-reason', c.processConfident === 'No' && c.wantsProcessHelp === 'No');
     } catch (e) { console.error('estimate questions toggle failed', e); }
     try { const f = document.getElementById('iq-est-fields'); if (f) f.style.display = quickTroubleshoot(collect()) ? 'none' : ''; } catch (e) { console.error('estimate fields toggle failed', e); }
+    try {
+        // Keep the Estimate dropdown on the suggestion until someone picks a different one by hand
+        const est = document.querySelector('#iq-root [data-iq="estimate"]');
+        if (est && el !== est) {
+            const sug = suggestEstimate(collect());
+            if (est.dataset.auto === undefined) est.dataset.auto = est.value === sug ? sug : '';
+            if (!est.value || est.value === est.dataset.auto) { est.value = sug; est.dataset.auto = sug; }
+        } else if (est && el === est) est.dataset.auto = '';
+    } catch (e) { console.error('estimate auto-select failed', e); }
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
