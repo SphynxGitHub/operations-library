@@ -123,7 +123,7 @@ export function scriptSteps(a, evt) {
     steps.push({ key: 'estimate', hidden: no, html: no ? '' : H('Upfront estimate')
         + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
         + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
-    steps.push({ key: 'close', html: no ? note('Referral call: record the outcome on the right. The recap email goes out after the call.') : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
+    steps.push({ key: 'close', hidden: no, html: no ? '' : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
     steps.push({ key: 'closeout', html: H('Close out')
         + say('"Before we wrap up, do you have any other questions we can answer?"')
         + note('If yes, answer them. If no:')
@@ -422,6 +422,15 @@ window.OL.introQSave = async function (el) {
 window.OL.introQComplete = async function () {
     try {
         await window.OL.introQApplyApps();
+        // When we cannot assist, the result fields are hidden, so the outcome is set from what the request actually is
+        const root = document.getElementById('iq-root');
+        if (root?.querySelector('[data-iq="canAssist"]')?.value === 'No') {
+            const sel = root.querySelector('[data-iq="outcome"]'), fu = root.querySelector('[data-iq="followUp"]');
+            if (!sel || !fu) throw new Error('The result fields are missing from the form.');
+            sel.value = root.querySelector('[data-iq="actualRequest"]')?.value === 'Virtual Assisting' ? 'VA or Paraplanner' : 'Not a Good Fit';
+            fu.value = 'No';
+            if (sel.value !== 'VA or Paraplanner' && sel.value !== 'Not a Good Fit') throw new Error('Could not set the outcome for a call we cannot assist with.');
+        }
         const { clientId, answers } = await persist(true);
         if (!answers.outcome) throw new Error('Choose the final outcome first.');
         const made = await recordIntroResult(clientId, { outcome: answers.outcome, followUp: answers.followUp === 'Yes', followUpDate: answers.followUpDate || '', source: 'questionnaire' });
