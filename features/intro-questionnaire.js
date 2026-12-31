@@ -57,8 +57,13 @@ export function scriptSteps(a, evt) {
     const say = (t) => `<p style="margin:0 0 6px;padding-left:8px;border-left:2px solid var(--line);">${t}</p>`;
     const h = (t) => `<div style="font-weight:700;margin:12px 0 4px;">${esc(t)}</div>`;
     const note = (t) => `<p class="muted" style="margin:0 0 6px;">${t}</p>`;
+    const rawExtra = String(a.bookingExtra || '').replace(/\s+/g, ' ').trim();
+    const longExtra = rawExtra.length > 160 || (rawExtra.match(/[.!?](\s|$)/g) || []).length > 2;
     let ref;
-    if (!sit && !topics && !extra) {
+    if (longExtra) {
+        // They wrote a lot: do not read the situation and topics back, just say what they asked for help with, in Anthony's words
+        ref = [say('"When you booked, you mentioned you were looking for help with [say it back in a sentence]."'), note('They wrote: ' + esc(rawExtra))];
+    } else if (!sit && !topics && !extra) {
         ref = [note('They did not answer the booking questions, so skip the recap.'), say('"I don\'t have much on what brought you to book, so I\'d love to start there. What made you want to talk with us, and what are you hoping to get out of today?"')];
     } else if (/question|additional information/i.test(sit)) {
         ref = [say(`"When you booked, you said you were looking for additional information${topics ? ` about <b>${esc(topics)}</b>` : ''}${extra ? ` and mentioned <b>${esc(extra)}</b>` : ''}."`)];
@@ -69,7 +74,7 @@ export function scriptSteps(a, evt) {
     } else {
         ref = [say(`"When you booked, you mentioned${topics ? ` <b>${esc(topics)}</b>` : ' what you were looking for'}${extra ? ` and <b>${esc(extra)}</b>` : ''}."`)];
     }
-    const lead = amount >= 2
+    const lead = longExtra ? note('They wrote a lot, so give the gist in your own words instead of reading it all back.') : amount >= 2
         ? note('They gave a lot of detail. Say it back briefly, then skip ahead to what they have tried, and do not re-ask what they already told us.')
         : amount === 1 ? note('They gave a little. Say it back, then ask them to fill in the rest.') : '';
     const invite = /troubleshoot/i.test(sit)
