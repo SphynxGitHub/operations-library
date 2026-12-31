@@ -238,7 +238,8 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
     const right = {
         open: attendeesHtml(evt),
-        booked: `${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
+        booked: `<div class="iq-g">${sel('canAssist', 'Does this sound like something we can assist with?', YN, a.canAssist)}</div>
+            ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
             ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
         listen: `${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
