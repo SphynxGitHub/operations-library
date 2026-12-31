@@ -124,6 +124,10 @@ export function scriptSteps(a, evt) {
         + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
         + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
     steps.push({ key: 'close', html: no ? note('Referral call: record the outcome on the right. The recap email goes out after the call.') : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
+    steps.push({ key: 'closeout', html: H('Close out')
+        + say('"Before we wrap up, do you have any other questions we can answer?"')
+        + note('If yes, answer them. If no:')
+        + say('"Thank you so much for taking the time to meet with us. I\'ll send a recap email shortly."') });
     return steps;
 }
 function refreshScript(a, evt) {
@@ -262,6 +266,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
         who: '',
+        closeout: '',
         estimate: `${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
             ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
         close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
