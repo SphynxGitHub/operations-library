@@ -35,7 +35,46 @@ function primaryContact(client) {
     return tm.find((m) => m && m.isPrimaryContact) || tm[0] || null;
 }
 
-function prefill(client, saved) {
+// The booking form answers Calendly writes into the calendar event description ("Label: answer" runs, newlines or not).
+const BOOKING_LABELS = ['Company Name', 'Website', 'Referral Source', 'Which best describes your situation?', 'Which topic(s) are you looking for help with?'];
+const BOOKING_END = /Need to make changes to this event\?/i;
+export function parseBooking(desc) {
+    const text = String(desc || '').replace(/<[^>]*>/g, ' ');
+    if (!text.trim()) return {};
+    const endAt = (() => { const m = text.search(BOOKING_END); return m === -1 ? text.length : m; })();
+    const hits = BOOKING_LABELS.map((l) => ({ l, i: text.indexOf(l + ':') })).filter((h) => h.i !== -1 && h.i < endAt).sort((a, b) => a.i - b.i);
+    const out = {};
+    hits.forEach((h, n) => {
+        const from = h.i + h.l.length + 1, to = n + 1 < hits.length ? hits[n + 1].i : endAt;
+        out[h.l] = text.slice(from, to).replace(/[ \t]*\r?\n[ \t]*/g, '\n').trim();
+    });
+    return out;
+}
+function bookingToAnswers(b) {
+    const a = {};
+    const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (b['Company Name']) a.company = b['Company Name'];
+    if (b['Website']) a.website = b['Website'];
+    if (b['Referral Source']) { a.referrer = b['Referral Source']; a.heard = 'Referred by someone'; }
+    const sit = SITUATIONS.find((o) => norm(o) === norm(b['Which best describes your situation?']));
+    if (sit) a.situation = sit;
+    const topics = b['Which topic(s) are you looking for help with?'];
+    if (topics) a.systems = topics.split('\n').map((t) => t.trim()).filter(Boolean).join(', ');
+    return a;
+}
+// The intro-call event for this lead: the one opened from, else the latest linked event that looks like an intro call.
+async function findIntroEvent(clientId, eventId) {
+    if (eventId) {
+        const { data, error } = await db.from('calendar_events').select('id, start, description').eq('id', eventId).maybeSingle();
+        if (error) throw new Error('Could not read the calendar event: ' + error.message);
+        return data || null;
+    }
+    const { data, error } = await db.from('calendar_events').select('id, start, description, title, call_type').eq('linked_client_id', clientId).order('start', { ascending: false }).limit(15);
+    if (error) throw new Error('Could not look for the intro call event: ' + error.message);
+    return (data || []).find((e) => /intro(ductory)?\s+(call|meeting)|discovery call/i.test(`${e.call_type || ''} ${e.title || ''} ${String(e.description || '').slice(0, 200)}`)) || null;
+}
+
+function prefill(client, saved, booking = {}) {
     const p = primaryContact(client);
     const parts = String(p?.name || client?.meta?.contact || '').trim().split(/\s+/);
     const me = String(getCurrentUserName() || '').trim().toLowerCase();
@@ -44,6 +83,7 @@ function prefill(client, saved) {
         firstName: parts[0] || '', lastName: parts.slice(1).join(' '), email: p?.email || client?.meta?.email || '', company: client?.meta?.name || '',
         filler, heard: client?.meta?.leadSource === 'referral' ? 'Referred by someone' : client?.meta?.leadSource === 'mailchimp_brief' ? 'Mailchimp Experts' : client?.meta?.leadSource === 'zapier_expert' ? 'Zapier Experts' : '',
         referrer: client?.meta?.referredBy?.name || '',
+        ...booking,
         ...(saved?.answers || {}),
     };
 }
@@ -61,12 +101,13 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const client = state.clients?.[clientId];
     if (!client?.projectData) throw new Error('The project could not be loaded.');
     const saved = client.projectData.introQuestionnaire || null;
-    const a = prefill(client, saved);
-    if (eventId && !a.meetingDate) {
-        const { data: evt, error: evtErr } = await db.from('calendar_events').select('start').eq('id', eventId).maybeSingle();
-        if (evtErr) throw new Error('Could not read the calendar event: ' + evtErr.message);
-        if (evt?.start) a.meetingDate = new Date(evt.start).toISOString().slice(0, 16);
-    }
+    const evt = await findIntroEvent(clientId, eventId);
+    const booked = parseBooking(evt?.description);
+    const a = prefill(client, saved, bookingToAnswers(booked));
+    if (evt?.start && !a.meetingDate) a.meetingDate = new Date(evt.start).toISOString().slice(0, 16);
+    const bookedHtml = Object.keys(booked).length
+        ? `<div class="tiny" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;line-height:1.5;"><div class="muted" style="margin-bottom:3px;">What they entered when booking</div>${BOOKING_LABELS.filter((l) => booked[l]).map((l) => `<div><b>${esc(l.replace(/:$/, ''))}</b> ${esc(booked[l].replace(/\n/g, ', '))}</div>`).join('')}</div>`
+        : '';
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
     const html = `
     <style>.iq-f{display:flex;flex-direction:column;gap:3px;margin-bottom:10px;min-width:0}.iq-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}</style>
@@ -75,10 +116,11 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     <div class="modal-body" style="width:100%;box-sizing:border-box;" id="iq-root" data-client="${ids(clientId)}" data-event="${ids(eventId || saved?.eventId || '')}">
       <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px;align-items:start;">
         <div>
-          <div class="iq-g">${txt('firstName', 'First name', a.firstName)}${txt('lastName', 'Last name', a.lastName)}${txt('email', 'Email', a.email, 'email')}${txt('company', 'Company', a.company)}
+          <div class="iq-g">${txt('firstName', 'First name', a.firstName)}${txt('lastName', 'Last name', a.lastName)}${txt('email', 'Email', a.email, 'email')}${txt('company', 'Company', a.company)}${txt('website', 'Website', a.website)}
             ${txt('meetingDate', 'Meeting date and time', a.meetingDate || '', 'datetime-local')}${sel('filler', 'Form filler', FILLERS, a.filler)}${sel('crm', 'CRM', CRMS, a.crm)}${sel('heard', 'How did they hear about us?', HEARD, a.heard)}
             ${txt('referrer', "Referring person's name", a.referrer)}</div>
           ${head('Confirm what they told us when booking')}
+          ${bookedHtml}
           ${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}
           <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
           ${area('infoFix', 'If not, what needs to be fixed?', a.infoFix, 2)}
