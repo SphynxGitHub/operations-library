@@ -19,12 +19,6 @@ const GUIDE = `
 <p><b>Opening.</b> Thank them for their time. The purpose of the call is to decide whether we are a good fit. Confirm the information they gave when booking, ask a few questions about what they are looking for, then outline next steps. If we are not a good fit, point them to the right resource.</p>
 <p><b>If it is already clear the lead is not a good fit for DIY</b> (little time, or they already have clarity on the scope), skip the note about templates.</p>
 <p><b>Who we are.</b> A virtual automation consulting firm helping financial advisors and other service-based businesses set up and automate their technology, so they spend less time on data entry and admin and more time with clients.</p>
-<p><b>Services, from most to least hands-on for us:</b></p>
-<ul style="margin:0 0 8px 18px;padding:0;">
-<li><b>Courses &amp; Templates</b>, for people with tech skills or the time to DIY. Includes the QuickStart projects, a templated done-for-you project. Most are $1,000 or less.</li>
-<li><b>Automation Coaching</b>, for those who want to start on their own with some hand-holding. $300/hr, or blocks of 5 hours at $240/hr, as many or few hours as needed.</li>
-<li><b>White Glove Automation</b>, our done-for-you service: we scope, build and automate. Priced per project by scope and complexity, and it begins with a paid Scoping Session that produces a custom proposal.</li>
-</ul>
 <p><b>Next steps by outcome.</b> Coaching: book a coaching call with Arielle or Chad. White Glove: they send the list of items to scope, and we return the initial proposal; we suggest working in stages of 3 to 5 items. No written workflows (under 80% followed as written): start with Chad to document workflows.</p>
 <p><b>Final Outcome.</b> Default to Coaching if there are multiple options.</p>`;
 
