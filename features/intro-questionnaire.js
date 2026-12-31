@@ -41,8 +41,12 @@ const ESTIMATES = [
     ['undocumented', 'Workflows not documented', '6 hours, $2,000 (a small discount on $2,100)']];
 // A small, clearly defined troubleshooting call that we can help with and that has no other areas: ad-hoc hourly, no estimate questions
 export const quickTroubleshoot = (a) => /troubleshoot/i.test(a.situation || '') && a.canAssist === 'Yes' && a.otherAreas === 'No';
+// Documented and confident, or documented, not confident and not wanting help: ask about their vision before the estimate
+export const needsVision = (a) => a.writtenWorkflows === 'Yes' && (a.processConfident === 'Yes' || (a.processConfident === 'No' && a.wantsProcessHelp === 'No'));
+const VISION_OPTS = ['Clearly-defined vision', 'Looking for feedback on areas of opportunity'];
 function suggestEstimate(a) {
     if (quickTroubleshoot(a)) return 'adhoc';
+    if (needsVision(a) && !a.visionClarity) return '';
     // Documented and confident = 3 hours. Not documented, or not confident and wanting help = 6 hours.
     // Not written down, not confident and no help wanted: no estimate, they finish documenting first.
     if (a.writtenWorkflows === 'Yes') return (a.processConfident === 'No' && a.wantsProcessHelp === 'Yes') ? 'undocumented' : 'documented';
@@ -129,8 +133,9 @@ const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' :
             + say('"What is the current state of your workflows and standard operating procedures? Are they written down and documented in a way that you follow consistently?"')
             + (wf === 'Yes' ? say('"Great! Can you tell me where they are currently stored?"') + say('"And do you feel confident in those processes as they stand, or are you looking for assistance improving them?"') : '')
             + (wf === 'No' ? say('"Ok, understood. Do you feel confident in your processes as they stand, even though they\'re not currently documented, or are you looking for assistance with process development?"') : '')
+            + (needsVision(a) ? say('"Do you have a clearly-defined vision for the project you want help implementing or are you looking for feedback on areas of opportunity?"') : '')
             + (finishFirst ? say('"Given that information, our recommendation is to complete that project first and then come back to us. We need your documented workflows in order to review and suggest areas of opportunity and implement those recommendations. If you\'d like we can set a follow up date to touch base with you or we can leave the ball in your court and you can reach out when you\'re ready."') + note('No estimate for this path. Set a follow-up date on the next row if they want one.')
-                : (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer the questions on the right to get a suggestion.'))
+                : (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note(needsVision(a) && !a.visionClarity ? 'Ask the vision question first, then answer it on the right to get a suggestion.' : 'Answer the questions on the right to get a suggestion.'))
                     + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')));
     })() });
     steps.push({ key: 'close', hidden: no, html: no ? '' : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
@@ -279,6 +284,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
             <div id="iq-w-nodoc" style="${a.writtenWorkflows === 'Yes' || a.writtenWorkflows === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('processConfident', 'Confident in their processes as they stand?', YN, a.processConfident)}</div>
               <div id="iq-w-help" style="${a.processConfident === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('wantsProcessHelp', 'Looking for assistance with process development?', YN, a.wantsProcessHelp)}</div>
                 <div id="iq-w-reason" style="${a.processConfident === 'No' && a.wantsProcessHelp === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('noHelpReason', 'Reason', ['DIYing it', 'Already working with an outside consultant', 'Other'], a.noHelpReason)}</div></div></div></div>
+            <div id="iq-w-vision" style="${needsVision(a) ? '' : 'display:none;'}"><div class="iq-g">${sel('visionClarity', 'Clearly-defined vision, or looking for feedback on areas of opportunity?', VISION_OPTS, a.visionClarity)}</div></div>
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}</div>
@@ -432,6 +438,7 @@ window.OL.introQSave = async function (el) {
     try {
         const c = collect(), show = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
         show('iq-w-stored', c.writtenWorkflows === 'Yes'); show('iq-w-nodoc', c.writtenWorkflows === 'Yes' || c.writtenWorkflows === 'No');
+        show('iq-w-vision', needsVision(c));
         show('iq-w-help', c.processConfident === 'No');
         show('iq-w-reason', c.processConfident === 'No' && c.wantsProcessHelp === 'No');
     } catch (e) { console.error('estimate questions toggle failed', e); }
