@@ -12,6 +12,10 @@ const INVOLVEMENT = ['I want to be as hands-on as possible', 'I want to do some 
 const FILLERS = ['Anthony Schorling', 'Arielle Minicozzi', 'Chad Rixse'];
 const HEARD = ['Referred by someone', 'Mailchimp Experts', 'Zapier Experts', 'Website', 'Other'];
 const YN = ['Yes', 'No'];
+const ACTUAL_REQUESTS = ['Process Development', 'Service Development', 'Virtual Assisting', 'Compliance', 'IT', 'Security', "A system we don't work in"];
+// Recommended referral partner per request type, to fill in later: { 'Compliance': 'Partner name', ... }. Until a name is set the
+// script tells Anthony there is no partner yet for that type.
+const PARTNERS = {};
 
 // The call guide, as written on the Jotform. Edit here to change what Anthony sees during the call.
 const GUIDE = `
@@ -103,7 +107,12 @@ export function scriptSteps(a, evt) {
         + say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx.${withMe ? ' ' + withMe : ''}"`)
         + (chadOnCall(evt) ? '' : note('Chad is not marked as attending. Add him on the right if he joins.'))
         + H('Purpose') + say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."') });
-    steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) });
+    const partner = PARTNERS[a.actualRequest || ''] || '';
+    const decline = a.canAssist !== 'No' ? '' : say('"Understood. What you\'re describing is not our area of expertise."')
+        + (!a.actualRequest ? note('Choose what it is actually a request for on the right.')
+            : partner ? say('"But we have a great referral for you, ' + esc(partner) + '. As soon as we hop off the call I\'ll send you a recap email including that information."')
+                : note('No recommended partner is set for ' + esc(a.actualRequest) + ' yet.'));
+    steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline });
     steps.push({ key: 'listen', html: H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
     steps.push({ key: 'other', hidden: proj, html: proj ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
@@ -239,6 +248,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const right = {
         open: attendeesHtml(evt),
         booked: `<div class="iq-g">${sel('canAssist', 'Does this sound like something we can assist with?', YN, a.canAssist)}</div>
+            <div id="iq-actual-wrap" style="${a.canAssist === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('actualRequest', 'This is actually a request for...', ACTUAL_REQUESTS, a.actualRequest)}</div></div>
             ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
             ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
         listen: `${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
@@ -396,6 +406,7 @@ let iqEvt = null;
 window.OL.introQSave = async function (el) {
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
+    if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
     catch (e) { window.OL.showToast?.('Could not save the questionnaire: ' + (e.message || e)); throw e; }
