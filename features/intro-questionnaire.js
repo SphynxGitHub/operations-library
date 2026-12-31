@@ -111,7 +111,7 @@ export function scriptSteps(a, evt) {
     const decline = a.canAssist !== 'No' ? '' : say('"Understood. What you\'re describing is not our area of expertise."')
         + (!a.actualRequest ? note('Choose what it is actually a request for on the right.')
             : partner ? say('"But we have a great referral for you, ' + esc(partner) + '. As soon as we hop off the call I\'ll send you a recap email including that information."')
-                : note('No recommended partner is set yet for ' + esc(a.actualRequest) + '.') + say('"Unfortunately we don\'t yet have a partner for this particular area that we can refer you to, but if anyone comes our way we\'ll send them to you."'));
+                : note('No recommended partner is set yet for ' + esc(a.actualRequest) + '.') + say('"Unfortunately we don\'t yet have a partner for this particular area that we can refer you to, but if anyone comes our way we\'ll send their information to you."'));
     steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline });
     const no0 = a.canAssist === 'No';
     steps.push({ key: 'listen', hidden: no0, html: no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
