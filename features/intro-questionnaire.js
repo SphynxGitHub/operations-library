@@ -114,14 +114,13 @@ export function scriptSteps(a, evt) {
                 : note('No recommended partner is set yet for ' + esc(a.actualRequest) + '.') + say('"Unfortunately we don\'t yet have a partner for this particular area that we can refer you to, but if anyone comes our way we\'ll send their information to you."'));
 const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline;
     const no0 = a.canAssist === 'No';
-    const listenHtml = no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('');
+    const listenHtml = no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('');
     steps.push({ key: 'booked', html: bookedHtml3 + listenHtml });
     const no = a.canAssist === 'No';
     steps.push({ key: 'other', hidden: proj || no, html: (proj || no) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
-    steps.push({ key: 'who', hidden: no, html: no ? '' : H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."') });
     const sug = suggestEstimate(a), chosen = ESTIMATES.find((e) => e[0] === (a.estimate || ''));
-    steps.push({ key: 'estimate', hidden: no, html: no ? '' : H('Upfront estimate')
+    steps.push({ key: 'estimate', hidden: no, html: no ? '' : H('Upfront estimate') + qs.map(say).join('')
         + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
         + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
     steps.push({ key: 'close', hidden: no, html: no ? '' : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
@@ -259,16 +258,15 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
             ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
             ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}
             <div id="iq-listen-wrap" style="${a.canAssist === 'No' ? 'display:none;' : ''}">${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
-            <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
+            <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
-            <div class="iq-g">${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
-            ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
             ${area('vision', 'Their vision for what they want to do', a.vision)}</div>`,
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
-        who: '',
         closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
-        estimate: `${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
+        estimate: `<div class="iq-g">${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
+            ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
+            ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
             ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
         close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
             ${sel('followUp', 'Set a date to follow up and check in?', YN, a.followUp)}
