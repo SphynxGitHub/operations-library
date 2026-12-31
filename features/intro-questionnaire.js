@@ -30,6 +30,21 @@ function chadOnCall(evt) {
     const blob = [evt?.attendee_emails, evt?.assignees, evt?.title].flat().map((v) => (typeof v === 'string' ? v : JSON.stringify(v || ''))).join(' ');
     return /chad/i.test(blob);
 }
+
+// Inline answer controls inside the script. They carry data-iq like the form fields, so they save with the rest, and the
+// script re-renders on each change to show or hide the next piece (same idea as Jotform conditional logic).
+const ESTIMATES = [
+    ['small', 'Small, defined-scope project', '1 hour at $350 = $350'],
+    ['documented', 'Workflows documented', '3 hours, $1,000 (a small discount on $1,050)'],
+    ['undocumented', 'Workflows not documented', '6 hours, $2,000 (a small discount on $2,100)']];
+function suggestEstimate(a) {
+    if (/^yes/i.test(a.clearIdea || '')) return 'small';
+    if (a.writtenWorkflows === 'Yes') return 'documented';
+    if (a.writtenWorkflows === 'No') return 'undocumented';
+    return '';
+}
+const inlineSel = (key, label, opts, v) => `<label style="display:flex;flex-direction:column;gap:3px;margin:6px 0;"><span class="muted">${esc(label)}</span>
+    <select class="modal-input" data-iq="${key}" onchange="OL.introQSave(this)"><option value=""></option>${opts.map((o) => { const [val, text] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}"${v === val ? ' selected' : ''}>${esc(text)}</option>`; }).join('')}</select></label>`;
 export function scriptHtml(a, evt) {
     const sit = a.situation || '';
     const topics = clip(a.systems), extra = clip(a.bookingExtra), company = clip(a.company, 60);
@@ -86,11 +101,21 @@ export function scriptHtml(a, evt) {
     ${ask.map(say).join('')}${follow}
     ${qs.map(say).join('')}
     ${(() => { let n = 5; const H = (t) => h((n++) + '. ' + t);
-      return (/preparing for a project/i.test(sit) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"') + note('If yes: "Can you tell me a little more detail about those other items?" Then wait for their answer.'))
-      + H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."')
-      + H('Upfront estimate (pick one)') + note('Small, defined-scope project: 1 hour at $350 = $350.<br>Workflows documented: 3 hours, $1,000 (a small discount on $1,050).<br>Workflows not documented: 6 hours, $2,000 (a small discount on $2,100).<br>Covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from the client.')
-      + say('"Based on what you\'ve told me, the first step is [estimate]. That covers [what it covers], and from there we\'ll know what the build looks like."')
-      + H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.'); })()}`;
+      const proj = /preparing for a project/i.test(sit);
+      let out = '';
+      if (!proj) {
+          out += H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"') + inlineSel('otherAreas', 'Their answer', YN, a.otherAreas);
+          if (a.otherAreas === 'Yes') out += say('"Can you tell me a little more detail about those other items?"') + `<textarea class="modal-input" rows="3" data-iq="otherAreasDetail" style="resize:vertical;width:100%;box-sizing:border-box;" onchange="OL.introQSave(this)">${esc(a.otherAreasDetail || '')}</textarea>`;
+      }
+      out += H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."');
+      out += H('Upfront estimate');
+      const sug = suggestEstimate(a), pick = a.estimate || '';
+      out += sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" in the form to get a suggestion.');
+      out += inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), pick);
+      const chosen = ESTIMATES.find((e) => e[0] === pick);
+      if (chosen) out += say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."');
+      if (chosen) out += H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.');
+      return out; })()}`;
 }
 
 const ids = (clientId) => esc(String(clientId));
