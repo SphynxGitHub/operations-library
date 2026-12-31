@@ -64,9 +64,13 @@ export function scriptHtml(a, evt) {
         : /preparing for a project/i.test(sit)
             ? ['"What would a good result look like for you, and what is driving the timing?"', '"What have you tried or put in place so far, and where are you getting stuck?"']
             : ['"What have you tried so far, and where are you getting stuck?"', '"What would be most helpful to walk away with today?"'];
-    const follow = /troubleshoot/i.test(sit)
-        ? '<p style="margin:0 0 6px;">Once the problem is clear: which app and Zap or workflow is involved, and is it blocking work now? A small fix often fits an hour of Coaching.</p>'
-        : '<p style="margin:0 0 6px;">Then confirm: which systems and CRM, any planned changes to the tech stack in the next 6 to 12 months, a clear idea or a review wanted, how involved they want to be, whether written workflows are followed at least 80% of the time, and their vision repeated back to confirm.</p>';
+    const qs = ['"Do you have your current workflows written down, even roughly, and do you follow them most of the time?"',
+        '"Is what you want built clearly defined, or would you like us to look at your processes and recommend what to do?"',
+        '"Can you describe the result you want in a sentence or two: what triggers it and what should happen?"',
+        '"Which apps are involved, and do you have admin access to each one?"',
+        '"Who can get us API keys or logins, and how quickly?"',
+        '"Is your CRM clean enough to automate on, or would it need cleanup first?"'];
+    const follow = note('The goal of this call is only the upfront time estimate. Do not pick a plan.');
     return `
     ${h('1. Open')}
     ${say('"Can you hear us ok?" Wait for a yes.')}
@@ -79,14 +83,15 @@ export function scriptHtml(a, evt) {
     ${say('"I\'d love to hear a little more detail about what you\'ve tried so far and where you\'re getting stuck."')}
     ${h('4. Listen, then ask')}
     ${ask.map(say).join('')}${follow}
+    ${qs.map(say).join('')}
     ${note('Do not pitch yet. Let them finish, then reflect it back in a sentence.')}
     ${h('5. Who we are')}
     ${say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."')}
-    ${h('6. Services (only the ones that fit)')}
-    ${note('Courses and Templates for DIY, mostly $1,000 or less. Coaching at $300/hr or 5 hours at $240/hr. White Glove starts with a paid Scoping Session.')}
-    ${/troubleshoot/i.test(sit) ? note('Troubleshooting usually points to Coaching. Offer a coaching call with Arielle or Chad.') : ''}
+    ${h('6. Upfront estimate (pick one)')}
+    ${note('Small, defined-scope project: 1 hour at $350 = $350.<br>Workflows documented: 3 hours at $350 = $1,050.<br>Workflows not documented: 6 hours at $350 = $2,100.<br>Covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from the client.')}
+    ${say('"Based on what you\'ve told me, the first step is [estimate]. That covers [what it covers], and from there we\'ll know what the build looks like."')}
     ${h('7. Next step and close')}
-    ${say('"Does that feel like a good next step for you?" Then agree the follow-up and who sends what.')}`;
+    ${say('"Does that feel like a good next step for you?" Then agree who sends what and when.')}`;
 }
 
 const ids = (clientId) => esc(String(clientId));
