@@ -142,7 +142,8 @@ const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' :
                 : (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note(needsVision(a) && !a.visionClarity ? 'Ask the vision question first, then answer it on the right to get a suggestion.' : needsSmallScope(a) ? 'Ask whether it is a small-scope project, then answer it on the right to get a suggestion.' : 'Answer the questions on the right to get a suggestion.'))
                     + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')));
     })() });
-    steps.push({ key: 'close', hidden: no, html: no ? '' : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
+    const ff = a.writtenWorkflows === 'No' && a.processConfident === 'No' && a.wantsProcessHelp === 'No';
+    steps.push({ key: 'close', hidden: no, html: no ? '' : ff ? note('No next-step question on this path. If they want a follow-up date, set it on the right, then go to Close out.') : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
     steps.push({ key: 'closeout', html: H('Close out')
         + say('"Before we wrap up, do you have any other questions we can answer?"')
         + note('If yes, answer them. If no:')
@@ -293,7 +294,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}</div>
             ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
-        close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
+        close: `<div class="iq-g"><div id="iq-w-gns" style="${a.writtenWorkflows === 'No' && a.processConfident === 'No' && a.wantsProcessHelp === 'No' ? 'display:none;' : ''}">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}</div>
             ${sel('followUp', 'Set a date to follow up and check in?', YN, a.followUp)}
             <label class="iq-f" id="iq-date-wrap" style="${a.followUp === 'Yes' ? '' : 'display:none;'}"><span class="tiny muted">Follow up on (blank = in 3 days)</span><input class="modal-input" type="date" data-iq="followUpDate" value="${esc(a.followUpDate || '')}" onchange="OL.introQSave(this)"></label></div>
             ${area('internalNotes', 'Internal notes', a.internalNotes, 5)}`,
@@ -444,6 +445,7 @@ window.OL.introQSave = async function (el) {
         show('iq-w-stored', c.writtenWorkflows === 'Yes'); show('iq-w-nodoc', c.writtenWorkflows === 'Yes' || c.writtenWorkflows === 'No');
         show('iq-w-vision', needsVision(c));
         show('iq-w-small', needsSmallScope(c));
+        show('iq-w-gns', !(c.writtenWorkflows === 'No' && c.processConfident === 'No' && c.wantsProcessHelp === 'No'));
         show('iq-w-help', c.processConfident === 'No');
         show('iq-w-reason', c.processConfident === 'No' && c.wantsProcessHelp === 'No');
     } catch (e) { console.error('estimate questions toggle failed', e); }
