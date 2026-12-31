@@ -113,8 +113,8 @@ function refreshScript(a, evt) {
     });
 }
 
-// Apps they use: pick from the master library. Each pick is added to the project's Apps tab straight away (same call the
-// Import button uses). Taking a chip off here does not delete the app from the Apps tab.
+// Apps they use: pick from the master library. Picks are only held on the form while it is open. When the form is closed or
+// recorded, OL.introQApplyApps adds the new picks to the project's Apps tab and removes the ones taken off that this form added.
 const appIdList = (a) => String(a.appIds || '').split(',').map((x) => x.trim()).filter(Boolean);
 function appChips(ids) {
     const apps = state.master?.apps || [];
@@ -122,8 +122,8 @@ function appChips(ids) {
         ? `<span class="pill tiny" style="display:inline-flex;align-items:center;gap:6px;padding:3px 8px;">${esc(m.name)}<span style="cursor:pointer;opacity:.7;" onclick="OL.introQAppRemove('${esc(String(id))}')">&times;</span></span>` : ''; }).join(' ');
 }
 function appPickerHtml(a) {
-    return `<div class="iq-f" style="margin-top:6px;"><span class="tiny muted">Apps they use (adds to the project's Apps tab)</span>
-      <input type="hidden" data-iq="appIds" value="${esc(appIdList(a).join(','))}">
+    return `<div class="iq-f" style="margin-top:6px;"><span class="tiny muted">Apps they use (added to the project's Apps tab when you close)</span>
+      <input type="hidden" data-iq="appIds" value="${esc(appIdList(a).join(','))}"><input type="hidden" data-iq="appsApplied" value="${esc(String(a.appsApplied !== undefined ? a.appsApplied : (a.appIds || '')))}">
       <div id="iq-app-chips" style="display:flex;flex-wrap:wrap;gap:6px;min-height:8px;">${appChips(appIdList(a))}</div>
       <div style="position:relative;"><input class="modal-input" id="iq-app-q" placeholder="Search the app library..." autocomplete="off" oninput="OL.introQAppSearch(this.value)" onfocus="OL.introQAppSearch(this.value)" onblur="setTimeout(()=>{const r=document.getElementById('iq-app-res');if(r)r.style.display='none';},150)">
         <div id="iq-app-res" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;max-height:220px;overflow:auto;background:var(--panel,#1b1f27);border:1px solid var(--line);border-radius:8px;"></div></div></div>`;
@@ -244,7 +244,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const html = `
     <style>.iq-f{display:flex;flex-direction:column;gap:3px;margin-bottom:10px;min-width:0}.iq-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}</style>
     <div class="modal-head" style="display:flex;align-items:center;gap:10px;"><div class="modal-title-text">Intro call: ${esc(client.meta?.name || 'lead')}</div>${done}<div class="spacer" style="flex:1"></div>
-        <button class="btn small soft" onclick="OL.closeModal()">Close</button></div>
+        <button class="btn small soft" onclick="OL.introQClose()">Close</button></div>
     <div class="modal-body" style="width:100%;box-sizing:border-box;" id="iq-root" data-client="${ids(clientId)}" data-event="${ids(eventId || saved?.eventId || '')}">
       <style>.iq-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}.iq-sc{font-size:12.5px;line-height:1.5}</style>
       <details style="margin-bottom:10px;"><summary class="tiny muted" style="cursor:pointer;">Call guide</summary><div class="tiny" style="line-height:1.5;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:6px;">${GUIDE}</div></details>
@@ -297,29 +297,51 @@ window.OL.introQAppSearch = function (q) {
 };
 window.OL.introQAppAdd = async function (appId) {
     try {
-        const root = document.getElementById('iq-root'), hid = root?.querySelector('[data-iq="appIds"]');
-        if (!root || !hid) throw new Error('The questionnaire is not open.');
-        const clientId = root.dataset.client, client = state.clients?.[clientId];
+        const hid = document.querySelector('#iq-root [data-iq="appIds"]');
+        if (!hid) throw new Error('The questionnaire is not open.');
         const master = (state.master?.apps || []).find((x) => String(x.id) === String(appId));
-        if (!client?.projectData) throw new Error('The project could not be loaded.');
         if (!master) throw new Error('That app is not in the library.');
-        if (typeof window.OL.provisionMasterAppInto !== 'function') throw new Error('Adding apps is not available yet. Reload the page.');
-        let mutErr = null;
-        await updateAndSync(() => {
-            try {
-                const have = (client.projectData.localApps || []).some((x) => String(x.masterRefId) === String(master.id) || x.name === master.name);
-                if (!have) window.OL.provisionMasterAppInto(client, master);
-            } catch (e) { mutErr = e; }
-        }, clientId);
-        if (mutErr) throw mutErr;
         const ids = appIdList({ appIds: hid.value }); if (!ids.includes(String(master.id))) ids.push(String(master.id));
         hid.value = ids.join(',');
         document.getElementById('iq-app-chips').innerHTML = appChips(ids);
         const q = document.getElementById('iq-app-q'); if (q) q.value = '';
         const res = document.getElementById('iq-app-res'); if (res) res.style.display = 'none';
         await window.OL.introQSave(hid);
-        window.OL.showToast?.(master.name + ' added to the Apps tab');
     } catch (e) { window.OL.showToast?.('Could not add the app: ' + (e.message || e)); throw e; }
+};
+// Makes the project's Apps tab match the picks. Only apps this form added (the "applied" list) can be removed by it.
+window.OL.introQApplyApps = async function () {
+    const root = document.getElementById('iq-root');
+    if (!root) return;
+    const hid = root.querySelector('[data-iq="appIds"]'), done = root.querySelector('[data-iq="appsApplied"]');
+    if (!hid || !done) throw new Error('The app picker is missing from the form.');
+    const clientId = root.dataset.client, client = state.clients?.[clientId];
+    if (!client?.projectData) throw new Error('The project could not be loaded.');
+    const want = appIdList({ appIds: hid.value }).map(String), had = appIdList({ appIds: done.value }).map(String);
+    const toAdd = want.filter((x) => !had.includes(x)), toRemove = had.filter((x) => !want.includes(x));
+    if (!toAdd.length && !toRemove.length) return;
+    if (toAdd.length && typeof window.OL.provisionMasterAppInto !== 'function') throw new Error('Adding apps is not available yet. Reload the page.');
+    let mutErr = null;
+    await updateAndSync(() => {
+        try {
+            const pd = client.projectData; if (!pd.localApps) pd.localApps = [];
+            toAdd.forEach((id) => {
+                const m = (state.master?.apps || []).find((x) => String(x.id) === id);
+                if (!m) throw new Error('App ' + id + ' is no longer in the library.');
+                if (!pd.localApps.some((x) => String(x.masterRefId) === id || x.name === m.name)) window.OL.provisionMasterAppInto(client, m);
+            });
+            if (toRemove.length) pd.localApps = pd.localApps.filter((x) => !toRemove.includes(String(x.masterRefId)));
+        } catch (e) { mutErr = e; }
+    }, clientId);
+    if (mutErr) throw mutErr;
+    done.value = want.join(',');
+    await persist(false);
+    window.OL.showToast?.(`Apps tab updated: ${toAdd.length} added, ${toRemove.length} removed`);
+};
+window.OL.introQClose = async function () {
+    try { await window.OL.introQApplyApps(); }
+    catch (e) { window.OL.showToast?.('Could not update the Apps tab: ' + (e.message || e)); throw e; }
+    window.OL.closeModal();
 };
 window.OL.introQAppRemove = async function (appId) {
     const hid = document.querySelector('#iq-root [data-iq="appIds"]');
@@ -342,6 +364,7 @@ window.OL.introQSave = async function (el) {
 
 window.OL.introQComplete = async function () {
     try {
+        await window.OL.introQApplyApps();
         const { clientId, answers } = await persist(true);
         if (!answers.outcome) throw new Error('Choose the final outcome first.');
         const made = await recordIntroResult(clientId, { outcome: answers.outcome, followUp: answers.followUp === 'Yes', followUpDate: answers.followUpDate || '', source: 'questionnaire' });
