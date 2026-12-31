@@ -7,7 +7,6 @@ import { state, db, esc, updateAndSync, getCurrentUserName, loadFullClient } fro
 import { INTRO_OUTCOMES, recordIntroResult } from './intro-results.js';
 
 const SITUATIONS = ['I have questions / would like additional information', "I'd like to start preparing for a project", 'I need help troubleshooting a specific issue (example: Zap not working correctly)'];
-const CLEAR_IDEA = ['Yes - I have a clear idea', 'No - I would like a review'];
 const INVOLVEMENT = ['I want to be as hands-on as possible', 'I want to do some implementation or have my team do some implementation but be able to receive assistance as-needed', 'I want to have you implement and train me or my team on how to maintain', 'I want you to implement and maintain for me'];
 const FILLERS = ['Anthony Schorling', 'Arielle Minicozzi', 'Chad Rixse'];
 const HEARD = ['Referred by someone', 'Mailchimp Experts', 'Zapier Experts', 'Website', 'Other'];
@@ -44,9 +43,11 @@ const ESTIMATES = [
 export const quickTroubleshoot = (a) => /troubleshoot/i.test(a.situation || '') && a.canAssist === 'Yes' && a.otherAreas === 'No';
 function suggestEstimate(a) {
     if (quickTroubleshoot(a)) return 'adhoc';
-    if (/^yes/i.test(a.clearIdea || '')) return 'small';
     if (a.writtenWorkflows === 'Yes') return 'documented';
-    if (a.writtenWorkflows === 'No') return 'undocumented';
+    if (a.writtenWorkflows === 'No') {
+        if (a.processConfident === 'Yes') return 'documented'; // not written down, but they are confident: 3 hours
+        if (a.processConfident === 'No' && a.wantsProcessHelp === 'Yes') return 'undocumented';
+    }
     return '';
 }
 const inlineSel = (key, label, opts, v) => `<label style="display:flex;flex-direction:column;gap:3px;margin:6px 0;"><span class="muted">${esc(label)}</span>
@@ -97,12 +98,6 @@ export function scriptSteps(a, evt) {
         : /preparing for a project/i.test(sit)
             ? ['"What would a good result look like for you, and what is driving the timing?"', '"What have you tried or put in place so far, and where are you getting stuck?"']
             : ['"What have you tried so far, and where are you getting stuck?"', '"What would be most helpful to walk away with today?"'];
-    const qs = ['"Do you have your current workflows written down, even roughly, and do you follow them most of the time?"',
-        '"Is what you want built clearly defined, or would you like us to look at your processes and recommend what to do?"',
-        '"Can you describe the result you want in a sentence or two: what triggers it and what should happen?"',
-        '"Which apps are involved, and do you have admin access to each one?"',
-        '"Who can get us API keys or logins, and how quickly?"',
-        '"Is your CRM clean enough to automate on, or would it need cleanup first?"'];
     const proj = /preparing for a project/i.test(sit);
     let n = 1; const H = (t) => h((n++) + '. ' + t);
     const steps = [];
@@ -128,9 +123,17 @@ const bookedHtml3 = H('What they booked for' + (company ? ' (' + company + ')' :
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.')
             + (isQ ? (ca === 'No' ? decline : note('Does this sound like something we can assist with? Answer on the right.')) : '') : '') });
     const sug = suggestEstimate(a), chosen = ESTIMATES.find((e) => e[0] === (a.estimate || ''));
-    steps.push({ key: 'estimate', hidden: no, html: no ? '' : quickTroubleshoot(a) ? H('Upfront estimate') + note('Suggested from the answers: Ad-hoc hourly troubleshooting.') + say('"Because this is a clearly-defined, small scope troubleshooting project, our recommendation is to do this as an ad-hoc hourly engagement. Arielle will meet with you over Zoom and help you do hands-on troubleshooting during the call. Our hourly rate is $350 and after that first call if it seems like more time is needed you\'ll have a clear idea and can discuss next steps at that time. When we wrap up I\'ll send you a recap email with the link to book a coaching session included."') : H('Upfront estimate') + say('"Thank you for that information. At a high level, it sounds like something we can assist you with. I have a few more questions for you and that\'ll give us an answer as far as the best next step."') + qs.map(say).join('')
-        + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
-        + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
+    steps.push({ key: 'estimate', hidden: no, html: no ? '' : quickTroubleshoot(a) ? H('Upfront estimate') + note('Suggested from the answers: Ad-hoc hourly troubleshooting.') + say('"Because this is a clearly-defined, small scope troubleshooting project, our recommendation is to do this as an ad-hoc hourly engagement. Arielle will meet with you over Zoom and help you do hands-on troubleshooting during the call. Our hourly rate is $350 and after that first call if it seems like more time is needed you\'ll have a clear idea and can discuss next steps at that time. When we wrap up I\'ll send you a recap email with the link to book a coaching session included."') : (() => {
+        const wf = a.writtenWorkflows, finishFirst = wf === 'No' && a.processConfident === 'No' && a.wantsProcessHelp === 'No';
+        return H('Upfront estimate')
+            + say('"Thank you for that information. At a high level, it sounds like something we can assist you with. I have a few more questions for you and that\'ll give us an answer as far as the best next step."')
+            + say('"What is the current state of your workflows and standard operating procedures? Are they written down and documented in a way that you follow consistently?"')
+            + (wf === 'Yes' ? say('"Great! Can you tell me where they are currently stored?"') : '')
+            + (wf === 'No' ? say('"Ok, understood. Do you feel confident in your processes as they stand, even though they\'re not currently documented, or are you looking for assistance with process development?"') : '')
+            + (finishFirst ? say('"Given that information, our recommendation is to complete that project first and then come back to us. We need your documented workflows in order to review and suggest areas of opportunity and implement those recommendations. If you\'d like we can set a follow up date to touch base with you or we can leave the ball in your court and you can reach out when you\'re ready."') + note('No estimate for this path. Set a follow-up date on the next row if they want one.')
+                : (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer the questions on the right to get a suggestion.'))
+                    + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')));
+    })() });
     steps.push({ key: 'close', hidden: no, html: no ? '' : H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
     steps.push({ key: 'closeout', html: H('Close out')
         + say('"Before we wrap up, do you have any other questions we can answer?"')
@@ -272,8 +275,11 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>
             <div id="iq-ca-slot-other" style="${isQ0 && a.otherAreas === 'Yes' ? '' : 'display:none;'}">${isQ0 ? caHtml : ''}</div>`,
         closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
-        estimate: `<div id="iq-est-fields" style="${quickTroubleshoot(a) ? 'display:none;' : ''}"><div class="iq-g">${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
-            ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
+        estimate: `<div id="iq-est-fields" style="${quickTroubleshoot(a) ? 'display:none;' : ''}"><div class="iq-g">${sel('writtenWorkflows', 'Workflows and SOPs written down and followed consistently?', YN, a.writtenWorkflows)}</div>
+            <div id="iq-w-stored" style="${a.writtenWorkflows === 'Yes' ? '' : 'display:none;'}">${txt('workflowsStored', 'Where are they stored?', a.workflowsStored)}</div>
+            <div id="iq-w-nodoc" style="${a.writtenWorkflows === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('processConfident', 'Confident in their processes as they stand?', YN, a.processConfident)}</div>
+              <div id="iq-w-help" style="${a.processConfident === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('wantsProcessHelp', 'Looking for assistance with process development?', YN, a.wantsProcessHelp)}</div>
+                <div id="iq-w-reason" style="${a.wantsProcessHelp === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('noHelpReason', 'Reason', ['DIYing it', 'Already working with an outside consultant', 'Other'], a.noHelpReason)}</div></div></div></div>
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}</div>
@@ -424,6 +430,12 @@ window.OL.introQSave = async function (el) {
         const ca = document.getElementById('iq-ca'), sb = document.getElementById('iq-ca-slot-booked'), so = document.getElementById('iq-ca-slot-other');
         if (ca && sb && so) { (isQ ? so : sb).appendChild(ca); so.style.display = isQ && cur.otherAreas === 'Yes' ? '' : 'none'; }
     } catch (e) { console.error('assist question move failed', e); }
+    try {
+        const c = collect(), show = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
+        show('iq-w-stored', c.writtenWorkflows === 'Yes'); show('iq-w-nodoc', c.writtenWorkflows === 'No');
+        show('iq-w-help', c.writtenWorkflows === 'No' && c.processConfident === 'No');
+        show('iq-w-reason', c.writtenWorkflows === 'No' && c.processConfident === 'No' && c.wantsProcessHelp === 'No');
+    } catch (e) { console.error('estimate questions toggle failed', e); }
     try { const f = document.getElementById('iq-est-fields'); if (f) f.style.display = quickTroubleshoot(collect()) ? 'none' : ''; } catch (e) { console.error('estimate fields toggle failed', e); }
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
