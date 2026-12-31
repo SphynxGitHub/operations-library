@@ -25,10 +25,9 @@ const GUIDE = `
 // The call script. It adapts to the situation they picked when booking and to how much they told us. Anthony's own opener is
 // kept as he says it. Bracketed text is filled from the booking answers; empty ones are left out rather than shown blank.
 const clip = (t, n = 220) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '...' : x; };
-function chadOnCall(evt) {
-    const blob = [evt?.attendee_emails, evt?.assignees, evt?.title].flat().map((v) => (typeof v === 'string' ? v : JSON.stringify(v || ''))).join(' ');
-    return /chad/i.test(blob);
-}
+function chadOnCall(evt) { return eventAssignees(evt).some((n) => /chad/i.test(n)); }
+// Arielle is assumed to be on the call until the internal attendees say otherwise
+function arielleOnCall(evt) { const l = eventAssignees(evt); return !l.length || l.some((n) => /arielle/i.test(n)); }
 
 // Inline answer controls inside the script. They carry data-iq like the form fields, so they save with the rest, and the
 // script re-renders on each change to show or hide the next piece (same idea as Jotform conditional logic).
@@ -48,7 +47,13 @@ export function scriptSteps(a, evt) {
     const sit = a.situation || '';
     const topics = clip(a.systems), extra = clip(a.bookingExtra), company = clip(a.company, 60);
     const amount = (topics ? 1 : 0) + (extra ? 1 : 0) + ((topics + extra).length > 140 ? 1 : 0); // 0 none, 1 a little, 2+ a lot
-    const chad = chadOnCall(evt) ? ', and our automation specialist, Chad' : '';
+    const withMe = (() => {
+        const ar = arielleOnCall(evt), ch = chadOnCall(evt);
+        if (ar && ch) return 'With me on the call today is our founder and CEO, Arielle, and our automation specialist, Chad.';
+        if (ar) return 'With me on the call today is our founder and CEO, Arielle.';
+        if (ch) return 'With me on the call today is our automation specialist, Chad.';
+        return '';
+    })();
     const say = (t) => `<p style="margin:0 0 6px;padding-left:8px;border-left:2px solid var(--line);">${t}</p>`;
     const h = (t) => `<div style="font-weight:700;margin:12px 0 4px;">${esc(t)}</div>`;
     const note = (t) => `<p class="muted" style="margin:0 0 6px;">${t}</p>`;
@@ -90,8 +95,8 @@ export function scriptSteps(a, evt) {
     const steps = [];
     steps.push({ key: 'open', html: H('Open')
         + say('"Can you hear us ok?" Wait for a yes.')
-        + say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx. With me on the call today is our founder and CEO, Arielle${chad}."`)
-        + (chadOnCall(evt) ? '' : note('Add "and our automation specialist, Chad" only if he is joining.'))
+        + say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx.${withMe ? ' ' + withMe : ''}"`)
+        + (chadOnCall(evt) ? '' : note('Chad is not marked as attending. Add him on the right if he joins.'))
         + H('Purpose') + say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."') });
     steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) });
     steps.push({ key: 'listen', html: H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
@@ -127,6 +132,18 @@ function appPickerHtml(a) {
       <div id="iq-app-chips" style="display:flex;flex-wrap:wrap;gap:6px;min-height:8px;">${appChips(appIdList(a))}</div>
       <div style="position:relative;"><input class="modal-input" id="iq-app-q" placeholder="Search the app library..." autocomplete="off" oninput="OL.introQAppSearch(this.value)" onfocus="OL.introQAppSearch(this.value)" onblur="setTimeout(()=>{const r=document.getElementById('iq-app-res');if(r)r.style.display='none';},150)">
         <div id="iq-app-res" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;max-height:220px;overflow:auto;background:var(--panel,#1b1f27);border:1px solid var(--line);border-radius:8px;"></div></div></div>`;
+}
+
+// Internal attendees: who from the team was on the call. These tick boxes edit the calendar event's own assignees list (the
+// same one the calendar uses), straight away, so the event is right for whatever reads it afterwards.
+const eventAssignees = (evt) => (evt?.assignees?.length ? evt.assignees : (evt?.assignee ? [evt.assignee] : []));
+function attendeesHtml(evt) {
+    const team = (state.master?.sphynxTeam || []).filter((m) => m?.name);
+    if (!evt?.id) return '<p class="tiny muted" style="margin:0;">No calendar event is linked to this call, so internal attendees cannot be set here.</p>';
+    if (!team.length) return '<p class="tiny muted" style="margin:0;">The team roster is empty.</p>';
+    const on = new Set(eventAssignees(evt));
+    return `<div class="iq-f"><span class="tiny muted">Internal attendees (untick anyone who was not on the call)</span><div id="iq-att" style="display:flex;flex-direction:column;gap:4px;">${team.map((m) =>
+        `<label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-name="${esc(m.name)}" ${on.has(m.name) ? 'checked' : ''} onchange="OL.introQAttendee(this)">${esc(m.name)}</label>`).join('')}</div></div>`;
 }
 
 const ids = (clientId) => esc(String(clientId));
@@ -172,11 +189,11 @@ function bookingToAnswers(b) {
 // The intro-call event for this lead: the one opened from, else the latest linked event that looks like an intro call.
 async function findIntroEvent(clientId, eventId) {
     if (eventId) {
-        const { data, error } = await db.from('calendar_events').select('id, start, description').eq('id', eventId).maybeSingle();
+        const { data, error } = await db.from('calendar_events').select('id, title, start, description, call_type, assignee, assignees, attendee_emails').eq('id', eventId).maybeSingle();
         if (error) throw new Error('Could not read the calendar event: ' + error.message);
         return data || null;
     }
-    const { data, error } = await db.from('calendar_events').select('id, start, description, title, call_type').eq('linked_client_id', clientId).order('start', { ascending: false }).limit(15);
+    const { data, error } = await db.from('calendar_events').select('id, start, description, title, call_type, assignee, assignees, attendee_emails').eq('linked_client_id', clientId).order('start', { ascending: false }).limit(15);
     if (error) throw new Error('Could not look for the intro call event: ' + error.message);
     return (data || []).find((e) => /intro(ductory)?\s+(call|meeting)|discovery call/i.test(`${e.call_type || ''} ${e.title || ''} ${String(e.description || '').slice(0, 200)}`)) || null;
 }
@@ -218,7 +235,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         : '';
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
     const right = {
-        open: '',
+        open: attendeesHtml(evt),
         booked: `${bookedHtml}${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
             <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
             <div id="iq-fix-wrap" style="${a.infoCorrect === 'No' ? '' : 'display:none;'}">${area('infoFix', 'What needs to be fixed?', a.infoFix, 2)}</div>`,
@@ -350,6 +367,26 @@ window.OL.introQAppRemove = async function (appId) {
     hid.value = ids.join(',');
     document.getElementById('iq-app-chips').innerHTML = appChips(ids);
     await window.OL.introQSave(hid);
+};
+
+window.OL.introQAttendee = async function (box) {
+    const name = box.getAttribute('data-name'), want = box.checked;
+    try {
+        if (!iqEvt?.id) throw new Error('No calendar event is linked to this call.');
+        const cur = eventAssignees(iqEvt), next = want ? [...new Set([...cur, name])] : cur.filter((n) => n !== name);
+        const { error } = await db.from('calendar_events').update({ assignees: next, assignee: next[0] || null }).eq('id', iqEvt.id);
+        if (error) throw new Error(error.message);
+        iqEvt.assignees = next; iqEvt.assignee = next[0] || null;
+        [state.master?.googleCalendarEvents, window.OL._calendarGridEvents, window.OL._dashboardEventsCache].forEach((list) => {
+            const e = (list || []).find((x) => x.id === iqEvt.id); if (e) { e.assignees = next; e.assignee = next[0] || null; }
+        });
+        refreshScript(collect(), iqEvt);
+        window.OL.showToast?.(`${name} ${want ? 'added to' : 'removed from'} the call`);
+    } catch (e) {
+        box.checked = !want;
+        window.OL.showToast?.('Could not update attendees: ' + (e.message || e));
+        throw e;
+    }
 };
 
 let iqEvt = null;
