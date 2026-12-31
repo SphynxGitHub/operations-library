@@ -86,7 +86,7 @@ export function scriptHtml(a, evt) {
     ${ask.map(say).join('')}${follow}
     ${qs.map(say).join('')}
     ${(() => { let n = 5; const H = (t) => h((n++) + '. ' + t);
-      return (/preparing for a project/i.test(sit) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"'))
+      return (/preparing for a project/i.test(sit) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"') + note('If yes: "Can you tell me a little more detail about those other items?" Then wait for their answer.'))
       + H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."')
       + H('Upfront estimate (pick one)') + note('Small, defined-scope project: 1 hour at $350 = $350.<br>Workflows documented: 3 hours, $1,000 (a small discount on $1,050).<br>Workflows not documented: 6 hours, $2,000 (a small discount on $2,100).<br>Covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from the client.')
       + say('"Based on what you\'ve told me, the first step is [estimate]. That covers [what it covers], and from there we\'ll know what the build looks like."')
