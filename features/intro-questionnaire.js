@@ -12,7 +12,7 @@ const INVOLVEMENT = ['I want to be as hands-on as possible', 'I want to do some 
 const FILLERS = ['Anthony Schorling', 'Arielle Minicozzi', 'Chad Rixse'];
 const HEARD = ['Referred by someone', 'Mailchimp Experts', 'Zapier Experts', 'Website', 'Other'];
 const YN = ['Yes', 'No'];
-const ACTUAL_REQUESTS = ['Process Development', 'Service Development', 'Virtual Assisting', 'Compliance', 'IT', 'Security', "A system we don't work in"];
+const ACTUAL_REQUESTS = ['Process Development', 'Service Development', 'Virtual Assisting', 'Compliance', 'IT', 'Security', "A system we don't work in", 'Other'];
 // Recommended referral partner per request type, to fill in later: { 'Compliance': 'Partner name', ... }. Until a name is set the
 // script tells Anthony there is no partner yet for that type.
 const PARTNERS = {};
