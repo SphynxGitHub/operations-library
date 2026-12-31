@@ -28,6 +28,67 @@ const GUIDE = `
 <p><b>Next steps by outcome.</b> Coaching: book a coaching call with Arielle or Chad. White Glove: they send the list of items to scope, and we return the initial proposal; we suggest working in stages of 3 to 5 items. No written workflows (under 80% followed as written): start with Chad to document workflows.</p>
 <p><b>Final Outcome.</b> Default to Coaching if there are multiple options.</p>`;
 
+
+// The call script. It adapts to the situation they picked when booking and to how much they told us. Anthony's own opener is
+// kept as he says it. Bracketed text is filled from the booking answers; empty ones are left out rather than shown blank.
+const clip = (t, n = 220) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '...' : x; };
+function chadOnCall(evt) {
+    const blob = [evt?.attendee_emails, evt?.assignees, evt?.title].flat().map((v) => (typeof v === 'string' ? v : JSON.stringify(v || ''))).join(' ');
+    return /chad/i.test(blob);
+}
+export function scriptHtml(a, evt) {
+    const sit = a.situation || '';
+    const topics = clip(a.systems), extra = clip(a.bookingExtra), company = clip(a.company, 60);
+    const amount = (topics ? 1 : 0) + (extra ? 1 : 0) + ((topics + extra).length > 140 ? 1 : 0); // 0 none, 1 a little, 2+ a lot
+    const chad = chadOnCall(evt) ? ', and our automation specialist, Chad' : '';
+    const say = (t) => `<p style="margin:0 0 6px;padding-left:8px;border-left:2px solid var(--line);">${t}</p>`;
+    const h = (t) => `<div style="font-weight:700;margin:12px 0 4px;">${esc(t)}</div>`;
+    const note = (t) => `<p class="muted" style="margin:0 0 6px;">${t}</p>`;
+    let ref;
+    if (!sit && !topics && !extra) {
+        ref = [note('They did not answer the booking questions, so skip the recap.'), say('"I don\'t have much on what brought you to book, so I\'d love to start there. What made you want to talk with us, and what are you hoping to get out of today?"')];
+    } else if (/question|additional information/i.test(sit)) {
+        ref = [say(`"When you booked, you said you were looking for additional information${topics ? ` about <b>${esc(topics)}</b>` : ''}${extra ? ` and mentioned <b>${esc(extra)}</b>` : ''}."`)];
+    } else if (/troubleshoot/i.test(sit)) {
+        ref = [say(`"When you booked, you said you needed help troubleshooting${topics ? ` <b>${esc(topics)}</b>` : ' something'}${extra ? `, and mentioned <b>${esc(extra)}</b>` : ''}."`)];
+    } else if (/preparing for a project/i.test(sit)) {
+        ref = [say(`"When you booked, you said you want to start preparing for a project${topics ? ` involving <b>${esc(topics)}</b>` : ''}${extra ? `, and mentioned <b>${esc(extra)}</b>` : ''}."`)];
+    } else {
+        ref = [say(`"When you booked, you mentioned${topics ? ` <b>${esc(topics)}</b>` : ' what you were looking for'}${extra ? ` and <b>${esc(extra)}</b>` : ''}."`)];
+    }
+    const lead = amount >= 2
+        ? note('They gave a lot of detail. Say it back briefly, then skip ahead to what they have tried, and do not re-ask what they already told us.')
+        : amount === 1 ? note('They gave a little. Say it back, then ask them to fill in the rest.') : '';
+    const ask = /troubleshoot/i.test(sit)
+        ? ['"Walk me through what is happening, what you expected, and what you have tried so far."', '"When did it last work correctly, and did anything change around then?"']
+        : /preparing for a project/i.test(sit)
+            ? ['"What would a good result look like for you, and what is driving the timing?"', '"What have you tried or put in place so far, and where are you getting stuck?"']
+            : ['"What have you tried so far, and where are you getting stuck?"', '"What would be most helpful to walk away with today?"'];
+    const follow = /troubleshoot/i.test(sit)
+        ? '<p style="margin:0 0 6px;">Once the problem is clear: which app and Zap or workflow is involved, and is it blocking work now? A small fix often fits an hour of Coaching.</p>'
+        : '<p style="margin:0 0 6px;">Then confirm: which systems and CRM, any planned changes to the tech stack in the next 6 to 12 months, a clear idea or a review wanted, how involved they want to be, whether written workflows are followed at least 80% of the time, and their vision repeated back to confirm.</p>';
+    return `
+    ${h('1. Open')}
+    ${say('"Can you hear us ok?" Wait for a yes.')}
+    ${say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx. With me on the call today is our founder and CEO, Arielle${chad}."`)}
+    ${chadOnCall(evt) ? '' : note('Add "and our automation specialist, Chad" only if he is joining.')}
+    ${h('2. Purpose')}
+    ${say('"The purpose of this meeting is to make sure we are a good fit on both sides and, if so, to determine next steps."')}
+    ${h('3. What they booked for' + (company ? ' (' + company + ')' : ''))}
+    ${lead}${ref.join('')}
+    ${say('"I\'d love to hear a little more detail about what you\'ve tried so far and where you\'re getting stuck."')}
+    ${h('4. Listen, then ask')}
+    ${ask.map(say).join('')}${follow}
+    ${note('Do not pitch yet. Let them finish, then reflect it back in a sentence.')}
+    ${h('5. Who we are')}
+    ${say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."')}
+    ${h('6. Services (only the ones that fit)')}
+    ${note('Courses and Templates for DIY, mostly $1,000 or less. Coaching at $300/hr or 5 hours at $240/hr. White Glove starts with a paid Scoping Session.')}
+    ${/troubleshoot/i.test(sit) ? note('Troubleshooting usually points to Coaching. Offer a coaching call with Arielle or Chad.') : ''}
+    ${h('7. Next step and close')}
+    ${say('"Does that feel like a good next step for you?" Then agree the follow-up and who sends what.')}`;
+}
+
 const ids = (clientId) => esc(String(clientId));
 
 function primaryContact(client) {
@@ -108,6 +169,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     if (!client?.projectData) throw new Error('The project could not be loaded.');
     const saved = client.projectData.introQuestionnaire || null;
     const evt = await findIntroEvent(clientId, eventId);
+    iqEvt = evt;
     const booked = parseBooking(evt?.description);
     const a = prefill(client, saved, bookingToAnswers(booked));
     if (evt?.start && !a.meetingDate) a.meetingDate = new Date(evt.start).toISOString().slice(0, 16);
@@ -150,7 +212,9 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
             <span class="tiny muted" id="iq-status">${saved?.updatedAt ? 'Saved ' + esc(new Date(saved.updatedAt).toLocaleTimeString()) : 'Answers save as you go'}</span>
             <button class="btn primary" onclick="OL.introQComplete()">Save and record result</button></div>
         </div>
-        <div class="tiny" style="position:sticky;top:0;border:1px solid var(--line);border-radius:10px;padding:14px;line-height:1.5;max-height:75vh;overflow:auto;"><div style="font-weight:700;margin-bottom:6px;font-size:13px;">Call guide</div>${GUIDE}</div>
+        <div class="tiny" style="position:sticky;top:0;border:1px solid var(--line);border-radius:10px;padding:14px;line-height:1.5;max-height:75vh;overflow:auto;">
+          <div style="display:flex;gap:6px;margin-bottom:8px;"><button class="btn small" id="iq-tab-script" onclick="OL.introQTab('script')">Script</button><button class="btn small soft" id="iq-tab-guide" onclick="OL.introQTab('guide')">Call guide</button></div>
+          <div id="iq-script">${scriptHtml(a, evt)}</div><div id="iq-guide" style="display:none;">${GUIDE}</div></div>
       </div>
     </div>`;
     OL.showOverlayModal(html, { wide: true });
@@ -181,7 +245,16 @@ async function persist(final) {
     return { clientId, answers };
 }
 
+window.OL.introQTab = function (which) {
+    const sc = document.getElementById('iq-script'), gd = document.getElementById('iq-guide');
+    if (!sc || !gd) return;
+    sc.style.display = which === 'script' ? '' : 'none'; gd.style.display = which === 'guide' ? '' : 'none';
+    document.getElementById('iq-tab-script')?.classList.toggle('soft', which !== 'script');
+    document.getElementById('iq-tab-guide')?.classList.toggle('soft', which !== 'guide');
+};
+let iqEvt = null;
 window.OL.introQSave = async function (el) {
+    try { const box = document.getElementById('iq-script'); if (box) box.innerHTML = scriptHtml(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); }
     if (el?.getAttribute?.('data-iq') === 'infoCorrect') { const w = document.getElementById('iq-fix-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
