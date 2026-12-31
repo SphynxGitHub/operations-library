@@ -45,7 +45,7 @@ function suggestEstimate(a) {
 }
 const inlineSel = (key, label, opts, v) => `<label style="display:flex;flex-direction:column;gap:3px;margin:6px 0;"><span class="muted">${esc(label)}</span>
     <select class="modal-input" data-iq="${key}" onchange="OL.introQSave(this)"><option value=""></option>${opts.map((o) => { const [val, text] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}"${v === val ? ' selected' : ''}>${esc(text)}</option>`; }).join('')}</select></label>`;
-export function scriptHtml(a, evt) {
+export function scriptSteps(a, evt) {
     const sit = a.situation || '';
     const topics = clip(a.systems), extra = clip(a.bookingExtra), company = clip(a.company, 60);
     const amount = (topics ? 1 : 0) + (extra ? 1 : 0) + ((topics + extra).length > 140 ? 1 : 0); // 0 none, 1 a little, 2+ a lot
@@ -86,36 +86,32 @@ export function scriptHtml(a, evt) {
         '"Which apps are involved, and do you have admin access to each one?"',
         '"Who can get us API keys or logins, and how quickly?"',
         '"Is your CRM clean enough to automate on, or would it need cleanup first?"'];
-    const follow = '';
-    return `
-    ${h('1. Open')}
-    ${say('"Can you hear us ok?" Wait for a yes.')}
-    ${say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx. With me on the call today is our founder and CEO, Arielle${chad}."`)}
-    ${chadOnCall(evt) ? '' : note('Add "and our automation specialist, Chad" only if he is joining.')}
-    ${h('2. Purpose')}
-    ${say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."')}
-    ${h('3. What they booked for' + (company ? ' (' + company + ')' : ''))}
-    ${lead}${ref.join('')}
-    ${say(invite)}
-    ${h('4. Listen, then ask clarifying questions like:')}
-    ${ask.map(say).join('')}${follow}
-    ${qs.map(say).join('')}
-    ${(() => { let n = 5; const H = (t) => h((n++) + '. ' + t);
-      const proj = /preparing for a project/i.test(sit);
-      let out = '';
-      if (!proj) {
-          out += H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"') + inlineSel('otherAreas', 'Their answer', YN, a.otherAreas);
-          if (a.otherAreas === 'Yes') out += say('"Can you tell me a little more detail about those other items?"') + `<textarea class="modal-input" rows="3" data-iq="otherAreasDetail" style="resize:vertical;width:100%;box-sizing:border-box;" onchange="OL.introQSave(this)">${esc(a.otherAreasDetail || '')}</textarea>`;
-      }
-      out += H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."');
-      out += H('Upfront estimate');
-      const sug = suggestEstimate(a), pick = a.estimate || '';
-      out += sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" in the form to get a suggestion.');
-      out += inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), pick);
-      const chosen = ESTIMATES.find((e) => e[0] === pick);
-      if (chosen) out += say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."');
-      if (chosen) out += H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.');
-      return out; })()}`;
+    const proj = /preparing for a project/i.test(sit);
+    let n = 1; const H = (t) => h((n++) + '. ' + t);
+    const steps = [];
+    steps.push({ key: 'open', html: H('Open')
+        + say('"Can you hear us ok?" Wait for a yes.')
+        + say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx. With me on the call today is our founder and CEO, Arielle${chad}."`)
+        + (chadOnCall(evt) ? '' : note('Add "and our automation specialist, Chad" only if he is joining.'))
+        + H('Purpose') + say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."') });
+    steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) });
+    steps.push({ key: 'listen', html: H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
+    steps.push({ key: 'other', hidden: proj, html: proj ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
+        + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
+    steps.push({ key: 'who', html: H('Who we are') + say('"We\'re a virtual automation consulting firm helping financial advisors and other service businesses set up and automate their technology, so you spend less time on data entry and admin."') });
+    const sug = suggestEstimate(a), chosen = ESTIMATES.find((e) => e[0] === (a.estimate || ''));
+    steps.push({ key: 'estimate', html: H('Upfront estimate')
+        + (sug ? note('Suggested from the answers: ' + esc(ESTIMATES.find((e) => e[0] === sug)[1]) + '.') : note('Answer "clear idea" and "written workflows" to get a suggestion.'))
+        + (chosen ? say('"Based on what you\'ve told me, the first step is ' + esc(chosen[2]) + '. That covers workflow review, workflow creation and scoping time, and collecting API keys or workflow documents from you, and from there we\'ll know what the build looks like."') : note('Choose the estimate on the right to see the line.')) });
+    steps.push({ key: 'close', html: H('Next step and close') + say('"Does that feel like a good next step for you?" Then agree who sends what and when.') });
+    return steps;
+}
+function refreshScript(a, evt) {
+    scriptSteps(a, evt).forEach((st) => {
+        const box = document.getElementById('iq-sc-' + st.key), row = document.getElementById('iq-row-' + st.key);
+        if (!box || !row) throw new Error('Script step missing from the page: ' + st.key);
+        box.innerHTML = st.html; row.style.display = st.hidden ? 'none' : '';
+    });
 }
 
 const ids = (clientId) => esc(String(clientId));
@@ -206,45 +202,44 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         ? `<div class="tiny" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;line-height:1.5;"><div class="muted" style="margin-bottom:3px;">What they entered when booking</div>${[...BOOKING_LABELS, ANYTHING_ELSE].filter((l) => booked[l]).map((l) => `<div><b>${esc(l.replace(/:$/, ''))}</b> ${esc(booked[l].replace(/\n/g, ', '))}</div>`).join('')}</div>`
         : '';
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
+    const right = {
+        open: '',
+        booked: `${bookedHtml}${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
+            <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
+            <div id="iq-fix-wrap" style="${a.infoCorrect === 'No' ? '' : 'display:none;'}">${area('infoFix', 'What needs to be fixed?', a.infoFix, 2)}</div>`,
+        listen: `${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
+            ${area('systems', 'Which systems are you looking for help with?', a.systems, 2)}
+            <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
+            ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
+            <div class="iq-g">${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
+            ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
+            ${area('vision', 'Their vision for what they want to do', a.vision)}`,
+        other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
+            <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
+        who: '',
+        estimate: `${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
+            ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
+        close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
+            ${sel('outcome', 'Final outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}
+            ${sel('followUp', 'Set a date to follow up and check in?', YN, a.followUp)}
+            <label class="iq-f" id="iq-date-wrap" style="${a.followUp === 'Yes' ? '' : 'display:none;'}"><span class="tiny muted">Follow up on (blank = in 3 days)</span><input class="modal-input" type="date" data-iq="followUpDate" value="${esc(a.followUpDate || '')}" onchange="OL.introQSave(this)"></label></div>
+            ${area('internalNotes', 'Internal notes', a.internalNotes, 5)}`,
+    };
+    const rowsHtml = scriptSteps(a, evt).map((st) => `<div class="iq-row" id="iq-row-${st.key}" style="${st.hidden ? 'display:none;' : ''}"><div class="iq-sc" id="iq-sc-${st.key}">${st.html}</div><div>${right[st.key] || ''}</div></div>`).join('');
     const html = `
     <style>.iq-f{display:flex;flex-direction:column;gap:3px;margin-bottom:10px;min-width:0}.iq-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}</style>
     <div class="modal-head" style="display:flex;align-items:center;gap:10px;"><div class="modal-title-text">Intro call: ${esc(client.meta?.name || 'lead')}</div>${done}<div class="spacer" style="flex:1"></div>
         <button class="btn small soft" onclick="OL.closeModal()">Close</button></div>
     <div class="modal-body" style="width:100%;box-sizing:border-box;" id="iq-root" data-client="${ids(clientId)}" data-event="${ids(eventId || saved?.eventId || '')}">
-      <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px;align-items:start;">
-        <div>
-          <div class="iq-g">${txt('firstName', 'First name', a.firstName)}${txt('lastName', 'Last name', a.lastName)}${txt('email', 'Email', a.email, 'email')}${txt('company', 'Company', a.company)}${txt('website', 'Website', a.website)}
-            ${txt('meetingDate', 'Meeting date and time', a.meetingDate || '', 'datetime-local')}${sel('filler', 'Form filler', FILLERS, a.filler)}${sel('crm', 'CRM', CRMS, a.crm)}${sel('heard', 'How did they hear about us?', HEARD, a.heard)}
-            ${txt('referrer', "Referring person's name", a.referrer)}${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}</div>
-          ${head('Confirm what they told us when booking')}
-          ${bookedHtml}
-          ${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
-          <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
-          <div id="iq-fix-wrap" style="${a.infoCorrect === 'No' ? '' : 'display:none;'}">${area('infoFix', 'What needs to be fixed?', a.infoFix, 2)}</div>
-          ${head('What they are looking for')}
-          ${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
-          ${area('systems', 'Which systems are you looking for help with?', a.systems, 2)}
-          <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
-          ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
-          ${head('Workflows and scope')}
-          <div class="iq-g">${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
-          ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
-          ${area('vision', 'Their vision for what they want to do', a.vision)}
-          ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
-          <div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}</div>
-          ${head('Result')}
-          <div class="iq-g">${sel('outcome', 'Final outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}
-            ${sel('followUp', 'Set a date to follow up and check in?', YN, a.followUp)}
-            <label class="iq-f" id="iq-date-wrap" style="${a.followUp === 'Yes' ? '' : 'display:none;'}"><span class="tiny muted">Follow up on (blank = in 3 days)</span><input class="modal-input" type="date" data-iq="followUpDate" value="${esc(a.followUpDate || '')}" onchange="OL.introQSave(this)"></label></div>
-          ${area('internalNotes', 'Internal notes', a.internalNotes, 5)}
-          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;align-items:center;">
-            <span class="tiny muted" id="iq-status">${saved?.updatedAt ? 'Saved ' + esc(new Date(saved.updatedAt).toLocaleTimeString()) : 'Answers save as you go'}</span>
-            <button class="btn primary" onclick="OL.introQComplete()">Save and record result</button></div>
-        </div>
-        <div class="tiny" style="position:sticky;top:0;border:1px solid var(--line);border-radius:10px;padding:14px;line-height:1.5;max-height:75vh;overflow:auto;">
-          <div style="display:flex;gap:6px;margin-bottom:8px;"><button class="btn small" id="iq-tab-script" onclick="OL.introQTab('script')">Script</button><button class="btn small soft" id="iq-tab-guide" onclick="OL.introQTab('guide')">Call guide</button></div>
-          <div id="iq-script">${scriptHtml(a, evt)}</div><div id="iq-guide" style="display:none;">${GUIDE}</div></div>
-      </div>
+      <style>.iq-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}.iq-sc{font-size:12.5px;line-height:1.5}</style>
+      <details style="margin-bottom:10px;"><summary class="tiny muted" style="cursor:pointer;">Call guide</summary><div class="tiny" style="line-height:1.5;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:6px;">${GUIDE}</div></details>
+      <div class="iq-g">${txt('firstName', 'First name', a.firstName)}${txt('lastName', 'Last name', a.lastName)}${txt('email', 'Email', a.email, 'email')}${txt('company', 'Company', a.company)}${txt('website', 'Website', a.website)}
+        ${txt('meetingDate', 'Meeting date and time', a.meetingDate || '', 'datetime-local')}${sel('filler', 'Form filler', FILLERS, a.filler)}${sel('crm', 'CRM', CRMS, a.crm)}${sel('heard', 'How did they hear about us?', HEARD, a.heard)}
+        ${txt('referrer', "Referring person's name", a.referrer)}${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}</div>
+      ${rowsHtml}
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;align-items:center;">
+        <span class="tiny muted" id="iq-status">${saved?.updatedAt ? 'Saved ' + esc(new Date(saved.updatedAt).toLocaleTimeString()) : 'Answers save as you go'}</span>
+        <button class="btn primary" onclick="OL.introQComplete()">Save and record result</button></div>
     </div>`;
     OL.showOverlayModal(html, { wide: true });
 };
@@ -274,16 +269,10 @@ async function persist(final) {
     return { clientId, answers };
 }
 
-window.OL.introQTab = function (which) {
-    const sc = document.getElementById('iq-script'), gd = document.getElementById('iq-guide');
-    if (!sc || !gd) return;
-    sc.style.display = which === 'script' ? '' : 'none'; gd.style.display = which === 'guide' ? '' : 'none';
-    document.getElementById('iq-tab-script')?.classList.toggle('soft', which !== 'script');
-    document.getElementById('iq-tab-guide')?.classList.toggle('soft', which !== 'guide');
-};
 let iqEvt = null;
 window.OL.introQSave = async function (el) {
-    try { const box = document.getElementById('iq-script'); if (box) box.innerHTML = scriptHtml(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); }
+    try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
+    if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'infoCorrect') { const w = document.getElementById('iq-fix-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
