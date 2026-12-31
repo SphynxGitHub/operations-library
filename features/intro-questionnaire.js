@@ -77,7 +77,7 @@ export function scriptHtml(a, evt) {
     ${say(`"Thanks so much for booking the time. I'm Anthony, project coordinator here at Sphynx. With me on the call today is our founder and CEO, Arielle${chad}."`)}
     ${chadOnCall(evt) ? '' : note('Add "and our automation specialist, Chad" only if he is joining.')}
     ${h('2. Purpose')}
-    ${say('"The purpose of this meeting is to make sure we are a good fit on both sides and, if so, to determine next steps."')}
+    ${say('"The purpose of this meeting is to make sure we are a good fit on both sides and to determine next steps."')}
     ${h('3. What they booked for' + (company ? ' (' + company + ')' : ''))}
     ${lead}${ref.join('')}
     ${say('"I\'d love to hear a little more detail about what you\'ve tried so far and where you\'re getting stuck."')}
