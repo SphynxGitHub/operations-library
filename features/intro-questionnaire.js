@@ -113,7 +113,8 @@ export function scriptSteps(a, evt) {
             : partner ? say('"But we have a great referral for you, ' + esc(partner) + '. As soon as we hop off the call I\'ll send you a recap email including that information."')
                 : note('No recommended partner is set yet for ' + esc(a.actualRequest) + '.') + say('"Unfortunately we don\'t yet have a partner for this particular area that we can refer you to, but if anyone comes our way we\'ll send them to you."'));
     steps.push({ key: 'booked', html: H('What they booked for' + (company ? ' (' + company + ')' : '')) + lead + ref.join('') + say(invite) + decline });
-    steps.push({ key: 'listen', html: H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
+    const no0 = a.canAssist === 'No';
+    steps.push({ key: 'listen', hidden: no0, html: no0 ? '' : H('Listen, then ask clarifying questions like:') + ask.map(say).join('') + qs.map(say).join('') });
     const no = a.canAssist === 'No';
     steps.push({ key: 'other', hidden: proj || no, html: (proj || no) ? '' : H('Other areas') + say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')
         + (a.otherAreas === 'Yes' ? say('"Can you tell me a little more detail about those other items?"') + note('Wait for their answer and write it on the right.') : '') });
