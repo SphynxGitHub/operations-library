@@ -84,6 +84,7 @@ export function scriptHtml(a, evt) {
     ${say(invite)}
     ${h('4. Listen, then ask')}
     ${ask.map(say).join('')}${follow}
+    ${/preparing for a project/i.test(sit) ? '' : say('"Are there any other areas you wanted us to look at as far as your workflows or automation?"')}
     ${qs.map(say).join('')}
     ${note('Do not pitch yet. Let them finish, then reflect it back in a sentence.')}
     ${h('5. Who we are')}
