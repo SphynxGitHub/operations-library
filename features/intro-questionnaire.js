@@ -256,16 +256,15 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
         booked: `<div class="iq-g">${sel('canAssist', 'Does this sound like something we can assist with?', YN, a.canAssist)}</div>
             <div id="iq-actual-wrap" style="${a.canAssist === 'No' ? '' : 'display:none;'}"><div class="iq-g">${sel('actualRequest', 'This is actually a request for...', ACTUAL_REQUESTS, a.actualRequest)}</div></div>
             ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
-            ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}
-            <div id="iq-listen-wrap" style="${a.canAssist === 'No' ? 'display:none;' : ''}">${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
-            <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
-            ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
-            ${area('vision', 'Their vision for what they want to do', a.vision)}</div>`,
+            ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
+
         other: `<div class="iq-g">${sel('otherAreas', 'Any other areas they want us to look at?', YN, a.otherAreas)}</div>
             <div id="iq-other-wrap" style="${a.otherAreas === 'Yes' ? '' : 'display:none;'}">${area('otherAreasDetail', 'More detail on those other items', a.otherAreasDetail, 3)}</div>`,
         closeout: `<div class="iq-g">${sel('outcome', 'Outcome (default to Coaching if multiple options)', INTRO_OUTCOMES, a.outcome)}</div>`,
         estimate: `<div class="iq-g">${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
             ${area('workflowsExplain', 'Please explain', a.workflowsExplain, 2)}
+            <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}</div>
+            ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             ${area('scopeOutline', 'Project scope outline', a.scopeOutline)}
             ${inlineSel('estimate', 'Estimate to give', ESTIMATES.map((e) => [e[0], e[1] + ': ' + e[2]]), a.estimate || '')}`,
         close: `<div class="iq-g">${sel('goodNextStep', 'Does that feel like a good next step for you?', YN, a.goodNextStep)}
@@ -411,7 +410,7 @@ let iqEvt = null;
 window.OL.introQSave = async function (el) {
     try { refreshScript(collect(), iqEvt); } catch (e) { console.error('script refresh failed', e); window.OL.showToast?.('Could not update the script: ' + (e.message || e)); }
     if (el?.getAttribute?.('data-iq') === 'otherAreas') { const w = document.getElementById('iq-other-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
-    if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none';  const l = document.getElementById('iq-listen-wrap'); if (l) l.style.display = el.value === 'No' ? 'none' : '';}
+    if (el?.getAttribute?.('data-iq') === 'canAssist') { const w = document.getElementById('iq-actual-wrap'); if (w) w.style.display = el.value === 'No' ? '' : 'none'; }
     if (el?.getAttribute?.('data-iq') === 'followUp') { const w = document.getElementById('iq-date-wrap'); if (w) w.style.display = el.value === 'Yes' ? '' : 'none'; }
     try { await persist(false); }
     catch (e) { window.OL.showToast?.('Could not save the questionnaire: ' + (e.message || e)); throw e; }
