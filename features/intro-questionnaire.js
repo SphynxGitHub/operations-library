@@ -44,10 +44,8 @@ export const quickTroubleshoot = (a) => /troubleshoot/i.test(a.situation || '') 
 function suggestEstimate(a) {
     if (quickTroubleshoot(a)) return 'adhoc';
     if (a.writtenWorkflows === 'Yes') return 'documented';
-    if (a.writtenWorkflows === 'No') {
-        if (a.processConfident === 'Yes') return 'documented'; // not written down, but they are confident: 3 hours
-        if (a.processConfident === 'No' && a.wantsProcessHelp === 'Yes') return 'undocumented';
-    }
+    // Documented (and following it) = 3 hours. Not documented, or not confident = 6 hours, unless they will finish documenting first.
+    if (a.writtenWorkflows === 'No') return (a.processConfident === 'No' && a.wantsProcessHelp === 'No') ? '' : 'undocumented';
     return '';
 }
 const inlineSel = (key, label, opts, v) => `<label style="display:flex;flex-direction:column;gap:3px;margin:6px 0;"><span class="muted">${esc(label)}</span>
