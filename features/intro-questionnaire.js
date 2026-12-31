@@ -37,15 +37,20 @@ function primaryContact(client) {
 
 // The booking form answers Calendly writes into the calendar event description ("Label: answer" runs, newlines or not).
 const BOOKING_LABELS = ['Company Name', 'Website', 'Referral Source', 'Which best describes your situation?', 'Which topic(s) are you looking for help with?'];
+const ANYTHING_ELSE = 'Is there anything else we should know?';
 const BOOKING_END = /Need to make changes to this event\?/i;
 export function parseBooking(desc) {
     const text = String(desc || '').replace(/<[^>]*>/g, ' ');
     if (!text.trim()) return {};
     const endAt = (() => { const m = text.search(BOOKING_END); return m === -1 ? text.length : m; })();
-    const hits = BOOKING_LABELS.map((l) => ({ l, i: text.indexOf(l + ':') })).filter((h) => h.i !== -1 && h.i < endAt).sort((a, b) => a.i - b.i);
+    const hits = BOOKING_LABELS.map((l) => ({ l, i: text.indexOf(l + ':'), len: l.length + 1 })).filter((h) => h.i !== -1 && h.i < endAt);
+    // "Is there anything else we should know ...?": the wording after "should" can vary, so match the start of it
+    const extra = text.slice(0, endAt).match(/Is there anything else we sho[^:]*:/i);
+    if (extra) hits.push({ l: ANYTHING_ELSE, i: extra.index, len: extra[0].length });
+    hits.sort((a, b) => a.i - b.i);
     const out = {};
     hits.forEach((h, n) => {
-        const from = h.i + h.l.length + 1, to = n + 1 < hits.length ? hits[n + 1].i : endAt;
+        const from = h.i + h.len, to = n + 1 < hits.length ? hits[n + 1].i : endAt;
         out[h.l] = text.slice(from, to).replace(/[ \t]*\r?\n[ \t]*/g, '\n').trim();
     });
     return out;
@@ -59,6 +64,7 @@ function bookingToAnswers(b) {
     const sit = SITUATIONS.find((o) => norm(o) === norm(b['Which best describes your situation?']));
     if (sit) a.situation = sit;
     const topics = b['Which topic(s) are you looking for help with?'];
+    if (b[ANYTHING_ELSE]) a.bookingExtra = b[ANYTHING_ELSE];
     if (topics) a.systems = topics.split('\n').map((t) => t.trim()).filter(Boolean).join(', ');
     return a;
 }
@@ -106,7 +112,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const a = prefill(client, saved, bookingToAnswers(booked));
     if (evt?.start && !a.meetingDate) a.meetingDate = new Date(evt.start).toISOString().slice(0, 16);
     const bookedHtml = Object.keys(booked).length
-        ? `<div class="tiny" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;line-height:1.5;"><div class="muted" style="margin-bottom:3px;">What they entered when booking</div>${BOOKING_LABELS.filter((l) => booked[l]).map((l) => `<div><b>${esc(l.replace(/:$/, ''))}</b> ${esc(booked[l].replace(/\n/g, ', '))}</div>`).join('')}</div>`
+        ? `<div class="tiny" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;line-height:1.5;"><div class="muted" style="margin-bottom:3px;">What they entered when booking</div>${[...BOOKING_LABELS, ANYTHING_ELSE].filter((l) => booked[l]).map((l) => `<div><b>${esc(l.replace(/:$/, ''))}</b> ${esc(booked[l].replace(/\n/g, ', '))}</div>`).join('')}</div>`
         : '';
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
     const html = `
@@ -121,6 +127,7 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
             ${txt('referrer', "Referring person's name", a.referrer)}${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}</div>
           ${head('Confirm what they told us when booking')}
           ${bookedHtml}
+          ${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
           <div class="iq-g">${sel('infoCorrect', 'Does the booking information sound correct?', YN, a.infoCorrect)}</div>
           <div id="iq-fix-wrap" style="${a.infoCorrect === 'No' ? '' : 'display:none;'}">${area('infoFix', 'What needs to be fixed?', a.infoFix, 2)}</div>
           ${head('What they are looking for')}
