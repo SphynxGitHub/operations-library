@@ -238,11 +238,9 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
     const done = saved?.completedAt ? `<span class="pill tiny" style="background:#2dd4bf22;color:#2dd4bf;">Recorded ${esc(new Date(saved.completedAt).toLocaleDateString())}</span>` : '';
     const right = {
         open: attendeesHtml(evt),
-        booked: `${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
-            ${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
+        booked: `${area('notesAnthony', "Anthony's notes", a.notesAnthony, 6)}
             ${area('notesArielle', "Arielle's notes", a.notesArielle, 6)}`,
         listen: `${area('lookingFor', 'Tell me a bit more about what you are looking for', a.lookingFor)}
-            ${area('systems', 'Which systems are you looking for help with?', a.systems, 2)}
             <div class="iq-g">${sel('changes', 'Planning changes to tech stack or processes in the next 6-12 months?', ['No', 'Yes'], a.changes)}${sel('clearIdea', 'Clear idea of what they want, or looking for a review?', CLEAR_IDEA, a.clearIdea)}</div>
             ${sel('involvement', 'Preference for how involved they want to be', INVOLVEMENT, a.involvement)}
             <div class="iq-g">${sel('writtenWorkflows', 'Written workflows or SOPs followed as written at least 80% of the time?', YN, a.writtenWorkflows)}</div>
@@ -270,6 +268,8 @@ OL.openIntroQuestionnaire = async function (clientId, eventId) {
       <div class="iq-g">${txt('firstName', 'First name', a.firstName)}${txt('lastName', 'Last name', a.lastName)}${txt('email', 'Email', a.email, 'email')}${txt('company', 'Company', a.company)}${txt('website', 'Website', a.website)}
         ${txt('meetingDate', 'Meeting date and time', a.meetingDate || '', 'datetime-local')}${sel('filler', 'Form filler', FILLERS, a.filler)}${sel('heard', 'How did they hear about us?', HEARD, a.heard)}
         ${txt('referrer', "Referring person's name", a.referrer)}${sel('situation', 'Which best describes your situation?', SITUATIONS, a.situation)}</div>
+      ${area('systems', 'Which systems are you looking for help with?', a.systems, 2)}
+      ${area('bookingExtra', 'Anything else we should know? (from the booking form)', a.bookingExtra, 2)}
       ${appPickerHtml(a)}
       ${rowsHtml}
       <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;align-items:center;">
